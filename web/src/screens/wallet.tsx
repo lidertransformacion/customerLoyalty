@@ -8,6 +8,7 @@ import type { TopUpMethod } from "../core/account";
 import { haptics } from "../core/haptics";
 import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
+import { useFlag } from "../state/config";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Qr } from "../ui/qr";
@@ -42,15 +43,24 @@ function slug(name: string): string {
     .replace(/[^a-z0-9]+/g, "-");
 }
 
+/** The top-ups below are a simulation: they only run in a development build, and never touch a cereza. */
+const CAN_SIMULATE = import.meta.env.DEV;
+
 /**
  * The prepaid balance, the way a registered coffee card works: loaded at the counter or from the phone,
- * and paying with it earns double. This is a demo. The real PSE flow goes through Wompi or PayU from a backend.
+ * and paying with it earns double.
+ *
+ * Switched off for the pilot: the route only opens while the server's `wallet` flag is on, and the
+ * option to pay from the phone only shows with `payments`. There is no balance on the server yet, so
+ * outside a development build this screen shows the (empty) balance and says top-ups are coming.
+ * The real PSE flow goes through a payment provider from the API.
  */
 export function WalletScreen() {
   const copy = useCopy();
   const { money, date, market } = useLocale();
   const navigate = useNavigate();
   const { account, dispatch } = useAccount();
+  const paymentsOn = useFlag("payments");
   const [method, setMethod] = useState<TopUpMethod>("register");
   const [preset, setPreset] = useState<number>(PRESETS[1]);
   const [custom, setCustom] = useState("");
@@ -145,8 +155,16 @@ export function WalletScreen() {
           </Glass>
         </div>
 
+        {!CAN_SIMULATE ? (
+          <div className="pad" style={{ marginTop: 24 }}>
+            <Glass flat style={{ padding: 16, background: "var(--cream)" }} data-testid="wallet-soon">
+              <div style={{ fontSize: 14, color: "var(--smoke)", lineHeight: 1.4 }}>{copy.wallet.soon}</div>
+            </Glass>
+          </div>
+        ) : null}
+
         <AnimatePresence mode="wait" initial={false}>
-          {receipt ? (
+          {!CAN_SIMULATE ? null : receipt ? (
             <motion.div
               key="receipt"
               className="pad"
@@ -204,7 +222,7 @@ export function WalletScreen() {
               {/* how: at the counter or from the phone */}
               <div className="kicker" style={{ marginTop: 14 }}>{copy.wallet.method}</div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
-                {(["register", "pse"] as const).map((option) => {
+                {(["register", "pse"] as const).filter((option) => option === "register" || paymentsOn).map((option) => {
                   const selected = method === option;
                   return (
                     <Press key={option} quiet onClick={() => setMethod(option)} data-testid={`topup-${option}`} style={{ textAlign: "left" }}>

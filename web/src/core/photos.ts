@@ -1,4 +1,5 @@
 import type { PhotoSpec } from "../motion/living-photo";
+import { CO_STUDIO_PHOTOS } from "./colombia-studio";
 
 /** Category photography, served from /public/menu. The native app bundles the same files. */
 export function photoUrl(name: string): string {
@@ -17,6 +18,18 @@ export const PRODUCT_IMAGES: Record<string, string> = {
   COMPETITION: "/products/rock-2.png",
 };
 
+/**
+ * The Chile bags: the real store photographs cut off their white (BiRefNet mask, white matte removed from
+ * the edge pixels), 713 px tall and @2x 1426 px with alpha, so they float like the renders do.
+ * A replaced cut carries a new name (-v2…): the phones keep the old one 90 days.
+ */
+export const CHILE_PACKS: Record<string, string> = {
+  PAZ: "/menu/cl/cl-bag-paz-v2.webp",
+  LIBRE: "/menu/cl/cl-bag-libre-v2.webp",
+  ROCK: "/menu/cl/cl-bag-rock-v2.webp",
+  PUNK: "/menu/cl/cl-bag-punk-v2.webp",
+};
+
 export const BRAND = {
   logoWhite: "/brand/logo-white.png",
   logoDark: "/brand/logo.png",
@@ -31,6 +44,22 @@ export const BRAND = {
  * leaves the cup whatever the size of the card.
  */
 export const PHOTOS: Record<string, PhotoSpec> = {
+  /** Libertario's own V60 pour, cut out on white (Bogotá print, background removed with BiRefNet). */
+  "real-v60": {
+    src: "/menu/cl/real-v60.webp",
+    mood: "pour",
+    cutout: true,
+    native: 745,
+    fade: { top: 9, right: 7, bottom: 12, left: 4 },
+    pours: [{ from: { x: 61, y: 33 }, to: { x: 66, y: 68 }, width: 1.3, color: "water", spiral: 4.5, body: false }],
+    steam: [{ x: 58, y: 63 }, { x: 78, y: 64 }, { x: 69, y: 66 }],
+  },
+  /** The other formats on the Chile print's intro page (October 2026 edition), cut out with the print's own masks. */
+  "cl-drip": { src: "/menu/cl/cl-drip.webp", mood: "still", cutout: true, native: 1064 },
+  "cl-capsulas-paz": { src: "/menu/cl/cl-capsulas-paz.webp", mood: "still", cutout: true, native: 565 },
+  "cl-capsulas-libre": { src: "/menu/cl/cl-capsulas-libre.webp", mood: "still", cutout: true, native: 556 },
+  /** Serrano ham and peach toast: its own photograph on the Chile print since the October 2026 edition. */
+  "cl-tostada-serrano": { src: "/menu/cl/cl-tostada-serrano.webp", mood: "still", cutout: true, native: 566, glints: [{ x: 64, y: 42 }] },
   "filter.jpg": {
     src: photoUrl("filter.jpg"),
     mood: "pour",
@@ -56,8 +85,8 @@ export const PHOTOS: Record<string, PhotoSpec> = {
     src: photoUrl("coffee.jpg"),
     mood: "cold",
     focus: "50% 62%",
+    // cold brew does not fizz: only the cold on the glass and on the can
     sweat: [{ x: 10, y: 42, w: 36, h: 44 }, { x: 60, y: 46, w: 28, h: 44 }],
-    fizz: [{ x: 14, y: 50, w: 28, h: 34 }],
   },
   "drinks.jpg": {
     src: photoUrl("drinks.jpg"),
@@ -90,5 +119,7 @@ export const CLIPS: Record<string, PhotoSpec> = {
 };
 
 export function photoSpec(name: string): PhotoSpec {
-  return PHOTOS[name] ?? { src: photoUrl(name), mood: "still" };
+  // The Chile print and studio sets (`chile-photos.ts`, `chile-studio.ts` on the menuColombia branch) are left out:
+  // the loyalty app serves the Colombian menu only, whose photographs are `CO_STUDIO_PHOTOS`.
+  return PHOTOS[name] ?? CO_STUDIO_PHOTOS[name] ?? { src: photoUrl(name), mood: "still" };
 }

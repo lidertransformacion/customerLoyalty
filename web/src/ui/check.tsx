@@ -10,6 +10,7 @@ export function Check({
   onChange,
   testId,
   link,
+  links,
   hint,
 }: {
   label: string;
@@ -18,6 +19,8 @@ export function Check({
   onChange: (value: boolean) => void;
   testId: string;
   link?: { href: string; label: string };
+  /** More than one document to read under the same box: the data policy and the terms. */
+  links?: { href: string; label: string; testId: string }[];
   hint?: string;
 }) {
   return (
@@ -51,7 +54,16 @@ export function Check({
           {link.label} ↗
         </a>
       ) : null}
-      {error ? <div style={{ fontSize: 13, color: "var(--roast)", marginLeft: 40, marginTop: 4 }}>{error}</div> : null}
+      {links && links.length > 0 ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginLeft: 40 }}>
+          {links.map((entry) => (
+            <a key={entry.testId} href={entry.href} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: "var(--roast)", fontWeight: 500 }} data-testid={entry.testId}>
+              {entry.label} ↗
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {error ? <div style={{ fontSize: 13, color: "var(--roast)", marginLeft: 40, marginTop: 4 }} data-testid={`${testId}-error`}>{error}</div> : null}
     </div>
   );
 }

@@ -18,6 +18,16 @@
   --amber: #9c5a2a;
   --gold: #c4a574;
 
+  /* The blue of the wordmark, for the seals of the Bitácora. The lit tone and the edge keep it legible on the dark card. */
+  --brujula-blue: #1e2a56;
+  --brujula-blue-lit: #5878c4;
+  --brujula-blue-edge: #a3b9ef;
+  /* The same blue as text on white (contrast above 7:1). */
+  --brujula-blue-text: #2b4380;
+  /* A seal still to come: the logo faded, in the colour of the coffee. */
+  --seal-faded: rgba(196, 138, 90, 0.5);
+  --seal-faded-fill: rgba(196, 138, 90, 0.07);
+
   --serif: "Fraunces Variable", "Fraunces", Georgia, serif;
   --sans: "Outfit Variable", "Outfit", system-ui, -apple-system, sans-serif;
 

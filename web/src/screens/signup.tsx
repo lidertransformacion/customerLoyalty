@@ -1,258 +1,208 @@
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useRef, useState } from "react";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 
-import type { Signup } from "../core/account";
-import { GOOGLE_CLIENT_ID, renderGoogleButton, type GoogleProfile } from "../core/google";
+import { PASSWORD_MIN_LENGTH } from "@/src/data/rules";
+
+import { errorText } from "../core/api";
+import { EMPTY_SIGNUP, signupProblems, signupProblemsFromFailure, type SignupField, type SignupForm, type SignupProblems } from "../core/forms";
 import { haptics } from "../core/haptics";
-import { isAdult } from "../core/market";
 import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
+import { useConfig } from "../state/config";
 import { Check } from "../ui/check";
-import { Glass } from "../ui/glass";
+import { Field, PasswordField } from "../ui/field";
 import { Press } from "../ui/press";
 import { Screen } from "../ui/screen";
+import { problemText } from "./form-text";
 
-type Form = {
-  name: string;
-  email: string;
-  phone: string;
-  idNumber: string;
-  birthday: string;
-  adult: boolean;
-  data: boolean;
-  terms: boolean;
-  marketing: boolean;
-  whatsapp: boolean;
-  sms: boolean;
-};
+type Errors = Partial<Record<SignupField, string>>;
 
-const EMPTY: Form = { name: "", email: "", phone: "", idNumber: "", birthday: "", adult: false, data: false, terms: false, marketing: false, whatsapp: false, sms: false };
-
-type Errors = Partial<Record<keyof Form, string>>;
-
-/** Three steps: who you are, how we reach you, what you accept. Google fills the first one. */
+/**
+ * One screen: who you are (name, cedula, a password), the invitation while Brújula is by
+ * invitation, one box that has to be ticked and, under it, the optional ones, unticked.
+ * The server decides; what it refuses lands on the field it is about.
+ */
 export function SignupScreen() {
   const copy = useCopy();
-  const { market, lang } = useLocale();
+  const { market } = useLocale();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { dispatch } = useAccount();
-  const [step, setStep] = useState(0);
-  const [direction, setDirection] = useState(1);
-  const [form, setForm] = useState<Form>(EMPTY);
+  const { account, signUp, say } = useAccount();
+  const config = useConfig();
+  const [form, setForm] = useState<SignupForm>(() => ({ ...EMPTY_SIGNUP, inviteCode: (params.get("i") ?? "").slice(0, 64) }));
   const [errors, setErrors] = useState<Errors>({});
-  const [google, setGoogle] = useState<GoogleProfile | null>(null);
-  const [googleReady, setGoogleReady] = useState(false);
-  const googleBox = useRef<HTMLDivElement>(null);
-  const viaEmail = params.get("via") === "email";
+  const [sending, setSending] = useState(false);
+  const scroll = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || viaEmail || !googleBox.current) return;
-    let alive = true;
-    void renderGoogleButton(googleBox.current, lang, (profile) => {
-      if (!alive) return;
-      setGoogle(profile);
-      setForm((previous) => ({ ...previous, name: profile.name, email: profile.email }));
-      haptics.success();
-    }).then((ok) => alive && setGoogleReady(ok));
-    return () => {
-      alive = false;
-    };
-  }, [lang, viaEmail]);
+  // already inside: nothing to create (also where a finished sign-up lands)
+  if (account) return <Navigate to="/home" replace />;
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((previous) => ({ ...previous, [key]: value }));
+  const inviteRequired = config.signup.inviteRequired;
+  const policy = config.policy;
 
-  const validate = (which: number): Errors => {
-    const found: Errors = {};
-    if (which === 0) {
-      if (form.name.trim().length < 2) found.name = copy.signup.nameError;
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) found.email = copy.signup.emailError;
-    }
-    if (which === 1) {
-      if (!market.phonePattern.test(form.phone.trim())) found.phone = copy.signup.phoneError;
-      // The ID number is optional: Brújula identifies by phone. It is only for an invoice in the guest's name.
-      const idNumber = form.idNumber.trim();
-      if (idNumber && !market.idPattern.test(idNumber)) found.idNumber = market.id === "CL" ? copy.legal.rutError : copy.signup.idError;
-      if (!form.birthday) found.birthday = copy.legal.birthdayError;
-      else if (!isAdult(form.birthday, new Date())) found.birthday = copy.legal.underage;
-    }
-    if (which === 2) {
-      if (!form.adult) found.adult = copy.legal.required;
-      if (!form.data) found.data = copy.legal.required;
-      if (!form.terms) found.terms = copy.legal.required;
-    }
-    return found;
+  const set = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
+    setForm((previous) => ({ ...previous, [key]: value }));
+    if (key in errors) setErrors((previous) => ({ ...previous, [key]: undefined }));
   };
 
-  const next = () => {
-    const found = validate(step);
-    setErrors(found);
+  const show = (problems: SignupProblems, overrides: Errors = {}) => {
+    const next: Errors = {};
+    for (const field of Object.keys(problems) as SignupField[]) next[field] = overrides[field] ?? problemText(copy, field, problems[field]);
+    setErrors(next);
+    haptics.warn();
+    // the first thing that is wrong comes into view
+    const first = (["name", "cedula", "password", "inviteCode", "accept"] as const).find((field) => next[field]);
+    if (first) scroll.current?.querySelector(`[data-field="${first}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
+  const submit = async () => {
+    if (sending) return;
+    const found = signupProblems(form, { inviteRequired });
     if (Object.keys(found).length > 0) {
-      haptics.warn();
+      show(found);
       return;
     }
-    if (step < 2) {
-      setDirection(1);
-      setStep(step + 1);
+    if (!policy) {
+      say(copy.auth.policyLoading, "warn");
+      void config.refresh();
       return;
     }
-    const signup: Signup = {
-      name: form.name,
-      email: form.email,
-      phone: form.phone,
-      idNumber: form.idNumber,
-      birthday: form.birthday,
-      consent: { adult: form.adult, data: form.data, terms: form.terms, marketing: form.marketing },
-      channels: { whatsapp: form.whatsapp, email: form.marketing, sms: form.sms },
-      provider: google ? "google" : "email",
-      ...(google?.picture ? { picture: google.picture } : {}),
-      market: market.id,
-    };
-    dispatch({ type: "signUp", signup });
-    navigate("/home", { replace: true });
+    setSending(true);
+    const result = await signUp(form);
+    setSending(false);
+    if (result.ok) {
+      navigate("/home", { replace: true });
+      return;
+    }
+    const error = result.error;
+    const onFields = signupProblemsFromFailure(error);
+    if (Object.keys(onFields).length > 0) {
+      show(onFields, {
+        ...(error.code === "cedula_taken" ? { cedula: copy.errors.cedulaTaken } : {}),
+        ...(error.code === "policy_outdated" ? { accept: copy.errors.policyOutdated } : {}),
+        ...(error.code === "invite_required" ? { inviteCode: copy.errors.inviteRequired } : {}),
+      });
+      return;
+    }
+    say(errorText(copy.errors, error), "warn");
   };
 
-  const back = () => {
-    if (step === 0) {
-      navigate(-1);
-      return;
-    }
-    setDirection(-1);
-    setStep(step - 1);
-  };
-
-  const titles = [copy.legal.identity, copy.legal.contact, copy.legal.consent];
+  const closed = config.status === "ready" && !config.signup.open;
 
   return (
     <Screen direction="right" testId="signup">
       <div className="pad pad-top" style={{ paddingBottom: 8 }}>
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <button onClick={back} className="chip" style={{ paddingLeft: 0 }} aria-label={copy.legal.back} data-testid="signup-back">
+          <Press quiet onClick={() => navigate(-1)} className="chip" style={{ paddingLeft: 0 }} aria-label={copy.legal.back} data-testid="signup-back">
             ← {copy.legal.back}
-          </button>
-          <span className="kicker">{copy.legal.step(step + 1, 3)}</span>
+          </Press>
+          <span className="kicker">{copy.program}</span>
         </div>
-        <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-          {[0, 1, 2].map((i) => (
-            <motion.div
-              key={i}
-              style={{ flex: 1, height: 4, borderRadius: 2, background: "var(--line)", overflow: "hidden" }}
-            >
-              <motion.div
-                style={{ height: "100%", background: "var(--roast)", transformOrigin: "left" }}
-                initial={false}
-                animate={{ scaleX: i < step ? 1 : i === step ? 1 : 0, opacity: i <= step ? 1 : 0 }}
-                transition={{ type: "spring", stiffness: 200, damping: 26 }}
-              />
-            </motion.div>
-          ))}
-        </div>
-        <h1 className="serif" style={{ fontSize: 38, margin: "16px 0 0", lineHeight: 1 }}>{titles[step]}</h1>
+        <h1 className="serif" style={{ fontSize: 38, margin: "16px 0 0", lineHeight: 1 }}>{copy.auth.signupTitle}</h1>
+        <div style={{ fontSize: 15, color: "var(--smoke)", marginTop: 8, lineHeight: 1.4 }}>{closed ? copy.auth.closed : copy.auth.signupLead}</div>
       </div>
 
-      <div className="scroll pad" style={{ paddingBottom: 140 }}>
-        <AnimatePresence mode="wait" initial={false} custom={direction}>
-          <motion.div
-            key={step}
-            custom={direction}
-            initial={{ opacity: 0, x: direction * 48 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: direction * -48 }}
-            transition={{ type: "spring", stiffness: 300, damping: 30 }}
-            style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 8 }}
-          >
-            {step === 0 ? (
-              <>
-                {GOOGLE_CLIENT_ID && !viaEmail ? (
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginBottom: 6 }}>
-                    <div ref={googleBox} style={{ minHeight: 44, width: "100%", display: "flex", justifyContent: "center" }} />
-                    {!googleReady ? <div style={{ fontSize: 13, color: "var(--smoke)" }}>{copy.landing.noGoogle}</div> : null}
-                  </div>
-                ) : null}
-                {google ? (
-                  <Glass flat style={{ padding: "12px 16px", display: "flex", alignItems: "center", gap: 12 }}>
-                    {google.picture ? <img src={google.picture} alt={copy.legal.picture} width={40} height={40} style={{ borderRadius: 20 }} /> : null}
-                    <div style={{ fontSize: 13, color: "var(--smoke)" }}>{copy.legal.fromGoogle}</div>
-                  </Glass>
-                ) : null}
-                <Field label={copy.signup.name} value={form.name} error={errors.name} onChange={(v) => set("name", v)} autoComplete="name" testId="signup-name" />
-                <Field label={copy.signup.email} value={form.email} error={errors.email} onChange={(v) => set("email", v)} type="email" autoComplete="email" testId="signup-email" />
-                <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4 }}>{copy.signup.lead}</div>
-              </>
-            ) : null}
-
-            {step === 1 ? (
-              <>
-                <Field label={copy.legal.phoneFor(market.phonePrefix)} value={form.phone} error={errors.phone} onChange={(v) => set("phone", v)} type="tel" autoComplete="tel-national" inputMode="numeric" testId="signup-phone" />
+      {closed ? (
+        <div className="pad" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }} data-testid="signup-closed">
+          <Press className="ink-button" onClick={() => navigate("/login")} data-testid="signup-to-login">{copy.auth.haveAccount}</Press>
+          <Press className="ghost-button" onClick={() => navigate("/menu")} data-testid="signup-to-menu">{copy.landing.viewMenu}</Press>
+        </div>
+      ) : (
+        <>
+          <div ref={scroll} className="scroll pad" style={{ paddingBottom: 150 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 8 }}>
+              <div data-field="name">
+                <Field label={copy.signup.name} value={form.name} error={errors.name} onChange={(value) => set("name", value)} autoComplete="name" maxLength={90} testId="signup-name" />
+              </div>
+              <div data-field="cedula">
                 <Field
-                  label={market.id === "CL" ? copy.legal.rut : copy.signup.idNumber}
-                  hint={copy.signup.idHint}
-                  value={form.idNumber}
-                  error={errors.idNumber}
-                  onChange={(v) => set("idNumber", v)}
-                  inputMode={market.id === "CL" ? "text" : "numeric"}
-                  testId="signup-id"
+                  label={copy.auth.cedula}
+                  hint={copy.auth.cedulaHint}
+                  value={form.cedula}
+                  error={errors.cedula}
+                  onChange={(value) => set("cedula", value)}
+                  inputMode="numeric"
+                  autoComplete="username"
+                  maxLength={20}
+                  plain
+                  testId="signup-cedula"
                 />
-                <Field label={copy.legal.birthday} hint={copy.legal.birthdayHint} value={form.birthday} error={errors.birthday} onChange={(v) => set("birthday", v)} type="date" testId="signup-birthday" />
-                <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4 }}>{copy.signup.footnote}</div>
-              </>
-            ) : null}
+                {errors.cedula === copy.errors.cedulaTaken ? (
+                  <Press quiet className="chip" style={{ marginTop: 8, background: "var(--cream)" }} onClick={() => navigate("/login")} data-testid="signup-cedula-login">
+                    {copy.auth.login} →
+                  </Press>
+                ) : null}
+              </div>
+              <div data-field="password">
+                <PasswordField
+                  label={copy.auth.password}
+                  hint={copy.auth.passwordRules(PASSWORD_MIN_LENGTH)}
+                  value={form.password}
+                  error={errors.password}
+                  onChange={(value) => set("password", value)}
+                  autoComplete="new-password"
+                  showLabel={copy.auth.show}
+                  hideLabel={copy.auth.hide}
+                  testId="signup-password"
+                />
+              </div>
+              {inviteRequired ? (
+                <div data-field="inviteCode">
+                  <Field
+                    label={copy.auth.invite}
+                    hint={copy.auth.inviteHint}
+                    value={form.inviteCode}
+                    error={errors.inviteCode}
+                    onChange={(value) => set("inviteCode", value.toUpperCase())}
+                    autoComplete="off"
+                    maxLength={64}
+                    plain
+                    testId="signup-invite"
+                  />
+                </div>
+              ) : null}
 
-            {step === 2 ? (
-              <>
-                <Check label={copy.legal.adult} checked={form.adult} error={errors.adult} onChange={(v) => set("adult", v)} testId="consent-adult" />
-                <Check label={copy.legal.data(market.dataLaw)} checked={form.data} error={errors.data} onChange={(v) => set("data", v)} testId="consent-data" link={{ href: market.policyUrl, label: copy.legal.policy }} />
-                <Check label={copy.legal.terms} checked={form.terms} error={errors.terms} onChange={(v) => set("terms", v)} testId="consent-terms" />
-                <Check label={copy.legal.whatsapp} checked={form.whatsapp} onChange={(v) => set("whatsapp", v)} testId="consent-whatsapp" />
-                <Check label={copy.legal.marketing} checked={form.marketing} onChange={(v) => set("marketing", v)} testId="consent-marketing" />
-                <Check label={copy.legal.sms} checked={form.sms} onChange={(v) => set("sms", v)} testId="consent-sms" />
-                <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4 }}>{copy.legal.permissionsNote}</div>
-              </>
-            ) : null}
-          </motion.div>
-        </AnimatePresence>
-      </div>
+              <div data-field="accept" style={{ marginTop: 4 }}>
+                <Check
+                  label={copy.auth.accept(market.dataLaw)}
+                  checked={form.accept}
+                  error={errors.accept}
+                  onChange={(value) => set("accept", value)}
+                  testId="consent-required"
+                  links={
+                    policy
+                      ? [
+                          { href: policy.dataPolicyUrl, label: copy.auth.policyLink, testId: "signup-policy-link" },
+                          { href: policy.termsUrl, label: copy.auth.termsLink, testId: "signup-terms-link" },
+                        ]
+                      : []
+                  }
+                />
+              </div>
 
-      <div className="dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "12px 20px calc(var(--sab) + 16px)", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 40%)" }}>
-        <Press className="ink-button" onClick={next} data-testid="signup-next">
-          {step < 2 ? copy.legal.next : copy.signup.submit}
-        </Press>
-      </div>
+              <div style={{ marginTop: 6 }}>
+                <div className="kicker">{copy.auth.optionalTitle}</div>
+                <Check label={copy.auth.personalisation} checked={form.personalisation} onChange={(value) => set("personalisation", value)} testId="consent-personalisation" />
+                <Check label={copy.legal.whatsapp} checked={form.whatsapp} onChange={(value) => set("whatsapp", value)} testId="consent-whatsapp" />
+                <Check label={copy.legal.marketing} checked={form.email} onChange={(value) => set("email", value)} testId="consent-email" />
+                <Check label={copy.legal.sms} checked={form.sms} onChange={(value) => set("sms", value)} testId="consent-sms" />
+                <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4, marginTop: 4 }}>{copy.legal.permissionsNote}</div>
+              </div>
+
+              <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4 }}>{copy.auth.why}</div>
+              <Press quiet className="chip" style={{ alignSelf: "flex-start", paddingLeft: 0, color: "var(--roast)" }} onClick={() => navigate("/login")} data-testid="signup-to-login">
+                {copy.auth.haveAccount} →
+              </Press>
+            </div>
+          </div>
+
+          <div className="dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "12px 20px calc(var(--sab) + 16px)", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 40%)" }}>
+            <Press className="ink-button" onClick={() => void submit()} disabled={sending} data-testid="signup-submit">
+              {sending ? copy.auth.submitting : copy.auth.submit}
+            </Press>
+          </div>
+        </>
+      )}
     </Screen>
   );
 }
-
-function Field({
-  label,
-  hint,
-  value,
-  error,
-  onChange,
-  type = "text",
-  inputMode,
-  autoComplete,
-  testId,
-}: {
-  label: string;
-  hint?: string;
-  value: string;
-  error?: string;
-  onChange: (value: string) => void;
-  type?: string;
-  inputMode?: "text" | "numeric" | "tel" | "email";
-  autoComplete?: string;
-  testId: string;
-}) {
-  return (
-    <div>
-      <Glass flat className="glass-field" style={{ borderRadius: 18, background: "rgba(246,241,234,0.7)", outline: error ? "1.5px solid var(--roast)" : "none" }}>
-        <label htmlFor={testId}>{label}</label>
-        <input id={testId} value={value} onChange={(event) => onChange(event.target.value)} type={type} inputMode={inputMode} autoComplete={autoComplete} data-testid={testId} />
-      </Glass>
-      {hint && !error ? <div style={{ fontSize: 12, color: "var(--smoke)", margin: "6px 4px 0" }}>{hint}</div> : null}
-      {error ? <div style={{ fontSize: 13, color: "var(--roast)", margin: "6px 4px 0" }}>{error}</div> : null}
-    </div>
-  );
-}
-

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 
+import { useCopy } from "../i18n";
 import { Glass } from "./glass";
 
 type Props = {
@@ -12,20 +13,27 @@ type Props = {
   dark?: boolean;
 };
 
-/** A bottom sheet you can throw away with the thumb. */
+/**
+ * A bottom sheet you can throw away with the thumb. `sheet`, `sheet-panel` and `sheet-glass` are
+ * hooks for a surface that lays it out differently on a wide screen (the staff areas); they carry
+ * no style of their own.
+ */
 export function Sheet({ open, onClose, children, title, kicker, dark }: Props) {
+  const closeLabel = useCopy().web.close;
   return (
     <AnimatePresence>
       {open ? (
         <motion.div
           key="sheet"
+          className="sheet"
           style={{ position: "absolute", inset: 0, zIndex: 40, display: "flex", alignItems: "flex-end" }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
           <motion.button
-            aria-label="cerrar"
+            aria-label={closeLabel}
+            data-testid="sheet-backdrop"
             onClick={onClose}
             style={{
               position: "absolute",
@@ -46,9 +54,10 @@ export function Sheet({ open, onClose, children, title, kicker, dark }: Props) {
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "spring", stiffness: 320, damping: 34 }}
+            className="sheet-panel"
             style={{ position: "relative", width: "100%", padding: "0 10px calc(var(--sab) + 10px)" }}
           >
-            <Glass strong dark={dark} className="lift" style={{ borderRadius: 32, maxHeight: "78dvh", display: "flex", flexDirection: "column" }}>
+            <Glass strong dark={dark} className="lift sheet-glass" style={{ borderRadius: 32, maxHeight: "78dvh", display: "flex", flexDirection: "column" }}>
               <div style={{ display: "grid", placeItems: "center", paddingTop: 10 }}>
                 <span style={{ width: 40, height: 5, borderRadius: 3, background: dark ? "rgba(255,255,255,0.4)" : "rgba(27,22,18,0.18)" }} />
               </div>

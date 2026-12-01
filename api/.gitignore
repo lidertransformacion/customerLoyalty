@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# local secrets: never tracked. Names and dev defaults live in .env.example
+.env
+.env.*
+!.env.example
+coverage/

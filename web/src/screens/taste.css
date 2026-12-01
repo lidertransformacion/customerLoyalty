@@ -1,0 +1,391 @@
+/* «Déjanos conocerte»: the quiz, its pick cards, the Home banner and the «Para ti» marks. */
+
+.tq {
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(246, 241, 234, 0.95), rgba(255, 255, 255, 0) 70%),
+    var(--white);
+}
+
+.tq-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(var(--sat) + 14px) 18px 6px;
+}
+
+.tq-round {
+  width: 42px;
+  height: 42px;
+  border-radius: 21px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--ink);
+}
+
+.tq-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(27, 22, 18, 0.08);
+  overflow: hidden;
+}
+
+.tq-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--roast-soft), var(--roast));
+}
+
+.tq-body {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.tq-step {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 20px 140px;
+}
+
+.tq-kicker {
+  font-size: 12px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--roast);
+  font-weight: 600;
+}
+
+.tq-title {
+  font-size: 31px;
+  line-height: 1.06;
+  margin: 6px 0 0;
+  font-weight: 500;
+}
+
+.tq-hint {
+  font-size: 14px;
+  color: var(--smoke);
+  margin-top: 8px;
+  line-height: 1.4;
+}
+
+.tq-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.tq-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border-radius: 24px;
+  background: #fff;
+  padding: 8px 8px 12px;
+  box-shadow: 0 14px 30px -18px rgba(27, 22, 18, 0.45), 0 2px 6px -2px rgba(27, 22, 18, 0.12), inset 0 0 0 1px rgba(27, 22, 18, 0.06);
+  transition: box-shadow 0.25s ease;
+}
+
+.tq-card.on {
+  box-shadow: 0 18px 36px -18px rgba(122, 67, 40, 0.55), inset 0 0 0 2px var(--ink);
+}
+
+.tq-card.wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.tq-photo {
+  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: 18px;
+  overflow: hidden;
+  background: radial-gradient(80% 80% at 50% 45%, #fff, #f6f1ea);
+}
+
+.tq-card.wide .tq-photo {
+  width: 84px;
+  flex-shrink: 0;
+}
+
+.tq-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.tq-label {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  margin: 10px 6px 0;
+  line-height: 1.2;
+}
+
+.tq-card.wide .tq-label {
+  margin-top: 0;
+}
+
+.tq-sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--smoke);
+  margin: 3px 6px 0;
+  line-height: 1.3;
+}
+
+.tq-check {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 6px 14px -6px rgba(27, 22, 18, 0.6);
+}
+
+.tq-bags {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.tq-bag {
+  position: relative;
+  text-align: center;
+  border-radius: 26px;
+  padding: 10px 10px 14px;
+  background: linear-gradient(180deg, rgba(246, 241, 234, 0.9), #fff 70%);
+  box-shadow: 0 14px 30px -18px rgba(27, 22, 18, 0.45), inset 0 0 0 1px rgba(27, 22, 18, 0.06);
+}
+
+.tq-bag.on {
+  box-shadow: 0 18px 36px -18px rgba(122, 67, 40, 0.55), inset 0 0 0 2px var(--ink);
+}
+
+.tq-bag img {
+  height: 132px;
+  width: auto;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 14px 14px rgba(27, 22, 18, 0.22));
+}
+
+.tq-bag .tq-label {
+  font-family: var(--serif, inherit);
+  letter-spacing: 1px;
+  margin-top: 6px;
+}
+
+.tq-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.tq-chip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 16px;
+  border-radius: 22px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 10px 24px -18px rgba(27, 22, 18, 0.5), inset 0 0 0 1px rgba(27, 22, 18, 0.08);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+
+.tq-chip.on {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 14px 28px -16px rgba(27, 22, 18, 0.7);
+}
+
+.tq-chip .tq-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  display: grid;
+  place-items: center;
+  background: var(--cream);
+  color: var(--roast);
+  flex-shrink: 0;
+}
+
+.tq-chip.on .tq-icon {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffd39a;
+}
+
+.tq-chip .tq-label {
+  margin: 0;
+  font-size: 16px;
+}
+
+.tq-chip .tq-sub {
+  margin: 2px 0 0;
+}
+
+.tq-chip.on .tq-sub {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.tq-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 18px calc(var(--sab) + 16px);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.92) 34%);
+  z-index: 3;
+}
+
+.tq-foot .ink-button {
+  flex: 1;
+  min-height: 52px;
+}
+
+.tq-skip {
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 26px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--roast);
+}
+
+.tq-collage {
+  position: relative;
+  height: 230px;
+  margin: 4px -4px 8px;
+}
+
+/* studio photographs on white: the white melts into the page, as on the printed menu */
+.tq-collage img {
+  position: absolute;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+.tq-consent {
+  margin-top: 18px;
+  padding: 4px 16px;
+  border-radius: 22px;
+}
+
+.tq-note {
+  font-size: 13px;
+  color: var(--smoke);
+  line-height: 1.45;
+  margin-top: 12px;
+}
+
+.tq-pick {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 14px 30px -20px rgba(27, 22, 18, 0.5), inset 0 0 0 1px rgba(27, 22, 18, 0.06);
+}
+
+.tq-pick-photo {
+  width: 76px;
+  height: 76px;
+  border-radius: 16px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: radial-gradient(80% 80% at 50% 45%, #fff, #f6f1ea);
+}
+
+.tq-pick-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tq-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--roast);
+  background: rgba(122, 67, 40, 0.08);
+  border-radius: 999px;
+  padding: 4px 10px;
+  margin-top: 6px;
+}
+
+/* Home: the reason over a pick's photograph */
+.tq-reason-glass {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink);
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  box-shadow: 0 6px 16px -10px rgba(27, 22, 18, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+
+/* Home: the banner */
+.tq-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  padding: 16px 16px 14px;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(135deg, rgba(246, 241, 234, 0.95), rgba(255, 255, 255, 0.75));
+}
+
+.tq-banner-art {
+  position: absolute;
+  right: -14px;
+  top: 34px;
+  pointer-events: none;
+}
+
+.tq-banner-art img {
+  position: absolute;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}

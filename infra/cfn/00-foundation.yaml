@@ -1,0 +1,431 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Brujula loyalty, stack 1 of 3 (foundation): a dedicated VPC without NAT,
+  security groups, the image repository, logs, the ECS cluster, the two task
+  roles and the alarm topic. Holds no data and costs nothing while idle.
+
+# Deployed by hand, once (see infra/README.md):
+#   aws cloudformation deploy --stack-name loyalty-foundation \
+#     --template-file infra/cfn/00-foundation.yaml \
+#     --capabilities CAPABILITY_NAMED_IAM \
+#     --parameter-overrides AlarmEmail=<owner email>
+#
+# Every exported name starts with ${ProjectName}- and is imported by
+# 10-data.yaml and 20-service.yaml. Renaming an export breaks those stacks.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: loyalty
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+    Description: Prefix for resource names and for the cross-stack exports.
+  VpcCidr:
+    Type: String
+    Default: 10.20.0.0/16
+    AllowedPattern: "^(\\d{1,3}\\.){3}\\d{1,3}/16$"
+    Description: A /16 for the new VPC. The subnets are /24 blocks carved from it.
+  AppPort:
+    Type: Number
+    Default: 8080
+    Description: Port the container listens on (PORT). The balancer is the only caller.
+  AppSecretName:
+    Type: String
+    Default: loyalty/prod/app
+    Description: >-
+      Name of the one Secrets Manager secret the application reads. The secret
+      itself is created by 10-data.yaml; the execution role is scoped to this name.
+  AlarmEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    Description: Address that receives alarms. AWS sends a confirmation link that must be clicked.
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+  EcrKeepImages:
+    Type: Number
+    Default: 20
+    MinValue: 5
+    Description: Images kept in the repository. Older ones expire, so a rollback target can disappear.
+
+Resources:
+  # ---------------------------------------------------------------- network
+  # A new VPC on purpose: the default VPC already hosts the monitor-POS and
+  # mantenimiento servers, and the database must not share a network with them.
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Ref ProjectName
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Ref ProjectName
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      CidrBlock: !Select [0, !Cidr [!Ref VpcCidr, 16, 8]]
+      # Tasks ask for their public address explicitly (AssignPublicIp), so
+      # nothing else launched here gets one by accident.
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-public-a"
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      CidrBlock: !Select [1, !Cidr [!Ref VpcCidr, 16, 8]]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-public-b"
+
+  IsolatedSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      CidrBlock: !Select [8, !Cidr [!Ref VpcCidr, 16, 8]]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-isolated-a"
+
+  IsolatedSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      CidrBlock: !Select [9, !Cidr [!Ref VpcCidr, 16, 8]]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-isolated-b"
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-public"
+
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    # The route cannot exist before the gateway is attached to the VPC.
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetARouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnetBRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  # No routes besides the implicit local one: nothing in the isolated subnets
+  # can reach the internet or be reached from it. There is no NAT gateway.
+  IsolatedRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-isolated"
+
+  IsolatedSubnetARouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref IsolatedSubnetA
+      RouteTableId: !Ref IsolatedRouteTable
+
+  IsolatedSubnetBRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref IsolatedSubnetB
+      RouteTableId: !Ref IsolatedRouteTable
+
+  # -------------------------------------------------------- security groups
+  # Chain: internet -> balancer (80/443) -> task (app port) -> database (5432).
+  # Each hop names the previous security group, never an address range.
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Loyalty API tasks. Inbound only from the balancer, on the app port.
+      VpcId: !Ref Vpc
+      # Outbound stays open: with no NAT and no VPC endpoints the task reaches
+      # ECR, Secrets Manager and CloudWatch Logs through its public address.
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-task"
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Loyalty balancer. HTTP and HTTPS from the internet.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - Description: HTTP, answered with a redirect to HTTPS
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - Description: Only to the tasks, on the app port
+          IpProtocol: tcp
+          FromPort: !Ref AppPort
+          ToPort: !Ref AppPort
+          DestinationSecurityGroupId: !Ref TaskSecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-alb"
+
+  # A separate resource because the two groups refer to each other.
+  TaskIngressFromAlb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref TaskSecurityGroup
+      Description: App port, from the balancer only
+      IpProtocol: tcp
+      FromPort: !Ref AppPort
+      ToPort: !Ref AppPort
+      SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Loyalty database. PostgreSQL from the API tasks only.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - Description: PostgreSQL, from the tasks only
+          IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref TaskSecurityGroup
+      # Declaring one unreachable rule removes the default allow-all egress.
+      SecurityGroupEgress:
+        - Description: No outbound traffic
+          IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-db"
+
+  # ------------------------------------------------------------ image store
+  EcrRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub "${ProjectName}-api"
+      # A tag is a git commit SHA and never moves, so a rollback gets the exact
+      # image that ran before. deploy.sh skips the push when the tag exists.
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep only the most recent images",
+                "selection": {
+                  "tagStatus": "any",
+                  "countType": "imageCountMoreThan",
+                  "countNumber": ${EcrKeepImages}
+                },
+                "action": { "type": "expire" }
+              }
+            ]
+          }
+
+  # ------------------------------------------------------------------- logs
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/${ProjectName}-api"
+      RetentionInDays: !Ref LogRetentionDays
+
+  # ---------------------------------------------------------------- cluster
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Ref ProjectName
+      ClusterSettings:
+        # Container Insights is billed per metric; two alarms are enough here.
+        - Name: containerInsights
+          Value: disabled
+
+  # ------------------------------------------------------------------ roles
+  # Used by ECS itself to start the task: pull the image, open the log stream,
+  # inject the secret. It can read exactly one secret, by name.
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-api-exec-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: start-task
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EcrLogin
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                # This action has no resource-level form.
+                Resource: "*"
+              - Sid: PullImage
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:BatchGetImage
+                Resource: !GetAtt EcrRepository.Arn
+              - Sid: WriteLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Sid: ReadTheAppSecret
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                # Secrets Manager appends six random characters to the name.
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AppSecretName}-??????"
+
+  # The identity of the running code. Empty on purpose: the application calls
+  # no AWS API on Monday. 20-service.yaml can attach ECS Exec to it, off by default.
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-api-task-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+
+  # ----------------------------------------------------------------- alarms
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${ProjectName}-alarms"
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlarmEmail
+
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+    Export:
+      Name: !Sub "${ProjectName}-VpcId"
+  PublicSubnetA:
+    Value: !Ref PublicSubnetA
+    Export:
+      Name: !Sub "${ProjectName}-PublicSubnetA"
+  PublicSubnetB:
+    Value: !Ref PublicSubnetB
+    Export:
+      Name: !Sub "${ProjectName}-PublicSubnetB"
+  IsolatedSubnetA:
+    Value: !Ref IsolatedSubnetA
+    Export:
+      Name: !Sub "${ProjectName}-IsolatedSubnetA"
+  IsolatedSubnetB:
+    Value: !Ref IsolatedSubnetB
+    Export:
+      Name: !Sub "${ProjectName}-IsolatedSubnetB"
+  AlbSecurityGroupId:
+    Value: !Ref AlbSecurityGroup
+    Export:
+      Name: !Sub "${ProjectName}-AlbSecurityGroupId"
+  TaskSecurityGroupId:
+    Value: !Ref TaskSecurityGroup
+    Export:
+      Name: !Sub "${ProjectName}-TaskSecurityGroupId"
+  DbSecurityGroupId:
+    Value: !Ref DbSecurityGroup
+    Export:
+      Name: !Sub "${ProjectName}-DbSecurityGroupId"
+  AppPort:
+    Value: !Ref AppPort
+    Export:
+      Name: !Sub "${ProjectName}-AppPort"
+  AppSecretName:
+    Value: !Ref AppSecretName
+    Export:
+      Name: !Sub "${ProjectName}-AppSecretName"
+  EcrRepositoryName:
+    Value: !Ref EcrRepository
+    Export:
+      Name: !Sub "${ProjectName}-EcrRepositoryName"
+  EcrRepositoryUri:
+    Value: !GetAtt EcrRepository.RepositoryUri
+    Export:
+      Name: !Sub "${ProjectName}-EcrRepositoryUri"
+  LogGroupName:
+    Value: !Ref LogGroup
+    Export:
+      Name: !Sub "${ProjectName}-LogGroupName"
+  LogGroupArn:
+    Value: !GetAtt LogGroup.Arn
+    Export:
+      Name: !Sub "${ProjectName}-LogGroupArn"
+  ClusterName:
+    Value: !Ref Cluster
+    Export:
+      Name: !Sub "${ProjectName}-ClusterName"
+  TaskExecutionRoleArn:
+    Value: !GetAtt TaskExecutionRole.Arn
+    Export:
+      Name: !Sub "${ProjectName}-TaskExecutionRoleArn"
+  TaskRoleArn:
+    Value: !GetAtt TaskRole.Arn
+    Export:
+      Name: !Sub "${ProjectName}-TaskRoleArn"
+  TaskRoleName:
+    Value: !Ref TaskRole
+    Export:
+      Name: !Sub "${ProjectName}-TaskRoleName"
+  AlarmTopicArn:
+    Value: !Ref AlarmTopic
+    Export:
+      Name: !Sub "${ProjectName}-AlarmTopicArn"

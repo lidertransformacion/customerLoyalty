@@ -15,6 +15,9 @@
   "exclude": [
     "node_modules",
     "web",
+    "api",
+    "infra",
+    "e2e",
     "dist",
     "web-build"
   ]

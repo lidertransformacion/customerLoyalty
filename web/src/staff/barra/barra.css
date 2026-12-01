@@ -1,0 +1,593 @@
+/*
+ * The counter page (/barra): one hand, a phone at the till, in a hurry. The app's own glass,
+ * type and palette (staff.css, tokens.css); targets of 48 px or more; the main action low.
+ * Class prefix `barra-`.
+ */
+
+.barra-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding-bottom: 12px;
+}
+
+.barra-here {
+  margin: 0 4px;
+}
+
+.barra-offline {
+  margin: 0 auto 12px;
+  max-width: 560px;
+}
+
+/* ---------- the camera ---------- */
+
+.barra-camera {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--ink);
+  min-height: 228px;
+  box-shadow: var(--shadow-float);
+}
+
+.barra-camera.tall {
+  min-height: min(360px, 46dvh);
+}
+
+.barra-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.barra-camera[data-camera="problem"] .barra-video {
+  display: none;
+}
+
+.barra-finder {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(58%, 210px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.barra-finder span {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+}
+
+.barra-finder span:nth-child(1) {
+  left: 0;
+  top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 14px;
+}
+
+.barra-finder span:nth-child(2) {
+  right: 0;
+  top: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-top-right-radius: 14px;
+}
+
+.barra-finder span:nth-child(3) {
+  left: 0;
+  bottom: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom-left-radius: 14px;
+}
+
+.barra-finder span:nth-child(4) {
+  right: 0;
+  bottom: 0;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: 14px;
+}
+
+.barra-camera-caption {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--r-pill);
+  background: rgba(27, 22, 18, 0.55);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.barra-camera-problem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  color: #fff;
+  background: radial-gradient(120% 100% at 0% 0%, #3c2418 0%, #1b1612 70%);
+}
+
+.barra-camera-problem p {
+  margin: 0;
+}
+
+.barra-camera-problem-title {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.25;
+}
+
+.barra-camera-problem-line {
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.barra-camera-retry {
+  align-self: flex-start;
+  margin-top: 6px;
+  min-height: 48px;
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ---------- the field ---------- */
+
+.barra-search-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.barra-clear {
+  min-height: 54px;
+  min-width: 54px;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.barra-currency {
+  align-self: center;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--smoke);
+  padding: 0 4px;
+}
+
+/* ---------- notes ---------- */
+
+.barra-note {
+  padding: 12px 16px;
+  border-radius: var(--r-sm);
+  font-size: 15px;
+  line-height: 1.4;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.barra-note.warn {
+  background: var(--milk);
+  color: var(--roast-dark);
+  box-shadow: inset 3px 0 0 var(--roast);
+}
+
+.barra-note.info {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.08);
+}
+
+.barra-note.ok {
+  background: rgba(111, 143, 75, 0.12);
+  color: #2f4520;
+}
+
+.staff-sheet-actions .barra-note,
+.barra-void .barra-note {
+  margin-top: 12px;
+}
+
+/* ---------- results ---------- */
+
+.barra-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.barra-hit .staff-option-name {
+  font-size: 19px;
+}
+
+/* ---------- the quiet links at the bottom ---------- */
+
+.barra-links {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin-top: 8px;
+}
+
+.barra-links .staff-link {
+  min-height: 48px;
+  padding: 0 12px;
+}
+
+/* ---------- the scanner for one person ---------- */
+
+.barra-prompt {
+  margin: -6px 0 0;
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.barra-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.barra-center {
+  align-self: center;
+  text-align: center;
+}
+
+/* ---------- the member card ---------- */
+
+.barra-member-card {
+  padding: 18px 20px 20px;
+  border-radius: var(--r-lg);
+}
+
+.barra-member-name {
+  margin: 4px 0 0;
+  font-size: 34px;
+  line-height: 1.05;
+}
+
+.barra-member-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.barra-member-facts span {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.08);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.barra-member-facts span.warn {
+  background: var(--milk);
+  color: var(--roast-dark);
+}
+
+.barra-member-balance {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.barra-member-cerezas {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.barra-member-unit {
+  font-size: 15px;
+  color: var(--smoke);
+}
+
+.barra-member-today {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--smoke);
+}
+
+.barra-held,
+.barra-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.barra-held .staff-hint {
+  margin: 0 4px;
+}
+
+.barra-reward {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 20px;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: #fff;
+  text-align: left;
+  box-shadow: 0 14px 30px -14px rgba(27, 22, 18, 0.5);
+}
+
+.barra-reward-name {
+  font-family: var(--serif);
+  font-size: 21px;
+  line-height: 1.15;
+}
+
+.barra-reward-reason {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.barra-reward.blocked {
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.06);
+}
+
+.barra-reward.blocked .barra-reward-name {
+  color: rgba(27, 22, 18, 0.55);
+}
+
+.barra-reward.blocked .barra-reward-reason {
+  color: var(--roast);
+}
+
+.barra-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 0;
+}
+
+/* ---------- confirm and done ---------- */
+
+.barra-confirm-line {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.barra-done-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 22px 22px 24px;
+  border-radius: var(--r-lg);
+}
+
+.barra-done-mark {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 14px;
+  border-radius: 30px;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+.barra-done-title {
+  margin: 4px 0 0;
+  font-size: 38px;
+  line-height: 1.05;
+}
+
+.barra-done-line {
+  margin: 10px 0 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.barra-done-odoo {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: var(--milk);
+  color: var(--roast-dark);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+/* ---------- purchase ---------- */
+
+.barra-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+
+.barra-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.barra-facts dt {
+  font-size: 14px;
+  color: var(--smoke);
+}
+
+.barra-facts dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.barra-facts-big {
+  font-size: 28px !important;
+}
+
+.barra-result {
+  padding: 6px 0 16px;
+}
+
+.barra-result-big {
+  font-size: 40px;
+  line-height: 1.05;
+}
+
+.barra-result-line {
+  margin-top: 6px;
+  font-size: 17px;
+}
+
+.barra-result-line.muted {
+  color: var(--smoke);
+  font-size: 14px;
+}
+
+/* ---------- choices (reasons, scope) ---------- */
+
+.barra-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.barra-choice {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.1);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.barra-choice[aria-checked="true"] {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 10px 22px -12px rgba(27, 22, 18, 0.55);
+}
+
+/* ---------- Hoy, Más ---------- */
+
+.barra-page-head {
+  display: flex;
+}
+
+.barra-page-title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.05;
+}
+
+.barra-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.barra-total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+}
+
+.barra-total .serif {
+  font-size: 24px;
+}
+
+.barra-section {
+  margin: 8px 4px -4px;
+}
+
+.barra-empty {
+  margin: 0 4px;
+}
+
+.barra-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  border-radius: var(--r-md);
+}
+
+.barra-row.voided .barra-row-title,
+.barra-row.voided .barra-row-line {
+  text-decoration: line-through;
+  color: var(--smoke);
+}
+
+.barra-row-title {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.barra-row-line {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--smoke);
+}
+
+/* who can void a redemption this person cannot (review S1) */
+.barra-row-why {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--roast-dark);
+}
+
+.barra-tag {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--milk);
+  color: var(--roast-dark);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.barra-code {
+  margin: 8px 0 6px;
+  font-size: 44px;
+  letter-spacing: 0.08em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+@media (min-width: 720px) {
+  .barra-totals {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

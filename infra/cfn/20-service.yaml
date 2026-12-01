@@ -1,0 +1,595 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Brujula loyalty, stack 3 of 3 (service): the public balancer, the Fargate
+  service and its task definition, two alarms and the monthly budget alert.
+  One container serves the API and the built web app on the same origin.
+
+# Applied ONLY through infra/deploy.sh and infra/rollback.sh, never by hand:
+# those scripts always pass the image tag being released, so this stack is the
+# single record of what runs. Changing the service with "aws ecs update-service
+# --task-definition" would be silently undone by the next stack update.
+#
+# ONE TEMPLATE, TWO STACKS (parameter Mode):
+#   loyalty-service  Mode=service  everything below.
+#   loyalty-migrate  Mode=migrate  ONLY the task definition, under the family
+#                    loyalty-migrate. deploy.sh updates it to the new image and
+#                    runs it once with a command override, before the service
+#                    moves. Migrations therefore run with the new image AND the
+#                    new environment, without touching the running service,
+#                    and the variable list is written once, here.
+#
+# CONTRACT WITH THE API (api/), by name:
+#   PORT=8080             the container listens here, on 0.0.0.0
+#   /api/health/live      balancer health check; must touch nothing (no database)
+#   /api/health/ready     smoke test after a release; may touch the database
+#   node dist/migrate.cjs migrations, run by deploy.sh as a one-off task from
+#                         the image's working directory, /app/api (the API
+#                         build emits .cjs; deploy.sh also accepts migrate.js)
+#
+# DATABASE CONNECTION SCHEME: DATABASE_URL, and only DATABASE_URL.
+#   The service task reads the secret key API_DATABASE_URL as its DATABASE_URL
+#   (the login loyalty_api, a member of loyalty_service: schema 3); the
+#   migration task reads the key DATABASE_URL (the owner, loyalty_app). Both
+#   written by infra/bootstrap-db.sh:
+#     postgres://loyalty_api:<password>@<rds endpoint>:5432/loyalty
+#       ?sslmode=verify-full&sslrootcert=<RdsCaPath>
+#   The API removes every ssl* parameter from the URL before it reaches the
+#   driver and verifies the server certificate from DATABASE_SSL=verify-full
+#   and DATABASE_CA_FILE (inside node-postgres a URL's sslmode would replace
+#   the code's own TLS settings, so the API does not let it). The URL keeps
+#   sslmode=verify-full all the same: the API refuses to start if the URL
+#   says anything weaker, and psql or a plan-B host reading the same URL
+#   still verifies. No PG* connection variable is set: PGHOST, PGUSER,
+#   PGPASSWORD and PGDATABASE are NOT used.
+#
+# Two names for the same thing, on purpose. The names agreed beforehand and the
+# names api/src/env.ts reads differ in three places, and an unread variable
+# costs nothing while a missing one stops the task:
+#   origin         APP_ORIGIN (agreed)     PUBLIC_ORIGIN (read by the API)
+#   CA bundle path PGSSLROOTCERT (agreed)  DATABASE_CA_FILE + DATABASE_SSL (read)
+#   SESSION_SECRET (agreed)                not read: sessions are opaque rows
+#
+# Secret keys injected as environment variables, each by its own name:
+#   DATABASE_URL, SESSION_SECRET, CEDULA_HMAC_KEY, PASSWORD_PEPPER,
+#   COUNTER_TOKEN_KEY, BOOTSTRAP_ADMIN_USERNAME, BOOTSTRAP_ADMIN_PASSWORD,
+#   ANTHROPIC_API_KEY (schema 6, OPTIONAL: the key must exist in the secret,
+#   because ECS does not start a task whose secret key is missing, but its
+#   value may be empty; empty means the API runs with the rules only, without
+#   the AI layer. merge-secret.mjs adds it empty; never generated.)
+# Plain environment variables:
+#   NODE_ENV=production, PORT, HOST=0.0.0.0, TRUST_PROXY=1,
+#   APP_ORIGIN and PUBLIC_ORIGIN=https://<HostName>,
+#   DATABASE_SSL=verify-full, DATABASE_CA_FILE and PGSSLROOTCERT=<RdsCaPath>,
+#   APP_VERSION=<ImageTag>, RELEASE_ID=<ReleaseId> (the API prints the release
+#   in its boot line and in /api/health/ready),
+#   MIN_CLIENT_VERSION=<MinClientVersion>,
+#   AI_MONTHLY_BUDGET_USD=<AiMonthlyBudgetUsd> (schema 6: the AI layer stops
+#   and falls back to the rules once the month's estimated spend reaches it)
+# A new secret key needs three edits: a line under Secrets below, the key list
+# in infra/tools/merge-secret.mjs and REQUIRED_SECRET_KEYS in infra/deploy.sh.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: loyalty
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+    Description: Must match the value used for 00-foundation and 10-data.
+  Mode:
+    Type: String
+    Default: service
+    AllowedValues: [service, migrate]
+    Description: >-
+      service creates everything. migrate creates only the task definition for
+      the one-off migration task (see the header). Never change it on an
+      existing stack.
+  HostName:
+    Type: String
+    Default: brujula.libertariocoffee.com
+    AllowedPattern: "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+    Description: Public host name. The certificate must cover it and DNS must point it at the balancer.
+  CertificateArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:acm:[a-z0-9-]+:\\d{12}:certificate/[a-f0-9-]+$"
+    Description: >-
+      ACM certificate for HostName, in this region, validated by DNS and already
+      ISSUED. Empty means HTTP only: a temporary first step that brings the
+      balancer up before DNS exists, so both DNS records can be requested at once.
+  ImageTag:
+    Type: String
+    AllowedPattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    Description: Tag of the image in the ECR repository. deploy.sh uses the git commit SHA.
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    MaxValue: 2
+    Description: >-
+      Running tasks. deploy.sh creates the stack with 0 (nothing to wait for),
+      runs the migrations, and only then raises it to 1.
+  ReleaseId:
+    Type: String
+    Default: initial
+    AllowedPattern: "^[A-Za-z0-9._-]{1,64}$"
+    Description: >-
+      Any value that differs from the last one. deploy.sh passes a timestamp so
+      every run is a real ECS deployment, even for the same image: that is what
+      lets the circuit breaker catch a task that cannot start, and what makes
+      tasks pick up a changed secret.
+  RdsCaPath:
+    Type: String
+    Default: /app/certs/rds-global-bundle.pem
+    Description: >-
+      Where the image keeps the RDS certificate bundle. Must equal the
+      sslrootcert inside DATABASE_URL; deploy.sh checks both.
+  EnableExec:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      ECS Exec (a shell inside the running container). Off by default; turning
+      it on is the only thing that adds a permission to the task role.
+  MinClientVersion:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: >-
+      App builds with a lower number get 426 client_outdated and reload
+      themselves. 0 accepts every build. Raise it (MIN_CLIENT_VERSION=n
+      infra/deploy.sh) when a release changes an answer old apps cannot read.
+  AiMonthlyBudgetUsd:
+    Type: Number
+    Default: 50
+    MinValue: 0
+    MaxValue: 100000
+    Description: >-
+      Schema 6. Estimated Anthropic (Claude) spend per calendar month, Bogotá
+      time, after which the API stops calling the model and answers with the
+      rules (picks from the quiz, alerts from low ratings). 0 switches the AI
+      layer off without touching the secret.
+  BudgetAmountUsd:
+    Type: Number
+    Default: 150
+    MinValue: 1
+    Description: Monthly cost budget in USD. It covers the WHOLE account, not only this project.
+  BudgetEmail:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    Description: Address for the budget alert. Empty creates no budget.
+
+Conditions:
+  IsService: !Equals [!Ref Mode, service]
+  HasCertificate: !Not [!Equals [!Ref CertificateArn, ""]]
+  HasBudget: !Not [!Equals [!Ref BudgetEmail, ""]]
+  ExecEnabled: !Equals [!Ref EnableExec, "true"]
+  ServiceWithCertificate: !And [!Condition IsService, !Condition HasCertificate]
+  ServiceWithBudget: !And [!Condition IsService, !Condition HasBudget]
+  ServiceWithExec: !And [!Condition IsService, !Condition ExecEnabled]
+
+Resources:
+  # --------------------------------------------------------------- balancer
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Condition: IsService
+    Properties:
+      Name: !Sub "${ProjectName}-alb"
+      Type: application
+      Scheme: internet-facing
+      IpAddressType: ipv4
+      Subnets:
+        - Fn::ImportValue: !Sub "${ProjectName}-PublicSubnetA"
+        - Fn::ImportValue: !Sub "${ProjectName}-PublicSubnetB"
+      SecurityGroups:
+        - Fn::ImportValue: !Sub "${ProjectName}-AlbSecurityGroupId"
+      LoadBalancerAttributes:
+        # The API keeps its sockets open for 65 s, longer than this, so the
+        # balancer never reuses a connection Node has already closed (502s).
+        - Key: idle_timeout.timeout_seconds
+          Value: "60"
+        - Key: routing.http.drop_invalid_header_fields.enabled
+          Value: "true"
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: IsService
+    Properties:
+      # No fixed name, so a change that needs a new group can replace this one.
+      VpcId:
+        Fn::ImportValue: !Sub "${ProjectName}-VpcId"
+      TargetType: ip
+      Protocol: HTTP
+      Port:
+        Fn::ImportValue: !Sub "${ProjectName}-AppPort"
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /api/health/live
+      HealthCheckIntervalSeconds: 15
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher:
+        HttpCode: "200"
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: "30"
+
+  # Port 80. With a certificate it only redirects to HTTPS. Without one (the
+  # temporary first step) it answers a fixed 503: the application is not
+  # usable over plain HTTP (its cookies are Secure and its origin is https),
+  # and nobody should send a cedula and a password in clear text to find out.
+  # Only the two health paths are forwarded then (rule below), which is all
+  # the smoke test of that step needs.
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: IsService
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - !If
+          - HasCertificate
+          - Type: redirect
+            RedirectConfig:
+              Protocol: HTTPS
+              Port: "443"
+              StatusCode: HTTP_301
+          - Type: fixed-response
+            FixedResponseConfig:
+              StatusCode: "503"
+              ContentType: application/json
+              MessageBody: '{"error":{"code":"unavailable","message":"HTTPS is not set up for this host yet."}}'
+
+  # The liveness path is always answered over plain HTTP. Two reasons:
+  # 1. It ties the target group to the balancer whether or not the HTTPS
+  #    listener exists, which the service needs before it can be created.
+  # 2. "curl http://<balancer>/api/health/live" tells a dead task apart from a
+  #    DNS or certificate problem. The path reads no data and sets no cookie.
+  # Without a certificate the readiness path is forwarded too, for deploy.sh.
+  HttpLiveRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: IsService
+    Properties:
+      ListenerArn: !Ref HttpListener
+      Priority: 10
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: !If
+              - HasCertificate
+              - - /api/health/live
+              - - /api/health/live
+                - /api/health/ready
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: ServiceWithCertificate
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates:
+        - CertificateArn: !Ref CertificateArn
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  # ---------------------------------------------------------------- service
+  # The only resource that exists in both modes.
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !If [IsService, !Sub "${ProjectName}-api", !Sub "${ProjectName}-migrate"]
+      # 0.5 vCPU and 1 GB. Graviton: the image is built for linux/arm64.
+      Cpu: "512"
+      Memory: "1024"
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      RuntimePlatform:
+        CpuArchitecture: ARM64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn:
+        Fn::ImportValue: !Sub "${ProjectName}-TaskExecutionRoleArn"
+      TaskRoleArn:
+        Fn::ImportValue: !Sub "${ProjectName}-TaskRoleArn"
+      ContainerDefinitions:
+        # deploy.sh addresses this container by name ("api").
+        - Name: api
+          Image: !Sub
+            - "${RepositoryUri}:${ImageTag}"
+            - RepositoryUri:
+                Fn::ImportValue: !Sub "${ProjectName}-EcrRepositoryUri"
+          Essential: true
+          PortMappings:
+            - ContainerPort:
+                Fn::ImportValue: !Sub "${ProjectName}-AppPort"
+              Protocol: tcp
+          LinuxParameters:
+            # A tiny init as PID 1 forwards SIGTERM to Node and reaps children.
+            InitProcessEnabled: true
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: PORT
+              Value:
+                Fn::ImportValue: !Sub "${ProjectName}-AppPort"
+            # Fastify binds to localhost unless told otherwise, and the
+            # balancer cannot reach localhost.
+            - Name: HOST
+              Value: "0.0.0.0"
+            # One ALB in front: trust exactly one X-Forwarded-For hop.
+            - Name: TRUST_PROXY
+              Value: "1"
+            - Name: APP_ORIGIN
+              Value: !Sub "https://${HostName}"
+            - Name: PUBLIC_ORIGIN
+              Value: !Sub "https://${HostName}"
+            - Name: DATABASE_SSL
+              Value: verify-full
+            - Name: DATABASE_CA_FILE
+              Value: !Ref RdsCaPath
+            - Name: PGSSLROOTCERT
+              Value: !Ref RdsCaPath
+            - Name: APP_VERSION
+              Value: !Ref ImageTag
+            - Name: RELEASE_ID
+              Value: !Ref ReleaseId
+            - Name: MIN_CLIENT_VERSION
+              Value: !Ref MinClientVersion
+            - Name: AI_MONTHLY_BUDGET_USD
+              Value: !Ref AiMonthlyBudgetUsd
+          # ECS reads these when the task starts, and the task does not start
+          # if a key is missing. A changed value reaches the service with the
+          # next deploy.sh run (every run restarts the task).
+          Secrets:
+            # The service connects as loyalty_api (API_DATABASE_URL), which cannot
+            # alter a table; the migration task as the owner (DATABASE_URL). Schema 3,
+            # 30-Nov review S6: the API refuses to start in production as the owner.
+            - Name: DATABASE_URL
+              ValueFrom: !Sub
+                - "${SecretArn}:${Key}::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+                  Key: !If [IsService, API_DATABASE_URL, DATABASE_URL]
+            - Name: SESSION_SECRET
+              ValueFrom: !Sub
+                - "${SecretArn}:SESSION_SECRET::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+            - Name: CEDULA_HMAC_KEY
+              ValueFrom: !Sub
+                - "${SecretArn}:CEDULA_HMAC_KEY::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+            - Name: PASSWORD_PEPPER
+              ValueFrom: !Sub
+                - "${SecretArn}:PASSWORD_PEPPER::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+            - Name: COUNTER_TOKEN_KEY
+              ValueFrom: !Sub
+                - "${SecretArn}:COUNTER_TOKEN_KEY::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+            # The API creates this first admin at boot only while no admin
+            # exists, and makes them change the password at once.
+            - Name: BOOTSTRAP_ADMIN_USERNAME
+              ValueFrom: !Sub
+                - "${SecretArn}:BOOTSTRAP_ADMIN_USERNAME::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+            - Name: BOOTSTRAP_ADMIN_PASSWORD
+              ValueFrom: !Sub
+                - "${SecretArn}:BOOTSTRAP_ADMIN_PASSWORD::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+            # Schema 6, optional: the Anthropic key of the AI layer (Claude). The
+            # key must exist in the secret; an empty value means rules only.
+            # Only the server reads it; it never reaches the browser or a log.
+            - Name: ANTHROPIC_API_KEY
+              ValueFrom: !Sub
+                - "${SecretArn}:ANTHROPIC_API_KEY::"
+                - SecretArn:
+                    Fn::ImportValue: !Sub "${ProjectName}-AppSecretArn"
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group:
+                Fn::ImportValue: !Sub "${ProjectName}-LogGroupName"
+              awslogs-region: !Ref AWS::Region
+              # Streams are named <prefix>/api/<task id>.
+              awslogs-stream-prefix: !If [IsService, api, migrate]
+
+  Service:
+    Type: AWS::ECS::Service
+    Condition: IsService
+    # ECS refuses a service whose target group is not attached to a balancer.
+    # This rule exists with and without a certificate.
+    DependsOn: HttpLiveRule
+    Properties:
+      ServiceName: !Sub "${ProjectName}-api"
+      Cluster:
+        Fn::ImportValue: !Sub "${ProjectName}-ClusterName"
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: !Ref DesiredCount
+      EnableExecuteCommand: !If [ExecEnabled, true, false]
+      # Time for Node to boot before failed health checks count against it.
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        # Start the new task, wait until it is healthy, then stop the old one.
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        # A release that never becomes healthy is rolled back by ECS, which
+        # also fails the stack update instead of leaving it hanging.
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          # No NAT: the public address is how the task reaches ECR, Secrets
+          # Manager and CloudWatch. Inbound stays limited to the balancer.
+          AssignPublicIp: ENABLED
+          Subnets:
+            - Fn::ImportValue: !Sub "${ProjectName}-PublicSubnetA"
+            - Fn::ImportValue: !Sub "${ProjectName}-PublicSubnetB"
+          SecurityGroups:
+            - Fn::ImportValue: !Sub "${ProjectName}-TaskSecurityGroupId"
+      LoadBalancers:
+        - ContainerName: api
+          ContainerPort:
+            Fn::ImportValue: !Sub "${ProjectName}-AppPort"
+          TargetGroupArn: !Ref TargetGroup
+
+  # Only when EnableExec=true: the four calls ECS Exec needs, nothing else.
+  ExecPolicy:
+    Type: AWS::IAM::Policy
+    Condition: ServiceWithExec
+    Properties:
+      PolicyName: ecs-exec
+      Roles:
+        - Fn::ImportValue: !Sub "${ProjectName}-TaskRoleName"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - ssmmessages:CreateControlChannel
+              - ssmmessages:CreateDataChannel
+              - ssmmessages:OpenControlChannel
+              - ssmmessages:OpenDataChannel
+            Resource: "*"
+
+  # ----------------------------------------------------------------- alarms
+  # Both notify on the way in and on the way out.
+  Alb5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: IsService
+    Properties:
+      AlarmName: !Sub "${ProjectName}-alb-5xx"
+      # The balancer counts by class, so a 501 from a route that is still a stub
+      # counts here like any other 5xx. If this fires with the service healthy,
+      # look for errorCode "not_implemented" in the logs (README, section 5).
+      AlarmDescription: >-
+        More than 5 server errors in 5 minutes, counting those the application
+        returned and those the balancer produced because no task answered.
+      Metrics:
+        - Id: elb5xx
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/ApplicationELB
+              MetricName: HTTPCode_ELB_5XX_Count
+              Dimensions:
+                - Name: LoadBalancer
+                  Value: !GetAtt LoadBalancer.LoadBalancerFullName
+            Period: 300
+            Stat: Sum
+        - Id: target5xx
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/ApplicationELB
+              MetricName: HTTPCode_Target_5XX_Count
+              Dimensions:
+                - Name: LoadBalancer
+                  Value: !GetAtt LoadBalancer.LoadBalancerFullName
+            Period: 300
+            Stat: Sum
+        - Id: total5xx
+          Label: 5xx responses
+          Expression: FILL(elb5xx, 0) + FILL(target5xx, 0)
+          ReturnData: true
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 5
+      EvaluationPeriods: 1
+      # These metrics are simply absent while there are no errors.
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub "${ProjectName}-AlarmTopicArn"
+      OKActions:
+        - Fn::ImportValue: !Sub "${ProjectName}-AlarmTopicArn"
+
+  # Counts healthy targets rather than unhealthy ones: a task that crashed and
+  # was removed leaves zero unhealthy hosts, and that is exactly the outage.
+  # Expect one alarm mail during the very first release, while the count is 0.
+  NoHealthyTaskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: IsService
+    Properties:
+      AlarmName: !Sub "${ProjectName}-no-healthy-task"
+      AlarmDescription: The balancer has had no healthy task for 3 minutes (unhealthy or gone).
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - Name: TargetGroup
+          Value: !GetAtt TargetGroup.TargetGroupFullName
+        - Name: LoadBalancer
+          Value: !GetAtt LoadBalancer.LoadBalancerFullName
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub "${ProjectName}-AlarmTopicArn"
+      OKActions:
+        - Fn::ImportValue: !Sub "${ProjectName}-AlarmTopicArn"
+
+  # ----------------------------------------------------------------- budget
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Condition: ServiceWithBudget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${ProjectName}-monthly"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref BudgetAmountUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+
+Outputs:
+  LoadBalancerDnsName:
+    Condition: IsService
+    Description: Target of the CNAME record for HostName.
+    Value: !GetAtt LoadBalancer.DNSName
+  ServiceName:
+    Condition: IsService
+    Value: !GetAtt Service.Name
+  TaskDefinitionArn:
+    # Not exported: the value changes with every release.
+    Value: !Ref TaskDefinition
+  TargetGroupArn:
+    Condition: IsService
+    Value: !Ref TargetGroup
+  Url:
+    Condition: IsService
+    Value: !If
+      - HasCertificate
+      - !Sub "https://${HostName}"
+      - !Sub "http://${LoadBalancer.DNSName}"

@@ -1,0 +1,322 @@
+/*
+ * The staff surface (/barra and /admin): the same glass, type and palette as the member's app,
+ * laid out for a phone at the till and for a laptop at a desk.
+ * `html.staff-surface` is set by the gate while a staff area is on screen.
+ * Class prefix `staff-`. The counter and the panel add their own files beside their screens.
+ */
+
+/* A till tablet uses its whole screen instead of the phone frame of the member's app. */
+@media (min-width: 720px) and (max-width: 1023px) {
+  html.staff-surface body {
+    background: var(--white);
+  }
+
+  html.staff-surface #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* A laptop gets a wider canvas than the member's app: tables need the room. */
+@media (min-width: 1024px) {
+  html.staff-surface #root {
+    width: min(1440px, 100vw - 48px);
+  }
+}
+
+/* ---------- before the frame: sign-in, first password, store ---------- */
+
+.staff-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.staff-head {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.staff-title {
+  font-size: 34px;
+  line-height: 1.05;
+  margin: 10px 0 0;
+}
+
+.staff-lead {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--smoke);
+  margin: 10px 0 0;
+}
+
+.staff-hint {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--smoke);
+}
+
+.staff-error {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--roast);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.staff-field input {
+  /* 16px or more: iOS does not zoom the page when the field takes focus */
+  font-size: 18px;
+}
+
+.staff-field-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.staff-link {
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--roast);
+  text-align: left;
+}
+
+.staff-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 18px;
+  text-align: left;
+  border-radius: var(--r-md);
+  background: var(--cream);
+  box-shadow: var(--shadow-card);
+}
+
+.staff-option[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.staff-option-name {
+  font-family: var(--serif);
+  font-size: 20px;
+}
+
+.staff-option-note {
+  font-size: 13px;
+  color: var(--smoke);
+}
+
+.staff-option[aria-pressed="true"] .staff-option-note {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ---------- the frame ---------- */
+
+.staff-shell {
+  background: var(--paper);
+}
+
+.staff-top {
+  flex-shrink: 0;
+  padding: calc(var(--sat) + 10px) calc(14px + var(--sar)) 0 calc(14px + var(--sal));
+  z-index: 5;
+}
+
+.staff-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 8px 8px 8px 18px;
+}
+
+.staff-bar-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* the house wordmark, as on the member's Home */
+.staff-logo {
+  display: block;
+  height: 20px;
+  width: auto;
+  margin: 0 0 5px;
+}
+
+.staff-logo-lg {
+  height: 34px;
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  .staff-logo { height: 26px; margin-bottom: 6px; }
+  .staff-logo-lg { height: 40px; margin: 0; }
+}
+
+.staff-bar-title .serif {
+  font-size: 22px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 46vw;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.08);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.staff-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staff-chip:disabled {
+  cursor: default;
+}
+
+.staff-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.staff-chip .staff-avatar {
+  margin-left: -8px;
+}
+
+.staff-notice {
+  margin-top: 10px;
+  padding: 10px 16px;
+  border-radius: var(--r-sm);
+  background: var(--milk);
+  color: var(--roast-dark);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.staff-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.staff-nav {
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+  padding: 12px calc(14px + var(--sar)) 4px calc(14px + var(--sal));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.staff-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.staff-nav-item {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.08);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.staff-nav-item[aria-current="page"] {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 10px 22px -12px rgba(27, 22, 18, 0.55);
+}
+
+.staff-main {
+  min-height: 0;
+  padding: 16px calc(14px + var(--sar)) calc(var(--sab) + 28px) calc(14px + var(--sal));
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.staff-sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+@media (min-width: 1024px) {
+  .staff-top {
+    padding: 18px 24px 0;
+  }
+
+  .staff-body.with-nav {
+    flex-direction: row;
+  }
+
+  .staff-body.with-nav .staff-nav {
+    flex-direction: column;
+    width: 232px;
+    padding: 20px 8px 24px 24px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .staff-body.with-nav .staff-nav-item {
+    width: 100%;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .staff-body.with-nav .staff-nav-item:hover {
+    background: rgba(255, 255, 255, 0.75);
+  }
+
+  .staff-body.with-nav .staff-nav-item[aria-current="page"] {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  .staff-main {
+    padding: 20px 24px 32px;
+  }
+
+  .staff-chip {
+    max-width: 280px;
+  }
+}

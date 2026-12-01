@@ -17,6 +17,10 @@ export type MenuItem = {
   price: number;
   description: string;
   profile?: string;
+  /** Its own photograph, when the menu has one (key of a living photo). */
+  photo?: string;
+  /** Its studio photograph on white, when the menu has one (key of a living photo). */
+  studio?: string;
   vegan: boolean;
   nuts: boolean;
   extra: boolean;
@@ -51,13 +55,28 @@ export function categoryById(id: string): Category | undefined {
   return categories.find((category) => category.id === id);
 }
 
-export function itemById(id: string): MenuItem | undefined {
-  return items.find((item) => item.id === id);
+/**
+ * Lines of another menu a client serves over this catalog, found by `itemById` as well. The web
+ * app registers the Colombian 2026 menu here (`web/src/core/catalog.ts`), so an order kept by
+ * item id adds up with the prices on screen. The Expo app registers nothing.
+ */
+const registered = new Map<string, MenuItem>();
+
+export function registerItems(lines: readonly MenuItem[]): void {
+  for (const line of lines) registered.set(line.id, line);
 }
 
-/** One cereza per COP 1.000; a bag of beans earns double. */
+export function itemById(id: string): MenuItem | undefined {
+  return registered.get(id) ?? items.find((item) => item.id === id);
+}
+
+/**
+ * One cereza per COP 1.000; a bag of beans earns double. The web menu's chapters carry a
+ * country prefix (`co-coffee` is the roasted-coffee chapter of the Colombian menu); the rule
+ * reads the chapter without it.
+ */
 export function pointsForItem(item: MenuItem): number {
-  return pointsFor(item.price, item.category);
+  return pointsFor(item.price, item.category.replace(/^co-/, ""));
 }
 
 export type MenuFilter = {

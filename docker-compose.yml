@@ -1,0 +1,42 @@
+# Local development only: the database the API and its tests run against.
+# Nothing here is used on AWS (RDS is created by infra/cfn/10-data.yaml).
+#
+#   docker compose up -d db      start PostgreSQL 17 on 127.0.0.1:54329
+#   docker compose down          stop it (the data stays in the named volume)
+#   docker compose down -v       stop it and erase the local data
+#
+# Two roles (30-Nov review, S6): `loyalty` owns the tables and runs the migrations;
+# the API connects as `loyalty_api` (api/db-init/01-roles.sql), which cannot alter them.
+#
+# The project name and the host port are deliberately unusual so this never
+# collides with the other databases on this Mac (Odoo uses 6433 and 6435).
+name: libertario-loyalty
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    # Every test file opens its own database and pool, and several test runs share this
+    # server at once (one per track). The default of 100 connections is too tight for that.
+    command: ["postgres", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_USER: loyalty
+      # Local-only password, mirrored in api/.env.example. Never used outside this Mac.
+      POSTGRES_PASSWORD: loyalty-local-only
+      POSTGRES_DB: loyalty
+      TZ: UTC
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - loyalty-pg:/var/lib/postgresql/data
+      # Run once, on a new volume only: the API's own login (loyalty_api, a member of
+      # loyalty_service) beside the owner. On an older volume run the file by hand (see inside).
+      - ./api/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loyalty -d loyalty"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  loyalty-pg:

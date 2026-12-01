@@ -1,23 +1,32 @@
 import { motion } from "motion/react";
-import { useNavigate } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 
 import { storeName } from "@/src/data/program";
 
-import { GOOGLE_CLIENT_ID } from "../core/google";
 import { readVisit } from "../core/market";
 import { BRAND, photoSpec } from "../core/photos";
 import { useCopy, useLocale } from "../i18n";
 import { LivingPhoto } from "../motion/living-photo";
+import { useAccount } from "../state/account";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Screen } from "../ui/screen";
+import { Sheet } from "../ui/sheet";
 
-/** What a guest sees after scanning the QR: the pour, the logo, create an account or just look at the menu. */
+/** What a guest sees after scanning the QR: the pour, the logo, create an account, come back to one, or just look at the menu. */
 export function Landing() {
   const copy = useCopy();
   const { lang, setLang, market } = useLocale();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { account, retiredDemo, acknowledgeRetiredDemo } = useAccount();
   const visit = readVisit();
+
+  if (account) return <Navigate to="/home" replace />;
+
+  // an invitation link (`/welcome?i=CODE`) carries its code on to the form
+  const invite = new URLSearchParams(location.search).get("i");
+  const toSignup = () => navigate(invite ? `/signup?i=${encodeURIComponent(invite)}` : "/signup");
 
   return (
     <Screen dark testId="landing">
@@ -49,15 +58,37 @@ export function Landing() {
         </motion.div>
 
         <motion.div style={{ display: "flex", flexDirection: "column", gap: 10 }} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, type: "spring", stiffness: 160, damping: 22 }}>
-          <Press className="ink-button" style={{ background: "#fff", color: "var(--ink)" }} onClick={() => navigate("/signup")} data-testid="landing-signup">
-            {GOOGLE_CLIENT_ID ? copy.landing.google : copy.landing.email}
+          <Press className="ink-button" style={{ background: "#fff", color: "var(--ink)" }} onClick={toSignup} data-testid="landing-signup">
+            {copy.auth.createAccount}
           </Press>
-          {GOOGLE_CLIENT_ID ? (
-            <Press className="ghost-button" style={{ borderColor: "rgba(255,255,255,0.45)", color: "#fff" }} onClick={() => navigate("/signup?via=email")}>{copy.landing.email}</Press>
-          ) : null}
+          <Press className="ghost-button" style={{ borderColor: "rgba(255,255,255,0.45)", color: "#fff" }} onClick={() => navigate("/login")} data-testid="landing-login">
+            {copy.auth.haveAccount}
+          </Press>
           <Press className="ghost-button" style={{ borderColor: "rgba(255,255,255,0.45)", color: "#fff", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)" }} onClick={() => navigate("/menu")} data-testid="landing-menu">{copy.landing.viewMenu}</Press>
         </motion.div>
       </div>
+
+      {/* said once to a phone that still carried the account of the trial version */}
+      <Sheet open={retiredDemo} onClose={acknowledgeRetiredDemo} kicker={copy.retired.kicker} title={copy.retired.title}>
+        <div data-testid="retired-notice">
+          <div style={{ fontSize: 15, color: "var(--smoke)", lineHeight: 1.45 }}>{copy.retired.body}</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
+            <Press
+              className="ink-button"
+              onClick={() => {
+                acknowledgeRetiredDemo();
+                toSignup();
+              }}
+              data-testid="retired-create"
+            >
+              {copy.retired.create}
+            </Press>
+            <Press className="ghost-button" onClick={acknowledgeRetiredDemo} data-testid="retired-later">
+              {copy.retired.later}
+            </Press>
+          </div>
+        </div>
+      </Sheet>
     </Screen>
   );
 }

@@ -1,4 +1,5 @@
 import { motion } from "motion/react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { BRAND, CLIPS } from "../core/photos";
@@ -8,11 +9,19 @@ import { Roast } from "../motion/roast";
 import { useAccount } from "../state/account";
 import { Screen } from "../ui/screen";
 
-/** The roast plays once under the logo, then the house opens. */
+/** The roast plays once under the logo, then the house opens: Home for a member, "sign in" for a phone that has been here, the landing for a guest. */
 export function Opening() {
   const copy = useCopy();
   const navigate = useNavigate();
-  const { ready, account } = useAccount();
+  const { ready, account, hadSession } = useAccount();
+  const [played, setPlayed] = useState(false);
+
+  // the roast and the answer about the session finish in either order; the house opens when both have
+  useEffect(() => {
+    if (!played || !ready) return;
+    // a phone that has signed in before goes to Home even without an answer: Home says "no connection" and keeps trying
+    navigate(account || hadSession ? "/home" : "/welcome", { replace: true });
+  }, [played, ready, account, hadSession, navigate]);
 
   return (
     <Screen dark testId="opening">
@@ -30,15 +39,7 @@ export function Opening() {
         />
         <div className="serif-italic" style={{ color: "#c9b9a8", fontSize: 16, marginTop: 2 }}>{copy.roastLine}</div>
         <div style={{ marginTop: 18 }}>
-          <Roast
-            onDone={() => {
-              if (!ready) {
-                window.setTimeout(() => navigate(account ? "/home" : "/welcome", { replace: true }), 200);
-                return;
-              }
-              navigate(account ? "/home" : "/welcome", { replace: true });
-            }}
-          />
+          <Roast onDone={() => setPlayed(true)} />
         </div>
       </div>
     </Screen>

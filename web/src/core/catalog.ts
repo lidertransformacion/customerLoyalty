@@ -1,4 +1,4 @@
-import { categories as baseCategories, items as baseItems, type Category, type MenuItem } from "@/src/data/menu";
+import { categories as baseCategories, items as baseItems, registerItems, type Category, type MenuItem } from "@/src/data/menu";
 import { fold } from "@/src/format";
 
 import { CATEGORIES_EN, ITEMS_EN } from "../i18n/menu-en";
@@ -34,6 +34,24 @@ export type Catalog = { city: City; categories: Category[]; items: MenuItem[] };
 
 const OVERRIDES: Partial<Record<CityId, CityOverride>> = {};
 
+/** Cities whose menu is not the base catalog: every Colombian city serves the 2026 menu (`colombia.ts`). */
+const OWN: Partial<Record<CityId, { categories: Category[]; items: MenuItem[] }>> = {};
+
+export function registerCatalog(id: CityId, menu: { categories: Category[]; items: MenuItem[] }): void {
+  OWN[id] = menu;
+  // what is kept by item id outside the screens (the order on the phone) finds these lines and their prices too
+  registerItems(menu.items);
+}
+
+const EXTRA_CATEGORIES_EN: Record<string, { name: string; intro: string }> = {};
+const EXTRA_ITEMS_EN: Record<string, { name: string; description: string }> = {};
+
+/** English for a city's own menu. */
+export function registerTranslations(categories: Record<string, { name: string; intro: string }>, items: Record<string, { name: string; description: string }>): void {
+  Object.assign(EXTRA_CATEGORIES_EN, categories);
+  Object.assign(EXTRA_ITEMS_EN, items);
+}
+
 export function registerCity(id: CityId, override: CityOverride): void {
   OVERRIDES[id] = override;
 }
@@ -44,6 +62,8 @@ export function cityById(id: string | null | undefined): City {
 
 export function catalogFor(cityId: CityId): Catalog {
   const city = cityById(cityId);
+  const own = OWN[cityId];
+  if (own) return { city, categories: own.categories, items: own.items };
   const override = OVERRIDES[cityId];
   if (!override) return { city, categories: baseCategories, items: baseItems };
   const hidden = new Set(override.hidden ?? []);
@@ -90,11 +110,11 @@ export function translateCatalog(catalog: Catalog, lang: "es" | "en"): Catalog {
   return {
     city: catalog.city,
     categories: catalog.categories.map((category) => {
-      const text = CATEGORIES_EN[category.id];
+      const text = EXTRA_CATEGORIES_EN[category.id] ?? CATEGORIES_EN[category.id];
       return text ? { ...category, name: text.name, intro: text.intro } : category;
     }),
     items: catalog.items.map((item) => {
-      const text = ITEMS_EN[item.id];
+      const text = EXTRA_ITEMS_EN[item.id] ?? ITEMS_EN[item.id];
       return text ? { ...item, name: text.name, description: text.description } : item;
     }),
   };

@@ -1,36 +1,53 @@
-import { itemById, pointsForItem, type MenuItem } from "@/src/data/menu";
-import {
-  INITIAL_STORE,
-  isCup,
-  isGrain,
-  lealToPoints,
-  levelFor,
-  pointsStillNeeded,
-  PREPAID_MULTIPLIER,
-  REWARDS,
-  STAMP_BONUS,
-  STAMP_MONTHS,
-  storeLedgerName,
-  storeName,
-  WELCOME_BONUS,
-  WELCOME_STAMPS,
-  type StampFamily,
-  type StoreId,
-} from "@/src/data/program";
+import type {
+  CampaignCard,
+  ConsentPurpose,
+  ConsentState,
+  ContactView,
+  HomeDocument,
+  HomeNews,
+  HomePick,
+  LedgerEntryView,
+  MemberNudge,
+  MemberTierView,
+  MemberView,
+  ProfileDetailsView,
+  RedemptionView,
+  RewardView,
+  StampView,
+  TasteAnswerView,
+  VerificationLevel,
+} from "@/src/contract/api";
+import { itemById, pointsForItem } from "@/src/data/menu";
+import { INITIAL_STORE, rewardById, type Level, type StampFamily, type StoreId } from "@/src/data/rules";
 import { copy } from "@/src/i18n/strings";
 
-/** The copy the reducer writes notes and ledger labels with. Defaults to Spanish. */
-export type Text = typeof copy;
-
 import type { Courtesy } from "./courtesy";
-import type { MarketId } from "./market";
 
 /**
- * The house account, as a pure reducer. Brújula: cerezas for what you buy, stamps for what you explore.
- * Same storage key and base shape as the Expo app, so a phone that installs
- * the native build later finds its account. Time and randomness are injected.
+ * The house account as the screens read it.
+ *
+ * Until 2026-11-27 this file was a reducer: the account lived on the phone and every cereza was
+ * computed here. Now the server is the only source of truth. What is left is:
+ * - `Account`, the view the screens draw, built from what the server answered (`accountFrom`);
+ * - the sentences for the ledger, the stamps and the news, written from the server's `kind` and
+ *   `labelArgs` with the copy of the language in use, so English keeps working;
+ * - `Draft`, the order being put together on this phone. It is a shopping list, never a balance.
+ *
+ * Nothing here adds or takes cerezas. Pure: no window, no clock of its own.
  */
-export const STORAGE_KEY = "libertario-home-v1";
+
+/** The copy the notes and the ledger lines are written with. Defaults to Spanish. */
+export type Text = typeof copy;
+
+/** The account of the trial version, kept in the browser. `legacy.ts` removes it on first run. */
+export const LEGACY_ACCOUNT_KEY = "libertario-home-v1";
+
+/** Where the order being put together is kept on this phone. */
+export const DRAFT_KEY = "libertario-draft-v1";
+
+/* ------------------------------------------------------------------ */
+/* What the screens read                                               */
+/* ------------------------------------------------------------------ */
 
 export type Movement = {
   id: string;
@@ -38,6 +55,15 @@ export type Movement = {
   label: string;
   store: string | null;
   points: number;
+};
+
+/** A first time in the logbook. Stamps are never spent and never erased. */
+export type Stamp = {
+  family: StampFamily;
+  key: string;
+  label: string;
+  at: string;
+  store: string | null;
 };
 
 export type TableLine = {
@@ -60,47 +86,7 @@ export type PlacedOrder = {
   paidWith?: PaidWith;
 };
 
-export type Consent = {
-  adult: boolean;
-  data: boolean;
-  terms: boolean;
-  marketing: boolean;
-  at: string;
-};
-
-export type Provider = "google" | "email";
-
-export type Channel = "whatsapp" | "email" | "sms";
-
-/** One permission per channel, each with the date of its last change. */
-export type Permission = { on: boolean; at: string };
-
-export type Permissions = Record<Channel, Permission>;
-
-/** A first time in the logbook. Stamps are never spent and never erased. */
-export type Stamp = {
-  family: StampFamily;
-  key: string;
-  label: string;
-  at: string;
-  store: string | null;
-};
-
-/** A cappuccino bought for somebody else, carried by a code they show at the counter. */
-export type Invitation = {
-  code: string;
-  points: number;
-  at: string;
-};
-
-/** The Leal balance the guest brought over. Those cerezas do not expire for a year. */
-export type Migration = {
-  lealPoints: number;
-  points: number;
-  at: string;
-};
-
-/** A prepaid-balance entry: a top-up or a payment taken from the balance. Amounts in COP. */
+/** A prepaid-balance entry of the simulation (development builds only). Amounts in COP. */
 export type WalletMovement = {
   id: string;
   date: string;
@@ -111,65 +97,85 @@ export type WalletMovement = {
 
 export type TopUpMethod = "pse" | "register";
 
-export type Account = {
+/**
+ * The order being put together. It lives on this phone only and holds no personal data:
+ * what the guest means to ask for, and the table number if they typed one.
+ */
+export type Draft = {
   version: 1;
-  name: string;
-  phone: string;
-  email: string;
-  idNumber: string;
-  code: string;
-  points: number;
-  stamps: number;
-  storeId: string;
   table: string;
   order: TableLine[];
-  movements: Movement[];
-  birthday?: string;
-  consent?: Consent;
-  provider?: Provider;
-  picture?: string;
-  market?: MarketId;
+};
+
+export const EMPTY_DRAFT: Draft = { version: 1, table: "", order: [] };
+
+/**
+ * What the simulated flows of the trial version keep while they are tried in a development build
+ * (top-ups, an order sent from the table). In memory only; never in a production build.
+ */
+export type Demo = {
+  balance: number;
+  walletMovements: WalletMovement[];
   lastOrder?: PlacedOrder;
-  createdAt?: string;
+};
+
+export const EMPTY_DEMO: Demo = { balance: 0, walletMovements: [] };
+
+export type Account = {
+  /* ---------- from the server ---------- */
+  id: string;
+  name: string;
+  /** `•••• 4321`. The full number is never in the browser after the form is sent. */
+  cedulaMasked: string;
+  verificationLevel: VerificationLevel;
+  /** Cerezas, exactly as the server counts them. */
+  points: number;
+  /** The level held today. */
+  level: Level;
+  earnedLevel: Level;
+  /** Schema 7: the card (Café, Plata, Oro, Negra) and its window; null from an older server. */
+  tier?: MemberTierView | null;
+  /** How many live stamps. */
+  stamps: number;
+  /** Newest first. */
+  stampLog: Stamp[];
+  visits: number;
+  lastPurchaseAt: string | null;
+  createdAt: string;
+  /** The member's own house; the first one of the list until they choose. */
+  storeId: string;
+  contacts: ContactView[];
+  consents: Record<ConsentPurpose, ConsentState>;
+  canRedeem: boolean;
+  redemptionsFrozenUntil: string | null;
+  nudges: MemberNudge[];
+  /** Gender and birth year, if the member gave them, and their consent. Null from a server older than 0002. */
+  profileDetails: ProfileDetailsView | null;
+  /** Newest first. */
+  movements: Movement[];
+  /** The same rows as the server sent them, newest first and without repeats: «Historial» groups them by purchase. */
+  ledger: LedgerEntryView[];
+  /** The cursor of the older movements, or null when these are all. */
+  olderMovements: string | null;
+  rewards: RewardView[];
+  /** The reward waiting at the counter, if any. */
+  activeRedemption: RedemptionView | null;
+  campaign: CampaignCard | null;
+  lastLedgerId: string | null;
+  /** «Déjanos conocerte» (schema 5): the answers on file, and Home's picks ranked from them when `personalised`. */
+  tasteAnswers: TasteAnswerView[];
+  picks: HomePick[];
+  personalised: boolean;
+
+  /* ---------- on this phone ---------- */
+  table: string;
+  order: TableLine[];
+
+  /* ---------- simulated, development builds only ---------- */
+  lastOrder?: PlacedOrder;
   balance?: number;
   walletMovements?: WalletMovement[];
-  stampLog?: Stamp[];
-  visits?: number;
-  lastPurchaseAt?: string;
-  permissions?: Permissions;
-  invitations?: Invitation[];
-  migratedFrom?: Migration;
 };
-
-export type Signup = {
-  name: string;
-  phone: string;
-  email: string;
-  idNumber: string;
-  birthday: string;
-  consent: { adult: boolean; data: boolean; terms: boolean; marketing: boolean };
-  channels?: { whatsapp: boolean; email: boolean; sms: boolean };
-  provider: Provider;
-  picture?: string;
-  market: MarketId;
-};
-
-export type Action =
-  | { type: "signUp"; signup: Signup }
-  | { type: "chooseStore"; storeId: StoreId }
-  | { type: "setTable"; table: string }
-  | { type: "postItem"; itemId: string }
-  | { type: "addToTable"; itemId: string }
-  | { type: "removeFromTable"; itemId: string }
-  | { type: "postOrder"; mode: OrderMode; payWith?: PaidWith }
-  | { type: "clearLastOrder" }
-  | { type: "redeem"; rewardId: string }
-  | { type: "claimCourtesy"; courtesy: Courtesy }
-  | { type: "topUp"; amount: number; method: TopUpMethod; reference: string; bank?: string; storeId?: string }
-  | { type: "payWithBalance"; amount: number; label: string }
-  | { type: "migrateLeal"; lealPoints: number }
-  | { type: "setPermission"; channel: Channel; on: boolean }
-  | { type: "forget" };
 
 /** What the interface should do after a change: say something, pour, celebrate. */
 export type Effect = {
@@ -183,185 +189,323 @@ export type Clock = { now: () => Date; random: () => number };
 
 export const systemClock: Clock = { now: () => new Date(), random: Math.random };
 
-export function isAccount(value: unknown): value is Account {
+/* ------------------------------------------------------------------ */
+/* From the server's answers to the view                               */
+/* ------------------------------------------------------------------ */
+
+function lookup(table: Record<string, string>, key: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+}
+
+function houseName(storeId: string, text: Text): string {
+  return lookup(text.stores.names, storeId) ?? storeId;
+}
+
+/** The house on a ledger row: the same short name as every other screen, "Calle 93" (review N10). */
+function houseLedgerName(storeId: string | null, text: Text): string | null {
+  if (!storeId) return null;
+  return houseName(storeId, text);
+}
+
+/** `place:calle-93` → "Calle 93", `method:filter` → "Filtrado", `home:PAZ` → "Bolsa PAZ", `welcome:1` → "Bienvenida 1". */
+export function stampLabel(key: string, family: StampFamily, text: Text = copy): string {
+  const cut = key.indexOf(":");
+  const rest = cut >= 0 ? key.slice(cut + 1) : key;
+  if (family === "place") return houseName(rest, text);
+  if (family === "welcome") {
+    const index = Number(rest);
+    return Number.isInteger(index) && index > 0 ? text.logbook.welcomeStamp(index) : text.logbook.families.welcome;
+  }
+  if (family === "method") return lookup(text.logbook.methods, rest) ?? rest;
+  if (family === "home") return text.logbook.bag(rest);
+  if (family === "profile") return rest;
+  return rest || text.logbook.families[family];
+}
+
+export function stampFrom(view: StampView, text: Text = copy): Stamp {
+  return {
+    family: view.family,
+    key: view.key,
+    label: stampLabel(view.key, view.family, text),
+    at: view.at,
+    store: houseLedgerName(view.storeId, text),
+  };
+}
+
+function familyOfKey(key: string): StampFamily {
+  const family = key.split(":")[0];
+  if (family === "profile" || family === "method" || family === "place" || family === "home" || family === "learn" || family === "welcome") {
+    return family;
+  }
+  return "place";
+}
+
+/** The line of one ledger row, from its kind and what it was about. The server never sends a sentence. */
+export function ledgerLabel(entry: Pick<LedgerEntryView, "kind" | "labelArgs">, text: Text = copy): string {
+  const args = entry.labelArgs ?? {};
+  const reward = args.rewardId && rewardById(args.rewardId) ? text.rewards[args.rewardId].name : null;
+  switch (entry.kind) {
+    case "welcome":
+      return text.ledger.welcome;
+    case "purchase":
+      return typeof args.amountCop === "number" && args.amountCop > 0 ? text.ledger.purchaseOf(args.amountCop) : text.ledger.purchase;
+    case "grain_bonus":
+      return text.ledger.grainBonus;
+    case "tier_bonus":
+      return text.tiers.ledgerBonus(text.tiers.names[args.tier ?? "plata"]);
+    case "prepaid_bonus":
+      return text.ledger.prepaidBonus;
+    case "stamp_bonus":
+      return args.stampKey
+        ? text.ledger.stamp(stampLabel(args.stampKey, args.stampFamily ?? familyOfKey(args.stampKey), text))
+        : text.ledger.stamp(text.logbook.families[args.stampFamily ?? "place"]);
+    case "redemption":
+      return reward ? text.ledger.redemption(reward) : text.ledger.redemptionPlain;
+    case "redemption_release":
+      return reward ? text.ledger.redemptionReturned(reward) : text.ledger.redemptionReturnedPlain;
+    case "invitation":
+      return text.ledger.invitationPlain;
+    case "migration":
+      return text.ledger.migration;
+    case "adjustment":
+      return text.ledger.adjustment;
+    case "reversal":
+      return args.reverses === undefined || args.reverses === "purchase" || args.reverses === "grain_bonus" || args.reverses === "stamp_bonus" || args.reverses === "prepaid_bonus" || args.reverses === "tier_bonus"
+        ? text.ledger.reversalOfPurchase
+        : text.ledger.reversal;
+    case "expiry":
+      return text.ledger.expiry;
+    default:
+      return text.ledger.adjustment;
+  }
+}
+
+export function movementFrom(entry: LedgerEntryView, text: Text = copy): Movement {
+  return {
+    id: entry.id,
+    date: entry.at,
+    label: ledgerLabel(entry, text),
+    store: houseLedgerName(entry.storeId, text),
+    points: entry.delta,
+  };
+}
+
+export type LocalParts = {
+  draft: Draft;
+  /** Only in a development build. */
+  demo?: Demo;
+  /** Ledger pages older than the ones Home carries, already fetched. */
+  older?: { entries: LedgerEntryView[]; cursor: string | null };
+};
+
+/** The account the screens draw: the server's answer, plus the order kept on this phone. */
+export function accountFrom(home: HomeDocument, local: LocalParts, text: Text = copy): Account {
+  const member = home.member;
+  const seen = new Set<string>();
+  const entries = [...home.ledger, ...(local.older?.entries ?? [])].filter((entry) => {
+    if (seen.has(entry.id)) return false;
+    seen.add(entry.id);
+    return true;
+  });
+  return {
+    id: member.id,
+    name: member.name,
+    cedulaMasked: member.cedulaMasked,
+    verificationLevel: member.verificationLevel,
+    points: member.cerezas,
+    level: member.level.held,
+    earnedLevel: member.level.earned,
+    tier: member.tier ?? null,
+    stamps: member.stampCount,
+    stampLog: home.stamps.map((stamp) => stampFrom(stamp, text)),
+    visits: member.visits,
+    lastPurchaseAt: member.lastPurchaseAt,
+    createdAt: member.createdAt,
+    storeId: member.homeStoreId ?? INITIAL_STORE,
+    contacts: member.contacts,
+    consents: member.consents,
+    canRedeem: member.canRedeem,
+    redemptionsFrozenUntil: member.redemptionsFrozenUntil,
+    nudges: member.nudges,
+    profileDetails: member.profileDetails ?? null,
+    movements: entries.map((entry) => movementFrom(entry, text)),
+    ledger: entries,
+    olderMovements: local.older ? local.older.cursor : home.ledgerCursor,
+    rewards: home.rewards,
+    activeRedemption: home.activeRedemption,
+    campaign: home.campaign,
+    lastLedgerId: member.lastLedgerId,
+    tasteAnswers: home.tasteAnswers,
+    picks: home.personalised ? home.picks : [],
+    personalised: home.personalised && home.picks.length > 0,
+    table: local.draft.table,
+    order: local.draft.order,
+    ...(local.demo
+      ? {
+          balance: local.demo.balance,
+          walletMovements: local.demo.walletMovements,
+          ...(local.demo.lastOrder ? { lastOrder: local.demo.lastOrder } : {}),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Whether what `GET /me` says differs from what the app holds: a new ledger row, a reward handed
+ * over, "cédula vista" marked at the counter, a consent changed on another phone. Any of them
+ * means Home has to be asked for again.
+ */
+export function memberChanged(held: MemberView, fresh: MemberView): boolean {
+  return JSON.stringify(held) !== JSON.stringify(fresh);
+}
+
+/**
+ * A clock time as people say it (`3:45 p. m`). A reward waits "until 3:45", never "for 6 more minutes".
+ * Without the last full stop of `p. m.`: in the copy a time always closes its sentence, and the
+ * sentence brings its own.
+ */
+export function clockTime(iso: string, locale: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  // non-breaking spaces (review N5): "p. m" never starts a line on its own
+  return at.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }).replace(/\.$/, "").replace(/\s/g, "\u00a0");
+}
+
+/** The first name, to greet with. */
+export function firstNameOf(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
+/* ------------------------------------------------------------------ */
+/* What the app says and does about news from the server               */
+/* ------------------------------------------------------------------ */
+
+/** What a purchase registered at the counter does on the phone: the pour, the beans and one sentence. */
+export function effectFromNews(news: HomeNews | null, text: Text = copy): Effect {
+  if (!news) return {};
+  const stamps = news.stamps.length;
+  // schema 7: a new card is the bigger news; the stamps are a collection now
+  if (news.tierUp) {
+    const card = text.tiers.upNote(text.tiers.names[news.tierUp]);
+    return { roast: "level", celebrate: true, note: news.earned > 0 ? `${text.notes.earned(news.earned, stamps)} ${card}` : card };
+  }
+  if (news.levelUp) {
+    const level = text.notes.levelUp(text.levels[news.levelUp].name);
+    return {
+      roast: "level",
+      celebrate: true,
+      note: news.earned > 0 ? `${text.notes.earned(news.earned, stamps)} ${level}` : level,
+    };
+  }
+  if (news.earned > 0) return { roast: "cup", celebrate: true, note: text.notes.earned(news.earned, stamps) };
+  if (stamps > 0) return { celebrate: true, note: text.notes.newStamps(stamps) };
+  return {};
+}
+
+export type RedemptionOutcome = { kind: "consumed" | "returned"; redemption: RedemptionView };
+
+/**
+ * What became of the reward that was waiting at the counter. Handing it over writes no ledger
+ * row; giving the cerezas back (an expired or released hold) writes a `redemption_release`.
+ */
+export function redemptionOutcome(before: RedemptionView | null, next: Pick<HomeDocument, "activeRedemption" | "ledger">): RedemptionOutcome | null {
+  if (!before) return null;
+  if (next.activeRedemption?.id === before.id) return null;
+  const returned = next.ledger.some((entry) => entry.kind === "redemption_release" && entry.redemptionId === before.id);
+  return { kind: returned ? "returned" : "consumed", redemption: before };
+}
+
+function rewardName(rewardId: string, text: Text): string {
+  return rewardById(rewardId) ? text.rewards[rewardId as keyof Text["rewards"]].name : text.ledger.redemptionPlain;
+}
+
+function joinNotes(...notes: (string | undefined)[]): string | undefined {
+  const said = notes.filter((note): note is string => !!note);
+  return said.length > 0 ? said.join(" ") : undefined;
+}
+
+/**
+ * Everything the phone does when a fresh Home differs from the one it held: the purchase poured and
+ * celebrated, and what became of the reward that was waiting on this phone. Rewards the phone did
+ * not ask for (spent at the till from the code, or undone by a lead) are not a note: each opens its
+ * own receipt (`counterReceipts` in `counter-news.ts`), so they are left out here.
+ */
+export function effectFromChange(before: Pick<HomeDocument, "activeRedemption">, next: Pick<HomeDocument, "activeRedemption" | "ledger" | "news">, text: Text = copy): Effect {
+  const earned = effectFromNews(next.news, text);
+  const found = redemptionOutcome(before.activeRedemption, next);
+  // handed over and undone by a lead within one poll: it was delivered, and the void opens its own receipt
+  const voided = !!found && found.kind === "returned" && !!next.news?.voided?.some((item) => item.redemptionId === found.redemption.id);
+  const outcome = found && voided ? { ...found, kind: "consumed" as const } : found;
+  const waiting = outcome ? (outcome.kind === "returned" ? text.redeem.returned(rewardName(outcome.redemption.rewardId, text)) : text.redeem.delivered(rewardName(outcome.redemption.rewardId, text))) : undefined;
+  const note = joinNotes(waiting, earned.note);
+  const celebrate = earned.celebrate || outcome?.kind === "consumed";
+  return { ...earned, ...(celebrate ? { celebrate: true } : {}), ...(note ? { note } : {}) };
+}
+
+/* ------------------------------------------------------------------ */
+/* The order kept on this phone                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * What a screen can ask the account to do without waiting for an answer.
+ * The first four touch only this phone (the order being put together) or the member's own house.
+ * The last four are the simulated flows of the trial version: they exist only in a development
+ * build, behind the server's flags, and never change a cereza.
+ */
+export type Action =
+  | { type: "chooseStore"; storeId: StoreId }
+  | { type: "setTable"; table: string }
+  | { type: "addToTable"; itemId: string }
+  | { type: "removeFromTable"; itemId: string }
+  | { type: "postOrder"; mode: OrderMode; payWith?: PaidWith }
+  | { type: "clearLastOrder" }
+  | { type: "claimCourtesy"; courtesy: Courtesy }
+  | { type: "topUp"; amount: number; method: TopUpMethod; reference: string; bank?: string; storeId?: string };
+
+export type DraftAction = Extract<Action, { type: "setTable" | "addToTable" | "removeFromTable" }> | { type: "clearOrder" };
+
+export function isDraft(value: unknown): value is Draft {
   if (!value || typeof value !== "object") return false;
-  const account = value as Partial<Account>;
+  const draft = value as Partial<Draft>;
   return (
-    account.version === 1 &&
-    typeof account.code === "string" &&
-    typeof account.points === "number" &&
-    Array.isArray(account.movements)
+    draft.version === 1 &&
+    typeof draft.table === "string" &&
+    Array.isArray(draft.order) &&
+    draft.order.every(
+      (line) => !!line && typeof line === "object" && typeof (line as TableLine).itemId === "string" && Number.isInteger((line as TableLine).quantity) && (line as TableLine).quantity > 0,
+    )
   );
 }
 
-function movement(clock: Clock, label: string, points: number, store: string | null): Movement {
-  return {
-    id: `${clock.now().getTime()}-${clock.random().toString(36).slice(2, 7)}`,
-    date: clock.now().toISOString(),
-    label,
-    store,
-    points,
-  };
-}
+export function reduceDraft(draft: Draft, action: DraftAction): Draft {
+  switch (action.type) {
+    case "setTable":
+      return { ...draft, table: action.table.replace(/\D/g, "").slice(0, 3) };
 
-function walletMovement(clock: Clock, label: string, amount: number, reference: string): WalletMovement {
-  return {
-    id: `${clock.now().getTime()}-${clock.random().toString(36).slice(2, 7)}`,
-    date: clock.now().toISOString(),
-    label,
-    amount,
-    reference,
-  };
-}
-
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function letters(count: number, clock: Clock): string {
-  let out = "";
-  for (let i = 0; i < count; i += 1) {
-    out += ALPHABET[Math.floor(clock.random() * ALPHABET.length)] ?? "L";
-  }
-  return out;
-}
-
-/** The counter code comes from the phone, never from the ID number. */
-function codeFor(phone: string, clock: Clock): string {
-  return `LBT-${phone.replace(/\D/g, "").slice(-4).padStart(4, "0")}-${letters(3, clock)}`;
-}
-
-function permissionsFrom(signup: Signup, at: string): Permissions {
-  const channels = signup.channels ?? { whatsapp: false, email: signup.consent.marketing, sms: false };
-  return {
-    whatsapp: { on: channels.whatsapp, at },
-    email: { on: channels.email, at },
-    sms: { on: channels.sms, at },
-  };
-}
-
-export function createAccount(signup: Signup, clock: Clock, text: Text = copy): Account {
-  const phone = signup.phone.trim();
-  const now = clock.now().toISOString();
-  const stampLog: Stamp[] = Array.from({ length: WELCOME_STAMPS }, (_, index) => ({
-    family: "welcome",
-    key: `welcome:${index + 1}`,
-    label: text.logbook.welcomeStamp(index + 1),
-    at: now,
-    store: null,
-  }));
-  return {
-    version: 1,
-    name: signup.name.trim(),
-    phone,
-    email: signup.email.trim(),
-    idNumber: signup.idNumber.trim(),
-    code: codeFor(phone, clock),
-    points: WELCOME_BONUS,
-    stamps: stampLog.length,
-    storeId: INITIAL_STORE,
-    table: "",
-    order: [],
-    movements: [movement(clock, text.ledger.welcome, WELCOME_BONUS, null)],
-    birthday: signup.birthday,
-    consent: { ...signup.consent, at: now },
-    provider: signup.provider,
-    ...(signup.picture ? { picture: signup.picture } : {}),
-    market: signup.market,
-    createdAt: now,
-    stampLog,
-    visits: 0,
-    permissions: permissionsFrom(signup, now),
-  };
-}
-
-type Candidate = Omit<Stamp, "at" | "store">;
-
-/** The first times one piece can leave: its profile, its method, the house, and the bag for the kitchen. */
-function stampCandidates(item: MenuItem, storeId: string, text: Text): Candidate[] {
-  const out: Candidate[] = [];
-  const cup = isCup(item.category);
-  const grain = isGrain(item.category);
-  if (item.profile && (cup || grain)) {
-    out.push({ family: "profile", key: `profile:${item.profile}`, label: item.profile });
-  }
-  const method = (text.logbook.methods as Record<string, string | undefined>)[item.category];
-  if (cup && method) {
-    out.push({ family: "method", key: `method:${item.category}`, label: method });
-  }
-  if (grain && item.profile) {
-    out.push({ family: "home", key: `home:${item.profile}`, label: text.logbook.bag(item.profile) });
-  }
-  out.push({ family: "place", key: `place:${storeId}`, label: storeName(storeId) });
-  return out;
-}
-
-/** A stamp still counts as "already seen" for twelve months. */
-function stillFresh(stamp: Stamp, now: Date): boolean {
-  const again = new Date(stamp.at);
-  again.setMonth(again.getMonth() + STAMP_MONTHS);
-  return now < again;
-}
-
-function closePurchase(
-  account: Account,
-  purchased: MenuItem[],
-  order: TableLine[],
-  clock: Clock,
-  text: Text,
-  paidWith: PaidWith = "register",
-): { account: Account; effect: Effect; earned: number } {
-  const store = storeLedgerName(account.storeId);
-  const now = clock.now();
-  const nowIso = now.toISOString();
-  const multiplier = paidWith === "balance" ? PREPAID_MULTIPLIER : 1;
-  let points = account.points;
-  let earned = 0;
-  const movements = [...account.movements];
-  const log = [...(account.stampLog ?? [])];
-  const seen = new Set(log.filter((stamp) => stillFresh(stamp, now)).map((stamp) => stamp.key));
-  let cups = 0;
-  for (const item of purchased) {
-    const gained = pointsForItem(item) * multiplier;
-    points += gained;
-    earned += gained;
-    movements.unshift(movement(clock, item.name, gained, store));
-    if (isCup(item.category)) cups += 1;
-    for (const candidate of stampCandidates(item, account.storeId, text)) {
-      if (seen.has(candidate.key)) continue;
-      seen.add(candidate.key);
-      log.push({ ...candidate, at: nowIso, store });
-      points += STAMP_BONUS;
-      earned += STAMP_BONUS;
-      movements.unshift(movement(clock, text.ledger.stamp(candidate.label), STAMP_BONUS, store));
+    case "addToTable": {
+      const order = draft.order.map((line) => ({ ...line }));
+      const line = order.find((entry) => entry.itemId === action.itemId);
+      if (line) line.quantity += 1;
+      else order.push({ itemId: action.itemId, quantity: 1 });
+      return { ...draft, order };
     }
+
+    case "removeFromTable": {
+      const order = draft.order
+        .map((line) => (line.itemId === action.itemId ? { ...line, quantity: line.quantity - 1 } : line))
+        .filter((line) => line.quantity > 0);
+      return { ...draft, order };
+    }
+
+    case "clearOrder":
+      return { ...draft, order: [] };
+
+    default:
+      return draft;
   }
-  const before = levelFor(account.stampLog ?? []);
-  const after = levelFor(log);
-  const effect: Effect = {};
-  if (after !== before) {
-    effect.roast = "level";
-    effect.celebrate = true;
-    effect.note = text.notes.levelUp(text.levels[after].name);
-  } else if (cups > 0) {
-    effect.roast = "cup";
-  }
-  return {
-    account: {
-      ...account,
-      points,
-      stamps: log.length,
-      stampLog: log,
-      movements,
-      order,
-      visits: (account.visits ?? 0) + 1,
-      lastPurchaseAt: nowIso,
-    },
-    effect,
-    earned,
-  };
 }
 
-export type Result = { account: Account | null; effect: Effect };
-
+/** What the order adds up to. The cerezas are an estimate: the counter registers the ticket and the server counts. */
 export function orderTotal(order: TableLine[]): { price: number; points: number; count: number } {
   let price = 0;
   let points = 0;
@@ -374,228 +518,4 @@ export function orderTotal(order: TableLine[]): { price: number; points: number;
     count += line.quantity;
   }
   return { price, points, count };
-}
-
-export function reduce(account: Account | null, action: Action, clock: Clock, text: Text = copy): Result {
-  if (action.type === "signUp") {
-    return {
-      account: createAccount(action.signup, clock, text),
-      effect: { note: text.signup.welcomeNote, celebrate: true },
-    };
-  }
-  if (action.type === "forget") return { account: null, effect: {} };
-  if (!account) return { account, effect: {} };
-
-  switch (action.type) {
-    case "chooseStore":
-      return { account: { ...account, storeId: action.storeId }, effect: {} };
-
-    case "setTable":
-      return {
-        account: { ...account, table: action.table.replace(/\D/g, "").slice(0, 3) },
-        effect: {},
-      };
-
-    case "postItem": {
-      const item = itemById(action.itemId);
-      if (!item) return { account, effect: {} };
-      const closed = closePurchase(account, [item], account.order, clock, text);
-      return {
-        account: closed.account,
-        effect: { ...closed.effect, note: closed.effect.note ?? text.notes.postedItem(item.name) },
-      };
-    }
-
-    case "addToTable": {
-      const order = account.order.map((line) => ({ ...line }));
-      const line = order.find((entry) => entry.itemId === action.itemId);
-      if (line) line.quantity += 1;
-      else order.push({ itemId: action.itemId, quantity: 1 });
-      return { account: { ...account, order }, effect: {} };
-    }
-
-    case "removeFromTable": {
-      const order = account.order
-        .map((line) =>
-          line.itemId === action.itemId ? { ...line, quantity: line.quantity - 1 } : line,
-        )
-        .filter((line) => line.quantity > 0);
-      return { account: { ...account, order }, effect: {} };
-    }
-
-    case "postOrder": {
-      const purchased = account.order.flatMap((line) => {
-        const item = itemById(line.itemId);
-        if (!item) return [];
-        return Array.from({ length: line.quantity }, () => item);
-      });
-      if (purchased.length === 0) {
-        return { account, effect: { note: text.notes.emptyTable, warn: true } };
-      }
-      const paidWith: PaidWith = action.payWith ?? "register";
-      const total = orderTotal(account.order).price;
-      const balance = account.balance ?? 0;
-      if (paidWith === "balance" && balance < total) {
-        return { account, effect: { note: text.wallet.notes.insufficient(total - balance), warn: true } };
-      }
-      const code = `P-${letters(4, clock)}`;
-      const closed = closePurchase(account, purchased, [], clock, text, paidWith);
-      const placed: PlacedOrder = {
-        code,
-        mode: action.mode,
-        table: account.table,
-        storeId: account.storeId,
-        at: clock.now().toISOString(),
-        lines: account.order,
-        points: closed.earned,
-        paidWith,
-      };
-      const paid =
-        paidWith === "balance"
-          ? {
-              balance: balance - total,
-              walletMovements: [
-                walletMovement(clock, text.wallet.ledger.order(code), -total, code),
-                ...(account.walletMovements ?? []),
-              ],
-            }
-          : {};
-      return {
-        account: { ...closed.account, ...paid, lastOrder: placed },
-        effect: {
-          ...closed.effect,
-          ...(paidWith === "balance" && !closed.effect.note ? { note: text.wallet.notes.paidOrder(total) } : {}),
-          celebrate: true,
-        },
-      };
-    }
-
-    case "clearLastOrder": {
-      const { lastOrder: _dropped, ...rest } = account;
-      return { account: rest, effect: {} };
-    }
-
-    case "redeem": {
-      const reward = REWARDS.find((item) => item.id === action.rewardId);
-      if (!reward) return { account, effect: {} };
-      const name = text.rewards[reward.id].name;
-      const missing = pointsStillNeeded(account.points, reward.points);
-      if (missing > 0) {
-        return { account, effect: { note: text.notes.cannotRedeem(missing, name), warn: true } };
-      }
-      const store = storeLedgerName(account.storeId);
-      if (reward.id === "invite") {
-        const code = `INV-${letters(4, clock)}`;
-        const invitation: Invitation = { code, points: reward.points, at: clock.now().toISOString() };
-        return {
-          account: {
-            ...account,
-            points: account.points - reward.points,
-            invitations: [invitation, ...(account.invitations ?? [])],
-            movements: [movement(clock, text.ledger.invitation(code), -reward.points, store), ...account.movements],
-          },
-          effect: { note: text.notes.invited(code), celebrate: true },
-        };
-      }
-      return {
-        account: {
-          ...account,
-          points: account.points - reward.points,
-          movements: [
-            movement(clock, text.ledger.redemption(name), -reward.points, store),
-            ...account.movements,
-          ],
-        },
-        effect: { note: text.notes.redeemed(name, reward.points), celebrate: true },
-      };
-    }
-
-    case "claimCourtesy": {
-      // A courtesy is a product on the house, with a reason. It never adds cerezas.
-      const store = storeLedgerName(action.courtesy.storeId);
-      const title = text.courtesy.catalog[action.courtesy.kind].title(storeName(action.courtesy.storeId));
-      return {
-        account: {
-          ...account,
-          movements: [movement(clock, text.ledger.courtesy(title), 0, store), ...account.movements],
-        },
-        effect: { note: text.courtesy.activated(title), celebrate: true },
-      };
-    }
-
-    case "topUp": {
-      // Simulated. The reference comes from the interface; nothing was charged. Loading earns nothing: spending does.
-      const amount = Math.round(action.amount);
-      if (!Number.isFinite(amount) || amount <= 0) return { account, effect: {} };
-      const label =
-        action.method === "register"
-          ? text.wallet.ledger.topUpAtRegister(storeName(action.storeId ?? account.storeId))
-          : text.wallet.ledger.topUp(action.bank ?? "PSE");
-      const entry = walletMovement(clock, label, amount, action.reference);
-      return {
-        account: {
-          ...account,
-          balance: (account.balance ?? 0) + amount,
-          walletMovements: [entry, ...(account.walletMovements ?? [])],
-        },
-        effect: { note: text.wallet.notes.toppedUp(amount), celebrate: true },
-      };
-    }
-
-    case "payWithBalance": {
-      const amount = Math.round(action.amount);
-      if (!Number.isFinite(amount) || amount <= 0) return { account, effect: {} };
-      const balance = account.balance ?? 0;
-      if (balance < amount) {
-        return { account, effect: { note: text.wallet.notes.insufficient(amount - balance), warn: true } };
-      }
-      const entry = walletMovement(clock, action.label, -amount, `WLT-${letters(6, clock)}`);
-      return {
-        account: {
-          ...account,
-          balance: balance - amount,
-          walletMovements: [entry, ...(account.walletMovements ?? [])],
-        },
-        effect: { note: text.wallet.notes.paid(action.label, amount) },
-      };
-    }
-
-    case "migrateLeal": {
-      // Nobody loses what they have: 910 Leal points are the cappuccino 300 cerezas buy.
-      if (account.migratedFrom) {
-        return { account, effect: { note: text.notes.alreadyMigrated, warn: true } };
-      }
-      const lealPoints = Math.round(action.lealPoints);
-      if (!Number.isFinite(lealPoints) || lealPoints <= 0) return { account, effect: {} };
-      const points = lealToPoints(lealPoints);
-      const at = clock.now().toISOString();
-      return {
-        account: {
-          ...account,
-          points: account.points + points,
-          migratedFrom: { lealPoints, points, at },
-          movements: [movement(clock, text.ledger.migrated(lealPoints, points), points, null), ...account.movements],
-        },
-        effect: { note: text.notes.migrated(lealPoints, points), celebrate: true },
-      };
-    }
-
-    case "setPermission": {
-      const at = clock.now().toISOString();
-      const current = account.permissions ?? {
-        whatsapp: { on: false, at },
-        email: { on: account.consent?.marketing ?? false, at },
-        sms: { on: false, at },
-      };
-      const permissions: Permissions = { ...current, [action.channel]: { on: action.on, at } };
-      const consent = account.consent && action.channel === "email" ? { ...account.consent, marketing: action.on } : account.consent;
-      return {
-        account: { ...account, permissions, ...(consent ? { consent } : {}) },
-        effect: { note: text.notes.permissionSaved },
-      };
-    }
-
-    default:
-      return { account, effect: {} };
-  }
 }

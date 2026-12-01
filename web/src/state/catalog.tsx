@@ -116,6 +116,21 @@ export function useCatalog(): Catalog {
   return value.catalog;
 }
 
+/**
+ * The menu's own paper (`styles/chile.css`, `:root[data-menu="co"]`): white sheets, as the
+ * studio photographs sit on white. Only while a menu screen is open: Home, the wallet and the
+ * rest of the house keep the house paper.
+ */
+export function useMenuPaper(): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.menu = "co";
+    return () => {
+      delete root.dataset.menu;
+    };
+  }, []);
+}
+
 export function useCity(): Api {
   const value = useContext(CatalogContext);
   if (!value) throw new Error("Catalog provider is missing.");

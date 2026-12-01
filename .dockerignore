@@ -1,0 +1,19 @@
+# WHITELIST. Nothing enters a Docker build context unless it is named below.
+# The only image built from this repository is api/Dockerfile (context: the repository root),
+# and it copies prebuilt output only. Source, node_modules, .env files, analisis/, web/print/
+# and every key or certificate stay on this Mac. (The public RDS CA bundle is added by
+# infra/deploy.sh as a separate layer, from its own tiny context.)
+**
+
+!api/dist
+!api/dist/**
+!api/migrations
+!api/migrations/**
+!web/dist
+!web/dist/**
+
+# Belt and braces: even inside the whitelisted folders, never these.
+**/.env
+**/.env.*
+**/.DS_Store
+**/node_modules

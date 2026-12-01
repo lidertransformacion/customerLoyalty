@@ -18,6 +18,14 @@ import { readJson, writeJson } from "../core/storage";
 import { geoById, nearestStore, type LatLng, type Nearest } from "../core/stores";
 import { useAccount } from "./account";
 import { useCity } from "./catalog";
+import { useFlag } from "./config";
+
+/**
+ * Courtesies decided on the phone and "simulate walking in" belong to the trial version. The real
+ * ones will be decided by the server (flag `courtesies`); until that exists they only run in a
+ * development build, and only while the flag is on.
+ */
+const DEV = import.meta.env.DEV;
 
 export type Permission = "idle" | "asking" | "granted" | "denied" | "unsupported";
 
@@ -73,6 +81,7 @@ function notify(title: string, body: string): void {
 export function PresenceProvider({ children }: { children: ReactNode }) {
   const { account, dispatch } = useAccount();
   const { placeFromPosition } = useCity();
+  const courtesiesOn = useFlag("courtesies") && DEV;
   const [permission, setPermission] = useState<Permission>("idle");
   const [position, setPosition] = useState<LatLng | null>(null);
   const [simulated, setSimulated] = useState<StoreId | null>(null);
@@ -149,12 +158,10 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
 
   const nearest = useMemo(() => (effective ? nearestStore(effective) : null), [effective]);
 
-  // Walking in: the ledger moves to that house, and if the house has something for the guest, it shows. No clock on it.
+  // Walking in: if the house has something for the guest, it shows. No clock on it.
+  // The member's own house is theirs to choose: arriving somewhere else does not change it.
   useEffect(() => {
-    if (!account || !nearest?.inside) return;
-    if (account.storeId !== nearest.store.id) {
-      dispatch({ type: "chooseStore", storeId: nearest.store.id });
-    }
+    if (!courtesiesOn || !account || !nearest?.inside) return;
     const current = storedRef.current;
     if (current.current && !current.current.claimed) return;
     const fresh = courtesyFor(account, nearest.store.id, new Date(), current.seen);
@@ -163,10 +170,10 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     haptics.select();
     const text = copy.courtesy.catalog[fresh.kind];
     notify(`${copy.brand} · ${storeName(nearest.store.id)}`, `${text.title(storeName(nearest.store.id))}. ${text.detail}`);
-  }, [account, dispatch, nearest, remember]);
+  }, [account, courtesiesOn, nearest, remember]);
 
   const courtesy = stored.current;
-  const live = !!courtesy && !courtesy.claimed;
+  const live = courtesiesOn && !!courtesy && !courtesy.claimed;
 
   const claim = useCallback(() => {
     const current = storedRef.current.current;
@@ -182,6 +189,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   }, [remember]);
 
   const simulate = useCallback((storeId: StoreId | null) => {
+    if (!DEV) return;
     setSimulated(storeId);
     if (storeId) haptics.select();
   }, []);

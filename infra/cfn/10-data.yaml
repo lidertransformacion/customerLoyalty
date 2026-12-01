@@ -1,0 +1,337 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Brujula loyalty, stack 2 of 3 (data): the PostgreSQL 17 instance in the
+  isolated subnets, the application secret, and the one-off task that creates
+  the application database role. This stack holds everything that cannot be
+  recreated: the member data and the keys every login depends on.
+
+# Deployed by hand, once, after 00-foundation (see infra/README.md):
+#   aws cloudformation deploy --stack-name loyalty-data \
+#     --template-file infra/cfn/10-data.yaml --capabilities CAPABILITY_NAMED_IAM
+#
+# HOW THE TWO DATABASE CREDENTIALS WORK
+#
+# 1. Master user (loyalty_master). RDS creates its password and keeps it in a
+#    secret that RDS owns (named rds!db-...) and rotates on a schedule (every
+#    7 days unless changed). Nobody types it and nothing long-lived reads it.
+#    Its ONLY reader is the bootstrap task below, which ECS hands the current
+#    value at task start.
+#
+# 2. Owner role (loyalty_app). Its password is generated once by
+#    infra/bootstrap-db.sh, stored under the key DB_APP_PASSWORD of the
+#    application secret, and never rotates on its own. The same script writes
+#    DATABASE_URL (built from that password) into the same secret. It owns the
+#    database and every table; ONLY the migration task connects as it.
+#
+# 3. Service role (loyalty_api, since schema 3: 30-Nov review, S6). A login
+#    that is a member of the group loyalty_service, which migration 0003 grants
+#    what the API needs and nothing more: no UPDATE, DELETE or TRUNCATE on the
+#    books (cereza_ledger, consents, audit_log, policies, reward_values), and no
+#    ownership, so it cannot ALTER a table or disable its triggers. Password:
+#    DB_API_PASSWORD; URL: API_DATABASE_URL, which the service task reads as
+#    its DATABASE_URL. The API refuses to start in production as the owner.
+#
+# ECS injects secrets only when a task starts. An application reading the
+# rotating master secret would lose its login within a week; this split is
+# what prevents that.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: loyalty
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+    Description: Must match the value used for 00-foundation.
+  DbInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+  DbEngineVersion:
+    Type: String
+    Default: "17"
+    AllowedPattern: "^17(\\.\\d+)?$"
+    Description: >-
+      Major version only, so RDS picks its current default minor and later
+      minor upgrades do not make this template disagree with the instance.
+  DbAllocatedStorageGb:
+    Type: Number
+    Default: 20
+    MinValue: 20
+  DbMaxAllocatedStorageGb:
+    Type: Number
+    Default: 100
+    Description: Ceiling for storage autoscaling.
+  DbName:
+    Type: String
+    Default: loyalty
+    AllowedPattern: "^[a-z][a-z0-9_]{0,62}$"
+  DbMasterUsername:
+    Type: String
+    Default: loyalty_master
+    AllowedPattern: "^[a-z][a-z0-9_]{0,62}$"
+    Description: Used only by the bootstrap task. RDS rejects a few reserved names here, "admin" among them.
+  DbAppRole:
+    Type: String
+    Default: loyalty_app
+    AllowedPattern: "^[a-z][a-z0-9_]{0,62}$"
+    Description: The owner of the database and its tables. Only the migrations connect as it.
+  DbServiceRole:
+    Type: String
+    Default: loyalty_api
+    AllowedPattern: "^[a-z][a-z0-9_]{0,62}$"
+    Description: >-
+      The login the API service connects as: a member of loyalty_service (the
+      grants of migration 0003), never the owner.
+  BackupRetentionDays:
+    Type: Number
+    Default: 14
+    MinValue: 7
+    MaxValue: 35
+  BootstrapImage:
+    Type: String
+    Default: public.ecr.aws/docker/library/postgres:17
+    Description: >-
+      Public image that only provides psql for the bootstrap task. Pulled from
+      the ECR public gallery, which needs no credentials and has no pull limit
+      that matters here.
+
+Resources:
+  # --------------------------------------------------------------- database
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Isolated subnets of the loyalty VPC
+      SubnetIds:
+        - Fn::ImportValue: !Sub "${ProjectName}-IsolatedSubnetA"
+        - Fn::ImportValue: !Sub "${ProjectName}-IsolatedSubnetB"
+
+  DbParameterGroup:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: Loyalty PostgreSQL 17. Refuses connections without TLS.
+      Family: postgres17
+      Parameters:
+        rds.force_ssl: "1"
+
+  Db:
+    Type: AWS::RDS::DBInstance
+    # Deleting or replacing the instance leaves a final snapshot behind.
+    # DeletionProtection below also makes a stack delete fail outright.
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: !Sub "${ProjectName}-pg"
+      Engine: postgres
+      EngineVersion: !Ref DbEngineVersion
+      AutoMinorVersionUpgrade: true
+      AllowMajorVersionUpgrade: false
+      DBInstanceClass: !Ref DbInstanceClass
+      MultiAZ: false
+      StorageType: gp3
+      AllocatedStorage: !Ref DbAllocatedStorageGb
+      MaxAllocatedStorage: !Ref DbMaxAllocatedStorageGb
+      # Encrypted with the account's AWS-managed RDS key.
+      StorageEncrypted: true
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups:
+        - Fn::ImportValue: !Sub "${ProjectName}-DbSecurityGroupId"
+      PubliclyAccessible: false
+      Port: "5432"
+      DBName: !Ref DbName
+      DBParameterGroupName: !Ref DbParameterGroup
+      # The server certificate chains to this authority. The image must carry
+      # the RDS CA bundle, or pg rejects the connection (see deploy.sh).
+      CACertificateIdentifier: rds-ca-rsa2048-g1
+      MasterUsername: !Ref DbMasterUsername
+      # RDS generates and rotates the master password. See the header.
+      ManageMasterUserPassword: true
+      # Automated backups are what make point-in-time recovery possible.
+      BackupRetentionPeriod: !Ref BackupRetentionDays
+      CopyTagsToSnapshot: true
+      # Times are UTC; Bogota is UTC-5 all year.
+      # Backups 01:30-02:30 and maintenance Sunday 03:00-04:00, Bogota time.
+      PreferredBackupWindow: "06:30-07:30"
+      PreferredMaintenanceWindow: "sun:08:00-sun:09:00"
+      DeletionProtection: true
+
+  # ----------------------------------------------------- application secret
+  # Created EMPTY on purpose. The value is written only by
+  # infra/bootstrap-db.sh, which never replaces a key that already exists.
+  # CloudFormation therefore has no value it could ever push back over the
+  # real one: losing CEDULA_HMAC_KEY or PASSWORD_PEPPER would orphan every
+  # account.
+  #
+  # RetainExceptOnCreate is Retain with one exception: if the very operation
+  # that creates this stack rolls back, the still-empty secret is removed so a
+  # second attempt does not fail on "name already exists". After that first
+  # success it behaves exactly like Retain.
+  AppSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name:
+        Fn::ImportValue: !Sub "${ProjectName}-AppSecretName"
+      Description: >-
+        Loyalty application secret: DATABASE_URL, DB_APP_PASSWORD (owner,
+        migrations), API_DATABASE_URL, DB_API_PASSWORD (the service),
+        SESSION_SECRET, CEDULA_HMAC_KEY, PASSWORD_PEPPER, COUNTER_TOKEN_KEY,
+        BOOTSTRAP_ADMIN_USERNAME, BOOTSTRAP_ADMIN_PASSWORD.
+        Written by infra/bootstrap-db.sh. Keep an offline copy of the values.
+
+  # --------------------------------------------------------- bootstrap task
+  # Runs once (and is safe to run again): creates loyalty_app and gives it the
+  # database; creates the group loyalty_service and the service login
+  # loyalty_api inside it; proves both logins work. Started by
+  # infra/bootstrap-db.sh. Re-run it once before the first release of schema 3.
+  BootstrapExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-db-bootstrap-exec-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: start-bootstrap-task
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  Fn::ImportValue: !Sub "${ProjectName}-LogGroupArn"
+              # The only principal allowed to read the master secret.
+              - Sid: ReadMasterAndAppSecrets
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !GetAtt Db.MasterUserSecret.SecretArn
+                  - !Ref AppSecret
+
+  BootstrapTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${ProjectName}-db-bootstrap"
+      Cpu: "256"
+      Memory: "512"
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      RuntimePlatform:
+        CpuArchitecture: ARM64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt BootstrapExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: bootstrap
+          Image: !Ref BootstrapImage
+          Essential: true
+          EntryPoint:
+            - sh
+            - -c
+          # Plain text, not !Sub: every value arrives through the environment
+          # and reaches SQL as a psql variable, so nothing is spliced into a
+          # statement by the shell. The password is never printed.
+          Command:
+            - |
+              set -eu
+              echo "bootstrap: connecting to the instance as the master user"
+              psql -X -q -v ON_ERROR_STOP=1 -d postgres \
+                -v app_role="$APP_DB_ROLE" -v app_db="$APP_DB_NAME" -v app_pw="$APP_DB_PASSWORD" \
+                -v api_role="$API_DB_ROLE" -v api_pw="$API_DB_PASSWORD" <<'SQL'
+              SELECT format('CREATE ROLE %I LOGIN', :'app_role')
+               WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_role') \gexec
+              SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :'app_role', :'app_pw') \gexec
+              SELECT format('GRANT %I TO CURRENT_USER', :'app_role') \gexec
+              SELECT format('ALTER DATABASE %I OWNER TO %I', :'app_db', :'app_role') \gexec
+              SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'app_db') \gexec
+              -- schema 3: the service's group (migration 0003 grants it the tables) and its login
+              SELECT 'CREATE ROLE loyalty_service NOLOGIN'
+               WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'loyalty_service') \gexec
+              SELECT format('CREATE ROLE %I LOGIN', :'api_role')
+               WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'api_role') \gexec
+              SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :'api_role', :'api_pw') \gexec
+              SELECT format('GRANT loyalty_service TO %I', :'api_role') \gexec
+              SELECT format('GRANT CONNECT ON DATABASE %I TO loyalty_service', :'app_db') \gexec
+              SQL
+              echo "bootstrap: roles and database ownership are in place"
+              PGUSER="$APP_DB_ROLE" PGPASSWORD="$APP_DB_PASSWORD" \
+                psql -X -q -v ON_ERROR_STOP=1 -d "$APP_DB_NAME" \
+                -c "CREATE TABLE bootstrap_probe (id int); DROP TABLE bootstrap_probe;"
+              echo "bootstrap: ok, the owner role can sign in and create tables"
+              PGUSER="$API_DB_ROLE" PGPASSWORD="$API_DB_PASSWORD" \
+                psql -X -q -v ON_ERROR_STOP=1 -d "$APP_DB_NAME" -c "SELECT 1" >/dev/null
+              if PGUSER="$API_DB_ROLE" PGPASSWORD="$API_DB_PASSWORD" \
+                psql -X -q -d "$APP_DB_NAME" -c "CREATE TABLE bootstrap_probe (id int)" >/dev/null 2>&1; then
+                echo "bootstrap: the service role can create tables; it must not"; exit 1
+              fi
+              echo "bootstrap: ok, the service role can sign in and cannot create tables"
+          Environment:
+            - Name: PGHOST
+              Value: !GetAtt Db.Endpoint.Address
+            - Name: PGPORT
+              Value: !GetAtt Db.Endpoint.Port
+            # Encrypted, but without checking the certificate: the stock
+            # postgres image has no RDS CA bundle, and this one-off task talks
+            # to the instance inside our own VPC. The application itself
+            # verifies the certificate (sslmode=verify-full in DATABASE_URL).
+            - Name: PGSSLMODE
+              Value: require
+            - Name: PGCONNECT_TIMEOUT
+              Value: "15"
+            - Name: APP_DB_NAME
+              Value: !Ref DbName
+            - Name: APP_DB_ROLE
+              Value: !Ref DbAppRole
+            - Name: API_DB_ROLE
+              Value: !Ref DbServiceRole
+          Secrets:
+            - Name: PGUSER
+              ValueFrom: !Sub "${Db.MasterUserSecret.SecretArn}:username::"
+            - Name: PGPASSWORD
+              ValueFrom: !Sub "${Db.MasterUserSecret.SecretArn}:password::"
+            - Name: APP_DB_PASSWORD
+              ValueFrom: !Sub "${AppSecret}:DB_APP_PASSWORD::"
+            - Name: API_DB_PASSWORD
+              ValueFrom: !Sub "${AppSecret}:DB_API_PASSWORD::"
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group:
+                Fn::ImportValue: !Sub "${ProjectName}-LogGroupName"
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: bootstrap
+
+Outputs:
+  DbInstanceId:
+    Value: !Ref Db
+  DbEndpoint:
+    Value: !GetAtt Db.Endpoint.Address
+  DbPort:
+    Value: !GetAtt Db.Endpoint.Port
+  DbName:
+    Value: !Ref DbName
+  DbAppRole:
+    Value: !Ref DbAppRole
+  DbServiceRole:
+    Value: !Ref DbServiceRole
+  DbSubnetGroupName:
+    Description: Needed to restore the database to a point in time.
+    Value: !Ref DbSubnetGroup
+  DbParameterGroupName:
+    Description: Needed to restore the database to a point in time.
+    Value: !Ref DbParameterGroup
+  MasterSecretArn:
+    Description: Owned and rotated by RDS. Read only by the bootstrap task.
+    Value: !GetAtt Db.MasterUserSecret.SecretArn
+  AppSecretArn:
+    Value: !Ref AppSecret
+    Export:
+      Name: !Sub "${ProjectName}-AppSecretArn"
+  BootstrapTaskDefinitionArn:
+    # Not exported: the value changes with every revision.
+    Value: !Ref BootstrapTaskDefinition

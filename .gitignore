@@ -47,3 +47,10 @@ referencias-fidelizacion/
 web/node_modules/
 web/dist/
 web/dev-dist/
+
+# loyalty API (see also api/.gitignore)
+api/node_modules/
+api/dist/
+api/.env
+api/.env.*
+!api/.env.example

@@ -1,0 +1,136 @@
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router";
+
+import type { MemberOrderView } from "@/src/contract/api";
+
+import { openOrders, statusSteps } from "../core/orders";
+import { useCopy, useLocale } from "../i18n";
+import { useAccount } from "../state/account";
+import { useFlag } from "../state/config";
+import { useMemberOrders } from "../state/orders";
+import { Glass } from "../ui/glass";
+import { Press } from "../ui/press";
+import { Qr } from "../ui/qr";
+
+/** «Mesa 4» or «Para recoger». */
+export function whereOf(order: Pick<MemberOrderView, "mode" | "table">, copy: ReturnType<typeof useCopy>): string {
+  return order.mode === "table" && order.table !== null ? copy.orderLive.table(order.table) : copy.orderLive.pickup;
+}
+
+/**
+ * Home, while an order sent from the menu is still at the bar: its code, where it goes and how it
+ * goes, kept fresh by asking the server (`GET /me/orders`) every few seconds while the page is in
+ * front. Nothing when ordering is off or nothing is open.
+ */
+export function OpenOrderCard({ onClosed }: { /** An open order was handed over or called off (schema 6: Home may ask «¿Cómo estuvo?»). */ onClosed?: () => void } = {}) {
+  const copy = useCopy();
+  const navigate = useNavigate();
+  const { status } = useAccount();
+  const on = useFlag("table_order") && status === "member";
+  const { orders } = useMemberOrders(on);
+  const open = openOrders(orders);
+  const first = open[0];
+  const openIds = open.map((order) => order.id).join(",");
+  const seen = useRef<string>("");
+  useEffect(() => {
+    const before = seen.current ? seen.current.split(",") : [];
+    seen.current = openIds;
+    const now = new Set(openIds ? openIds.split(",") : []);
+    if (before.some((id) => !now.has(id))) onClosed?.();
+  }, [openIds, onClosed]);
+  return (
+    <AnimatePresence>
+      {on && first ? (
+        <motion.div key="open-order" className="pad" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} style={{ marginTop: 14 }}>
+          <Press quiet onClick={() => navigate(`/table?pedido=${first.id}`)} style={{ width: "100%", textAlign: "left" }} data-testid="home-open-order">
+            <Glass flat style={{ padding: "14px 16px", background: "var(--ink)", color: "#fff", display: "flex", alignItems: "center", gap: 14, boxShadow: "var(--shadow-card)" }}>
+              <span className="serif" style={{ fontSize: 28, lineHeight: 1, letterSpacing: 1 }} data-testid="home-open-order-code">{first.code}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="kicker" style={{ color: "rgba(255,255,255,0.7)", display: "block" }}>{copy.orderLive.homeKicker} · {first.storeName}</span>
+                <span style={{ fontSize: 14 }}>
+                  {whereOf(first, copy)} · <strong data-testid="home-open-order-status">{copy.orderLive.status[first.status]}</strong>
+                  {open.length > 1 ? <span style={{ color: "rgba(255,255,255,0.7)" }}> · {copy.orderLive.homeMore(open.length - 1)}</span> : null}
+                </span>
+              </span>
+              <span style={{ fontSize: 13, color: "rgba(255,255,255,0.8)" }}>{copy.orderLive.see} ›</span>
+            </Glass>
+          </Press>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+/** The receipt of an order sent from the menu: its code, the steps Recibido → Entregado (or Anulado), what was asked for. */
+export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderView; onAgain: () => void; onDone: () => void }) {
+  const copy = useCopy();
+  const { money } = useLocale();
+  const steps = statusSteps(order.status);
+  return (
+    <div className="scroll with-tabs pad pad-top" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }} data-testid="receipt">
+      <div className="kicker">{order.storeName} · {whereOf(order, copy)}</div>
+      <motion.h1 key={order.status} className="serif" style={{ fontSize: 34, margin: "4px 0 0", lineHeight: 1.05 }} data-testid="receipt-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+        {copy.orderLive.title[order.status]}
+      </motion.h1>
+      {order.status === "received" ? (
+        <div className="serif-italic" style={{ fontSize: 17, color: "var(--smoke)", marginTop: 8 }}>
+          {order.mode === "table" && order.table !== null ? copy.orderLive.toTable(order.table) : copy.orderLive.callOut(order.code)}
+        </div>
+      ) : null}
+
+      <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 220, damping: 20, delay: 0.15 }} style={{ marginTop: 18 }}>
+        <Glass lens style={{ padding: 18, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+          <Qr value={`libertario:order:${order.code}`} size={130} />
+          <div className="kicker">{copy.orderLive.code}</div>
+          <div className="serif" style={{ fontSize: 40, letterSpacing: 3, lineHeight: 1 }} data-testid="order-code">{order.code}</div>
+        </Glass>
+      </motion.div>
+
+      <div style={{ display: "flex", alignItems: "center", marginTop: 22, width: "100%", maxWidth: 280 }} data-testid="order-steps">
+        {steps.map((step, i) => {
+          const tone = step.key === "cancelled" ? "#a8281e" : "#7a4328";
+          return (
+            <div key={step.key} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, position: "relative" }}>
+              {i > 0 ? (
+                <div style={{ position: "absolute", left: "-50%", right: "50%", top: 9, height: 2, background: "var(--line)" }}>
+                  <motion.div style={{ height: "100%", background: tone, transformOrigin: "left" }} animate={{ scaleX: step.done ? 1 : 0 }} transition={{ duration: 0.6 }} />
+                </div>
+              ) : null}
+              <motion.span style={{ width: 20, height: 20, borderRadius: 10, border: `2px solid ${tone}`, zIndex: 1 }} animate={{ background: step.done ? tone : "#ffffff" }} />
+              <span style={{ fontSize: 13, color: step.done ? "var(--ink)" : "var(--smoke)", fontWeight: step.done ? 500 : 400 }} data-testid={`order-step-${step.key}`}>{copy.orderLive.status[step.key]}</span>
+            </div>
+          );
+        })}
+      </div>
+      <AnimatePresence mode="wait">
+        <motion.div key={order.status} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ fontSize: 14, color: order.status === "cancelled" ? "#a8281e" : "var(--smoke)", marginTop: 10 }} data-testid="order-status">
+          {copy.orderLive.statusLine[order.status]}
+        </motion.div>
+      </AnimatePresence>
+
+      <div style={{ width: "100%", marginTop: 22, textAlign: "left" }}>
+        {order.lines.map((line, index) => (
+          <div key={index} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", alignItems: "flex-start" }}>
+            <span style={{ color: "var(--smoke)", width: 28 }}>{line.quantity}×</span>
+            <span className="grow">
+              <span className="serif" style={{ fontSize: 17 }}>{line.name}{line.size ? ` · ${line.size}` : ""}</span>
+              {line.note ? <span style={{ display: "block", fontSize: 13, color: "var(--smoke)" }}>{line.note}</span> : null}
+            </span>
+            <span style={{ fontSize: 14 }}>{money(line.unitPriceCop * line.quantity)}</span>
+          </div>
+        ))}
+        <div className="row" style={{ padding: "12px 0", borderTop: "1px solid var(--ink)", justifyContent: "space-between" }}>
+          <span style={{ fontWeight: 500 }}>{copy.orderLive.total}</span>
+          <span className="serif" style={{ fontSize: 22 }} data-testid="receipt-total">{money(order.totalCop)}</span>
+        </div>
+        <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4 }} data-testid="receipt-payment">{copy.orderLive.payAtTill}</div>
+      </div>
+
+      <div style={{ display: "flex", gap: 10, width: "100%", marginTop: 22 }}>
+        <Press className="ghost-button" onClick={onAgain} data-testid="order-again">{copy.orderLive.again}</Press>
+        <Press className="ink-button" onClick={onDone} data-testid="order-done">{copy.orderLive.done}</Press>
+      </div>
+    </div>
+  );
+}

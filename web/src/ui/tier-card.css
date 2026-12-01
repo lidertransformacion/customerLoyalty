@@ -1,0 +1,709 @@
+/*
+ * The four cards of Brújula (schema 7): Café, Plata, Oro, Negra.
+ *
+ * One face is `.tier-card[data-tier][data-side]`. Every measure is in container units of the face
+ * (`cqw`: 1 % of its width), so the card keeps its proportions from a 120 px miniature to the big
+ * card of Home. The material of each card is a set of variables:
+ *
+ *   --tier-material      the layered background of the face (gradients, highlights)
+ *   --tier-texture       a fine texture over it (grain, brushed lines, carbon)
+ *   --tier-texture-blend how the texture sits on the material
+ *   --tier-ink           text colour;  --tier-ink-soft  labels
+ *   --tier-foil          the metallic fill of the wordmark and the card's name
+ *   --tier-emboss-light  / --tier-emboss-dark   the two edges of embossed and engraved type
+ *   --tier-edge          the fine metallic edge of the card
+ *   --tier-sheen         the strength of the light sweep (0 to 1)
+ *   --tier-shadow        the card's depth
+ *   --seal-faded, --seal-faded-fill, --seal-edge   the seals of `ui/stamps.tsx`, for contrast
+ *
+ * A Home card can take the same look by setting `data-tier` and reading these variables.
+ */
+
+.tier-card {
+  /* a real card's corner (3,18 mm on 85,6 × 54): a share of each side, since the face cannot measure itself */
+  --tier-radius: 4.2% / 6.6%;
+  --tier-sheen: 0.22;
+  --tier-texture-blend: overlay;
+  --tier-shadow:
+    0 0.5px 0 rgba(255, 255, 255, 0.4) inset,
+    0 -1px 0 rgba(0, 0, 0, 0.28) inset,
+    0 1px 2px rgba(20, 12, 6, 0.18),
+    0 10px 22px -10px rgba(20, 12, 6, 0.45),
+    0 34px 60px -30px rgba(20, 12, 6, 0.6);
+  container-type: inline-size;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 85.6 / 54;
+  border-radius: var(--tier-radius);
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--tier-ink);
+  box-shadow: var(--tier-shadow);
+  font-family: var(--sans);
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- the four materials ---------- */
+
+/* Café: a deep roast, warm, with grain and copper. */
+.tier-card[data-tier="cafe"],
+.tier-flip[data-tier="cafe"],
+.member-card[data-tier="cafe"],
+.home-tier-line[data-tier="cafe"] {
+  --tier-material:
+    radial-gradient(130% 90% at 12% 0%, rgba(255, 196, 140, 0.24), transparent 52%),
+    radial-gradient(80% 120% at 108% 110%, rgba(0, 0, 0, 0.55), transparent 62%),
+    radial-gradient(60% 60% at 78% 30%, rgba(122, 67, 40, 0.55), transparent 70%),
+    linear-gradient(140deg, #5b3421 0%, #3d2216 38%, #2a160d 70%, #1d0f08 100%);
+  --tier-texture:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .75 0 0 0 0 .55 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(112deg, rgba(255, 220, 180, 0.035) 0 1px, transparent 1px 4px);
+  --tier-texture-blend: soft-light;
+  --tier-texture-opacity: 0.65;
+  --tier-ink: #f6e7d6;
+  --tier-ink-soft: rgba(246, 231, 214, 0.66);
+  /* light champagne-copper so the wordmark reads clearly on the deep roast */
+  --tier-foil: linear-gradient(100deg, #e9bf98 0%, #fff0de 26%, #f1c9a2 46%, #fff6ea 62%, #e6b48b 82%, #fbe0c4 100%);
+  --tier-emboss-light: rgba(255, 230, 205, 0.22);
+  --tier-emboss-dark: rgba(0, 0, 0, 0.75);
+  --tier-engrave-light: rgba(255, 214, 176, 0.16);
+  --tier-engrave-dark: rgba(0, 0, 0, 0.4);
+  --tier-edge: linear-gradient(135deg, rgba(255, 210, 170, 0.75), rgba(160, 92, 58, 0.25) 35%, rgba(255, 200, 150, 0.55) 60%, rgba(90, 48, 28, 0.3));
+  --tier-stripe: linear-gradient(180deg, #1a0d07, #2c1911 60%, #160a05);
+  --seal-faded: rgba(240, 196, 156, 0.46);
+  --seal-faded-fill: rgba(240, 196, 156, 0.06);
+  --seal-edge: #e9b48c;
+}
+
+/* Plata: brushed metal, cool, with a soft sheen. */
+.tier-card[data-tier="plata"],
+.tier-flip[data-tier="plata"],
+.member-card[data-tier="plata"],
+.home-tier-line[data-tier="plata"] {
+  --tier-material:
+    radial-gradient(120% 80% at 10% 0%, rgba(255, 255, 255, 0.85), transparent 45%),
+    radial-gradient(90% 120% at 110% 110%, rgba(84, 96, 112, 0.42), transparent 60%),
+    linear-gradient(118deg, #a7aeb7 0%, #e7ebef 20%, #c3c9d0 38%, #f7f9fb 54%, #b5bcc5 72%, #dde2e7 88%, #a9b0b9 100%);
+  --tier-texture:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.3) 0 0.5px, rgba(70, 82, 96, 0.06) 0.5px 1.1px, transparent 1.1px 1.7px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 13px, rgba(60, 70, 84, 0.03) 13px 29px);
+  --tier-texture-blend: normal;
+  --tier-texture-opacity: 0.8;
+  --tier-ink: #27313c;
+  --tier-ink-soft: rgba(39, 49, 60, 0.62);
+  --tier-foil: linear-gradient(100deg, #39434e 0%, #6c7782 30%, #2b343e 52%, #7b8692 74%, #3a444f 100%);
+  --tier-emboss-light: rgba(255, 255, 255, 0.85);
+  --tier-emboss-dark: rgba(40, 50, 62, 0.35);
+  --tier-engrave-light: rgba(255, 255, 255, 0.7);
+  --tier-engrave-dark: rgba(60, 72, 88, 0.22);
+  --tier-edge: linear-gradient(135deg, #ffffff, rgba(150, 160, 172, 0.6) 30%, #ffffff 55%, rgba(120, 130, 142, 0.6) 80%, #f0f3f6);
+  --tier-stripe: linear-gradient(180deg, #2e353d, #4a525c 55%, #262c33);
+  --tier-sheen: 0.55;
+  --seal-faded: rgba(48, 62, 80, 0.44);
+  --seal-faded-fill: rgba(48, 62, 80, 0.05);
+  --seal-edge: #e9eff7;
+}
+
+/* Oro: champagne and antique gold, never flat yellow; engraved. */
+.tier-card[data-tier="oro"],
+.tier-flip[data-tier="oro"],
+.member-card[data-tier="oro"],
+.home-tier-line[data-tier="oro"] {
+  --tier-material:
+    radial-gradient(110% 80% at 14% 0%, rgba(255, 246, 220, 0.75), transparent 46%),
+    radial-gradient(90% 130% at 108% 112%, rgba(76, 50, 16, 0.55), transparent 58%),
+    linear-gradient(122deg, #8a6630 0%, #c9a465 17%, #efd9a8 33%, #c59a55 49%, #e6cc92 64%, #a37d3f 82%, #c8a160 100%);
+  --tier-texture:
+    repeating-linear-gradient(0deg, rgba(255, 248, 226, 0.22) 0 0.6px, rgba(96, 66, 24, 0.07) 0.6px 1.4px, transparent 1.4px 2.2px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .28 0 0 0 0 .1 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tier-texture-blend: multiply;
+  --tier-texture-opacity: 0.6;
+  --tier-ink: #3d2a10;
+  --tier-ink-soft: rgba(61, 42, 16, 0.66);
+  --tier-foil: linear-gradient(100deg, #4b3410 0%, #7a5822 30%, #3e2a0c 52%, #8a6630 74%, #4a3310 100%);
+  --tier-emboss-light: rgba(255, 244, 214, 0.75);
+  --tier-emboss-dark: rgba(80, 54, 18, 0.4);
+  --tier-engrave-light: rgba(255, 246, 220, 0.6);
+  --tier-engrave-dark: rgba(92, 62, 20, 0.32);
+  --tier-edge: linear-gradient(135deg, #fff3cf, rgba(150, 110, 50, 0.6) 30%, #fff0c4 55%, rgba(120, 86, 34, 0.6) 80%, #f7e2ae);
+  --tier-stripe: linear-gradient(180deg, #2f220d, #4d3916 55%, #261a08);
+  --tier-sheen: 0.6;
+  --seal-faded: rgba(92, 64, 24, 0.4);
+  --seal-faded-fill: rgba(92, 64, 24, 0.05);
+  --seal-edge: #fbecc6;
+}
+
+/* Negra: matte black, carbon underfoot, a fine metallic edge, embossed. */
+.tier-card[data-tier="negra"],
+.tier-flip[data-tier="negra"],
+.member-card[data-tier="negra"],
+.home-tier-line[data-tier="negra"] {
+  --tier-material:
+    radial-gradient(120% 90% at 16% 0%, rgba(255, 255, 255, 0.09), transparent 50%),
+    radial-gradient(80% 110% at 106% 110%, rgba(0, 0, 0, 0.7), transparent 60%),
+    linear-gradient(158deg, #222225 0%, #141416 46%, #0b0b0c 100%);
+  --tier-texture:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.032) 0 1.5px, transparent 1.5px 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.42) 0 1.5px, transparent 1.5px 3px);
+  --tier-texture-blend: normal;
+  --tier-texture-opacity: 1;
+  --tier-ink: #ecebe7;
+  --tier-ink-soft: rgba(236, 235, 231, 0.58);
+  --tier-foil: linear-gradient(100deg, #9b9b9b 0%, #f7f7f5 26%, #a8a39a 44%, #ffffff 60%, #8f8a82 80%, #e6e1d6 100%);
+  --tier-emboss-light: rgba(255, 255, 255, 0.16);
+  --tier-emboss-dark: rgba(0, 0, 0, 0.9);
+  --tier-engrave-light: rgba(255, 255, 255, 0.07);
+  --tier-engrave-dark: rgba(0, 0, 0, 0.75);
+  --tier-edge: linear-gradient(135deg, #f2f2f0, #5c5c5c 26%, #d8c08a 50%, #4d4d4d 74%, #e8e8e6);
+  --tier-stripe: linear-gradient(180deg, #050505, #1c1c1e 55%, #000);
+  --tier-sheen: 0.18;
+  --seal-faded: rgba(226, 226, 232, 0.27);
+  --seal-faded-fill: rgba(226, 226, 232, 0.03);
+  --seal-edge: #c7d3f2;
+}
+
+/* ---------- layers ---------- */
+
+.tier-card__material,
+.tier-card__texture,
+.tier-card__sheen,
+.tier-card__edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.tier-card__material {
+  background: var(--tier-material);
+  z-index: -3;
+}
+
+.tier-card__texture {
+  background: var(--tier-texture);
+  mix-blend-mode: var(--tier-texture-blend);
+  opacity: var(--tier-texture-opacity, 0.6);
+  z-index: -2;
+}
+
+/* the light that sweeps across: follows the pointer, and passes by itself on Oro and Negra */
+.tier-card__sheen {
+  background: linear-gradient(108deg, transparent 38%, rgba(255, 255, 255, var(--tier-sheen)) 49%, rgba(255, 255, 255, calc(var(--tier-sheen) * 0.4)) 53%, transparent 64%);
+  background-size: 260% 100%;
+  background-position: calc((1 - var(--tier-px, 0.2)) * 100%) 0;
+  mix-blend-mode: soft-light;
+  transition: background-position 0.35s ease-out;
+  z-index: 3;
+}
+
+[data-tier="negra"] > .tier-card__sheen {
+  mix-blend-mode: screen;
+}
+
+/* the fine metallic edge, one pixel inside the shape */
+.tier-card__edge {
+  padding: max(1px, 0.32cqw);
+  background: var(--tier-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0.85;
+  z-index: 4;
+}
+
+@keyframes tier-sweep {
+  0% {
+    background-position: 115% 0;
+  }
+  32%,
+  100% {
+    background-position: -15% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-tier="oro"] > .tier-card__sheen,
+  [data-tier="negra"] > .tier-card__sheen {
+    animation: tier-sweep 7.5s cubic-bezier(0.45, 0, 0.25, 1) 1.2s infinite;
+  }
+  .tier-flip[data-pointer="1"] .tier-card__sheen {
+    animation: none;
+  }
+}
+
+/* ---------- front ---------- */
+
+.tier-card__watermark {
+  position: absolute;
+  width: 74cqw;
+  height: 74cqw;
+  right: -17cqw;
+  top: -14cqw;
+  z-index: -1;
+  display: block;
+}
+
+.tier-card__engrave-light,
+.tier-card__engrave-dark {
+  position: absolute;
+  inset: 0;
+  -webkit-mask: url("/brand/sello-oficial.png") center / contain no-repeat;
+  mask: url("/brand/sello-oficial.png") center / contain no-repeat;
+}
+
+/* an engraving: a light edge just below, the cut itself just above */
+.tier-card__engrave-light {
+  background: var(--tier-engrave-light);
+  transform: translateY(0.35cqw);
+}
+
+.tier-card__engrave-dark {
+  background: var(--tier-engrave-dark);
+}
+
+.tier-card__top {
+  position: absolute;
+  left: 7cqw;
+  right: 7cqw;
+  top: 7.2cqw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4cqw;
+}
+
+/* the house's wordmark in the card's metal, pressed in */
+.tier-card__wordmark {
+  display: block;
+  width: 46cqw;
+  aspect-ratio: 1201 / 237;
+  background: var(--tier-foil);
+  -webkit-mask: url("/brand/logo-white.png") left center / contain no-repeat;
+  mask: url("/brand/logo-white.png") left center / contain no-repeat;
+  filter: drop-shadow(0 0.25cqw 0 var(--tier-emboss-light)) drop-shadow(0 -0.18cqw 0 var(--tier-emboss-dark));
+}
+
+.tier-card__name {
+  font-size: 3.15cqw;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  margin-right: -0.34em;
+  text-transform: uppercase;
+  background: var(--tier-foil);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0.2cqw 0 var(--tier-emboss-light));
+  white-space: nowrap;
+}
+
+.tier-card__seals {
+  position: absolute;
+  left: 5cqw;
+  right: 5cqw;
+  bottom: 6.6cqw;
+}
+
+.tier-card__seals [data-earned="1"] svg {
+  filter: drop-shadow(0 0.4cqw 0.5cqw rgba(0, 0, 0, 0.32));
+}
+
+/* ---------- back ---------- */
+
+/*
+ * The reverse of a metal card: no stripe and no boxes, the same material as the front. The card's
+ * name and the balance are etched in its metal (`--tier-foil`), the holder is raised at the foot,
+ * and the code is printed on a small panel inlaid flush with the surface. Shared by `TierCardFace`
+ * and the Home card (`TierBack`); every measure is in container units of the face.
+ */
+.tier-back {
+  position: absolute;
+  inset: 6.4cqw 6.4cqw 6.4cqw 7cqw;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr auto;
+  column-gap: 5cqw;
+  color: var(--tier-ink);
+  text-align: left;
+}
+
+.tier-back__head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3cqw;
+  min-height: 6cqw;
+}
+
+/* small and etched, like the front's name of the card */
+.tier-back__tier {
+  font-size: 2.6cqw;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  background: var(--tier-foil);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0.2cqw 0 var(--tier-emboss-light));
+  white-space: nowrap;
+}
+
+.tier-back__flip {
+  display: grid;
+  place-items: center;
+  width: 6.8cqw;
+  height: 6.8cqw;
+  margin: -0.6cqw -0.6cqw -0.6cqw 0;
+  border-radius: 50%;
+  color: var(--tier-ink-soft);
+  background: transparent;
+  box-shadow: inset 0 0 0 max(1px, 0.22cqw) color-mix(in srgb, var(--tier-ink) 26%, transparent);
+}
+
+.tier-back__flip svg {
+  width: 3.4cqw;
+  height: 3.4cqw;
+}
+
+.tier-back__balance {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+  min-width: 0;
+}
+
+.tier-back__label {
+  display: block;
+  font-size: 2.3cqw;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--tier-ink-soft);
+}
+
+.tier-back__amount {
+  display: flex;
+  align-items: baseline;
+  gap: 1.8cqw;
+  margin-top: 1.2cqw;
+  white-space: nowrap;
+}
+
+/* the figure in the card's metal, pressed in like the wordmark */
+.tier-back__number {
+  font-family: var(--serif);
+  font-size: 11cqw;
+  line-height: 0.92;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  background: var(--tier-foil);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0.25cqw 0 var(--tier-emboss-light)) drop-shadow(0 -0.18cqw 0 var(--tier-emboss-dark));
+}
+
+.tier-back__unit {
+  font-size: 2.9cqw;
+  letter-spacing: 0.06em;
+  color: var(--tier-ink-soft);
+}
+
+.tier-back__holder {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+  min-width: 0;
+}
+
+/* raised capitals, as the holder's name on a card */
+.tier-back__name {
+  display: block;
+  font-size: 3.5cqw;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--tier-ink);
+  text-shadow: 0 0.22cqw 0 var(--tier-emboss-light), 0 -0.16cqw 0 var(--tier-emboss-dark);
+}
+
+.tier-back__meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 3cqw;
+  row-gap: 0.6cqw;
+  margin-top: 1.2cqw;
+  font-size: 2.35cqw;
+  letter-spacing: 0.14em;
+  color: var(--tier-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the code, printed on a small panel set flush into the metal */
+.tier-back__qr {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  align-self: end;
+  display: grid;
+  place-items: center;
+  width: 28cqw;
+  aspect-ratio: 1;
+  padding: 1.5cqw;
+  border-radius: 1.4cqw;
+  background: #fbf9f5;
+  line-height: 0;
+  box-shadow:
+    inset 0 0 0 max(1px, 0.2cqw) rgba(27, 22, 18, 0.08),
+    0 0 0 max(1px, 0.2cqw) rgba(0, 0, 0, 0.24),
+    0 0.22cqw 0 0 var(--tier-emboss-light);
+}
+
+.tier-back__qr-code,
+.tier-back__qr > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tier-back__qr-code > svg,
+.tier-back__qr > :not(.tier-back__seal):not(.tier-back__qr-note) > svg,
+.tier-back__qr > :not(.tier-back__seal):not(.tier-back__qr-note) > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tier-back__qr-wait {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 2.2cqw;
+  line-height: 1.3;
+  color: #6b5a4c;
+}
+
+/* no code here (only Home shows it): the house's seal engraved in the metal, and a line */
+.tier-back__qr[data-empty="1"] {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  gap: 1.4cqw;
+  align-content: center;
+  line-height: 1.25;
+}
+
+.tier-back__seal {
+  position: relative;
+  display: block;
+  width: 14cqw;
+  height: 14cqw;
+}
+
+.tier-back__qr-note {
+  max-width: 26cqw;
+  font-size: 2.1cqw;
+  text-align: center;
+  color: var(--tier-ink-soft);
+}
+
+/* ---------- miniature ---------- */
+
+.tier-card[data-size="mini"] {
+  --tier-radius: 5.6% / 8.8%;
+  --tier-shadow:
+    0 0.5px 0 rgba(255, 255, 255, 0.4) inset,
+    0 -1px 0 rgba(0, 0, 0, 0.28) inset,
+    0 6px 14px -8px rgba(20, 12, 6, 0.5);
+}
+
+.tier-card[data-size="mini"] .tier-card__name {
+  font-size: 6.4cqw;
+  letter-spacing: 0.18em;
+  margin-right: -0.18em;
+}
+
+.tier-card[data-size="mini"] .tier-card__wordmark {
+  width: 46cqw;
+}
+
+.tier-card[data-size="mini"] .tier-card__top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4cqw;
+}
+
+/* The owner prefers the miniature's layout on every size: the card's name under the wordmark. */
+.tier-card .tier-card__top,
+.member-card .card-row {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3.2cqw;
+}
+
+.tier-card:not([data-size="mini"]) .tier-card__name,
+.member-card .card-row .tier-card__name {
+  font-size: 4.2cqw;
+  letter-spacing: 0.26em;
+  margin-right: -0.26em;
+}
+
+.tier-card[data-locked="1"] .tier-card__seals {
+  opacity: 0.55;
+}
+
+.tier-card__lock {
+  position: absolute;
+  right: 6cqw;
+  bottom: 6cqw;
+  width: 15cqw;
+  height: 15cqw;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(6px) saturate(140%);
+  -webkit-backdrop-filter: blur(6px) saturate(140%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45) inset, 0 3px 10px -4px rgba(0, 0, 0, 0.45);
+  z-index: 5;
+}
+
+.tier-card[data-tier="negra"] .tier-card__lock,
+.tier-card[data-tier="cafe"] .tier-card__lock {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tier-card__lock-glyph {
+  width: 58%;
+  height: 58%;
+  fill: none;
+  stroke: var(--tier-ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.tier-card[data-size="mini"][data-locked="1"] .tier-card__seals {
+  display: none;
+}
+
+/* ---------- the flip ---------- */
+
+.tier-flip {
+  position: relative;
+  width: 100%;
+}
+
+.tier-flip__button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  perspective: 1600px;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 16px;
+}
+
+.tier-flip__button:focus-visible {
+  outline: 2px solid var(--brujula-blue-lit);
+  outline-offset: 4px;
+}
+
+.tier-flip__tilt {
+  transform-style: preserve-3d;
+  transition: transform 0.45s var(--ease-out, ease-out);
+}
+
+.tier-flip[data-pointer="1"][data-reduced="0"] .tier-flip__tilt {
+  transform: rotateX(calc((var(--tier-py, 0.5) - 0.5) * -7deg)) rotateY(calc((var(--tier-px, 0.5) - 0.5) * 9deg));
+  transition: transform 0.12s linear;
+}
+
+.tier-flip__inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+
+.tier-flip__face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.tier-flip__back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+.tier-flip[data-side="back"] .tier-flip__inner {
+  transform: rotateY(180deg);
+}
+
+/* reduced motion: no turn, a cross-fade */
+.tier-flip[data-reduced="1"] .tier-flip__inner,
+.tier-flip[data-reduced="1"][data-side="back"] .tier-flip__inner {
+  transform: none;
+  transition: none;
+}
+
+.tier-flip[data-reduced="1"] .tier-flip__back {
+  transform: none;
+}
+
+.tier-flip[data-reduced="1"] .tier-flip__face {
+  transition: opacity 0.3s ease;
+}
+
+.tier-flip[data-reduced="1"][data-side="front"] .tier-flip__back,
+.tier-flip[data-reduced="1"][data-side="back"] .tier-flip__front {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tier-flip__inner,
+  .tier-flip__tilt,
+  .tier-card__sheen {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---------- the pictogram of a perk (ui/perk-icon.tsx) ---------- */
+
+.tier-perk-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  box-shadow: 0 3px 10px -6px rgba(27, 22, 18, 0.35);
+}
+
+.tier-perk-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--roast);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tier-perk-icon[data-icon="coworking"] svg,
+.tier-perk-icon[data-icon="meeting"] svg {
+  stroke: var(--brujula-blue-text);
+}
+

@@ -1,0 +1,100 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { MemberOrderView } from "@/src/contract/api";
+
+import { readVisit, type Visit } from "../core/market";
+import { api } from "./config";
+
+/**
+ * The member's orders from the menu, as the server has them (`GET /me/orders`), and the notes per
+ * line kept on this phone while the order is put together.
+ */
+
+// The table's QR opens `/?sede=calle-93&mesa=4`, and the opening screen sends a signed-in member on to
+// Home at once, dropping the query: read it here, once, when the app starts. The menu-only build drops this.
+if (__APP_FULL__) readVisit();
+
+/** The table's QR of this visit, if the phone came in through one. */
+export function currentVisit(): Visit {
+  return readVisit();
+}
+
+/** Every 6 seconds while an order is open and the page is in front; never while it is hidden. */
+export const ORDER_POLL_MS = 6000;
+
+/**
+ * The member's open orders and those closed in the last hours. `active`: ask at all (signed in and
+ * ordering switched on). It asks once, then every `ORDER_POLL_MS` while an order is open (or `watch`
+ * says so: the receipt on screen), and again whenever the page comes back to the front.
+ */
+export function useMemberOrders(active: boolean, watch = false) {
+  const [orders, setOrders] = useState<MemberOrderView[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const busy = useRef(false);
+
+  const refresh = useCallback(async () => {
+    if (!active || busy.current) return;
+    busy.current = true;
+    const result = await api.call("orders.mine");
+    busy.current = false;
+    if (!result.ok) return;
+    setOrders(result.data.items);
+    setLoaded(true);
+  }, [active]);
+
+  const open = orders.some((order) => order.status === "received");
+
+  useEffect(() => {
+    if (!active) return;
+    void refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [active, refresh]);
+
+  useEffect(() => {
+    if (!active || !(open || watch)) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, ORDER_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [active, open, watch, refresh]);
+
+  /** An order the phone just sent: shown at once, confirmed by the next reading. */
+  const put = useCallback((order: MemberOrderView) => {
+    setOrders((current) => [order, ...current.filter((entry) => entry.id !== order.id)]);
+    setLoaded(true);
+  }, []);
+
+  return { orders, loaded, refresh, put };
+}
+
+const NOTES_KEY = "libertario-order-notes-v1";
+
+function readNotes(): Record<string, string> {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(NOTES_KEY) ?? "{}") as unknown;
+    if (!value || typeof value !== "object") return {};
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
+/** A short note per line ("sin azúcar"), kept on this phone for this visit only. */
+export function useOrderNotes() {
+  const [notes, setNotes] = useState<Record<string, string>>(readNotes);
+  const keep = (next: Record<string, string>) => {
+    try {
+      window.sessionStorage.setItem(NOTES_KEY, JSON.stringify(next));
+    } catch {
+      /* the note lives until the screen closes */
+    }
+    return next;
+  };
+  const setNote = useCallback((itemId: string, note: string) => setNotes((current) => keep({ ...current, [itemId]: note })), []);
+  const clear = useCallback(() => setNotes(keep({})), []);
+  return { notes, setNote, clear };
+}

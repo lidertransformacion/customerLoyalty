@@ -1,0 +1,768 @@
+/*
+ * Gestión (/admin/gestion): the eight management screens. The app's own glass, type and palette;
+ * cards on a phone, a grid of cards on a laptop. Class prefix `manage-`.
+ */
+
+.manage {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1120px;
+}
+
+/* ---------- the sub-navigation ---------- */
+
+.manage-nav {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.manage-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.manage-nav-item {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.manage-nav-item[aria-current="page"] {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 8px 18px -10px rgba(27, 22, 18, 0.55);
+}
+
+/* ---------- heading ---------- */
+
+.manage-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.manage-title {
+  font-size: 30px;
+  line-height: 1.05;
+  margin: 0;
+}
+
+.manage-lead {
+  margin: 8px 0 0;
+  max-width: 640px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--smoke);
+}
+
+.manage-add {
+  width: auto;
+  align-self: flex-start;
+  min-height: 48px;
+}
+
+.manage-notice {
+  padding: 12px 16px;
+  border-radius: var(--r-sm);
+  background: var(--milk);
+  color: var(--roast-dark);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* ---------- lists of cards ---------- */
+
+.manage-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.manage-section-title {
+  margin: 10px 4px 0;
+}
+
+.manage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: var(--r-md);
+  min-width: 0;
+}
+
+.manage-card.off {
+  opacity: 0.72;
+}
+
+.manage-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.manage-card-name {
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.manage-card-sub {
+  font-size: 13px;
+  color: var(--smoke);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.manage-card-line {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.manage-mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.02em;
+}
+
+.manage-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.manage-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: rgba(27, 22, 18, 0.06);
+  color: var(--smoke);
+}
+
+.manage-tag.ok {
+  background: rgba(111, 143, 75, 0.16);
+  color: #4c6532;
+}
+
+.manage-tag.warn {
+  background: var(--milk);
+  color: var(--roast-dark);
+}
+
+.manage-tag.ink {
+  background: var(--ink);
+  color: #fff;
+}
+
+.manage-tag.roast {
+  background: rgba(122, 67, 40, 0.12);
+  color: var(--roast);
+}
+
+.manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 2px -8px -6px;
+}
+
+.manage-action {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--roast);
+}
+
+.manage-action:hover {
+  background: rgba(122, 67, 40, 0.07);
+}
+
+.manage-action.danger {
+  color: var(--roast-dark);
+}
+
+.manage-action:disabled {
+  opacity: 0.4;
+}
+
+.manage-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+
+.manage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--roast);
+}
+
+.manage-skeleton {
+  min-height: 108px;
+  background: linear-gradient(100deg, rgba(246, 241, 234, 0.6) 30%, rgba(255, 255, 255, 0.9) 50%, rgba(246, 241, 234, 0.6) 70%);
+  background-size: 300% 100%;
+  animation: manage-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes manage-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manage-skeleton {
+    animation: none;
+  }
+}
+
+.manage-error p,
+.manage-empty {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--smoke);
+}
+
+.manage-small-button {
+  width: auto;
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+/* ---------- forms in a sheet ---------- */
+
+.manage-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.manage-sheet.wide {
+  max-width: 1040px;
+}
+
+/*
+ * The buttons of a form sheet stay in sight however long the form is (a short laptop screen cut
+ * them off): they stick to the bottom of the sheet's scroll, on a shelf of the sheet's own tint
+ * that fades in over the fields above. -18px is the sheet's bottom padding, so the shelf meets the rounded edge.
+ */
+.manage-sheet-actions {
+  position: sticky;
+  bottom: -18px;
+  z-index: 5;
+  display: flex;
+  gap: 10px;
+  margin: 4px -14px -18px;
+  padding: 18px 14px 18px;
+  /* the sheet's own glass, nearly solid, fading in over the last fields */
+  background: linear-gradient(180deg, rgba(239, 237, 234, 0) 0, rgb(239, 237, 234) 18px);
+}
+
+.manage-sheet-actions > * {
+  flex: 1;
+}
+
+.manage-confirm-body {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.ink-button.manage-danger {
+  background: var(--roast-dark);
+}
+
+.manage-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.manage-legend {
+  padding: 0 4px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--smoke);
+}
+
+.manage-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manage-pill {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: rgba(246, 241, 234, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.08);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.manage-pill[aria-checked="true"],
+.manage-pill[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 8px 18px -10px rgba(27, 22, 18, 0.55);
+}
+
+.manage-under {
+  margin: 6px 4px 0;
+}
+
+.manage-count-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.manage-sheet-head {
+  margin-bottom: 2px;
+}
+
+.manage-sheet-head h2 {
+  margin: 4px 0 0;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.manage-textarea {
+  font-family: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 17px;
+  line-height: 1.4;
+  padding: 2px 0;
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+}
+
+.manage-date input {
+  min-height: 28px;
+}
+
+.manage-why {
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--milk);
+  color: var(--roast-dark);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.manage-group-title {
+  margin: 6px 4px -2px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--smoke);
+}
+
+/* ---------- the setup code, shown once ---------- */
+
+.manage-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 16px;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: #fff;
+  text-align: center;
+}
+
+.manage-code-value {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: clamp(34px, 11vw, 52px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.manage-code-user {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.manage-code-copy {
+  width: auto;
+  min-height: 44px;
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ---------- flags ---------- */
+
+.manage-narrow {
+  max-width: 760px;
+}
+
+.manage-flag {
+  padding: 4px 18px;
+}
+
+.manage-flag + .manage-narrow {
+  max-width: 760px;
+}
+
+.manage-flag {
+  margin-top: 0;
+}
+
+.manage-flag-meta {
+  margin: -6px 0 10px;
+  font-size: 12px;
+  color: var(--smoke);
+}
+
+/* ---------- audit ---------- */
+
+.manage-audit-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding: 12px 16px;
+}
+
+.manage-audit-when {
+  font-size: 13px;
+  color: var(--smoke);
+  font-variant-numeric: tabular-nums;
+}
+
+.manage-audit-details {
+  font-size: 12px;
+  color: var(--smoke);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- campaigns ---------- */
+
+.manage-campaign-form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+.manage-campaign-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.manage-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manage-phone {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  padding: 14px;
+  border-radius: 34px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.06), var(--shadow-float);
+  overflow: hidden;
+}
+
+.manage-preview-sheet {
+  padding: 10px 20px 18px;
+  border-radius: 28px;
+}
+
+.manage-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.manage-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.manage-stat-value {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.manage-stat-label {
+  font-size: 12px;
+  color: var(--smoke);
+}
+
+/* ---------- rewards ---------- */
+
+.manage-money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.manage-money-value {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- a laptop ---------- */
+
+@media (min-width: 760px) {
+  .manage-header {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+
+  .manage-add {
+    align-self: auto;
+  }
+
+  .manage-list {
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  }
+
+  .manage-list.single {
+    grid-template-columns: 1fr;
+  }
+
+  .manage-audit-row {
+    grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: baseline;
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .manage-campaign-form {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+  }
+
+  .manage-preview {
+    position: sticky;
+    top: 0;
+  }
+}
+
+/* ---------- a computer screen ("versión web"): the lists use the window ---------- */
+
+@media (min-width: 1024px) {
+  .manage {
+    max-width: 1760px;
+    gap: 20px;
+  }
+
+  .manage-title {
+    font-size: 36px;
+  }
+
+  .manage-lead {
+    max-width: 760px;
+    font-size: 16px;
+  }
+
+  .manage-nav-item {
+    min-height: 42px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+
+  .manage-list {
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 16px;
+  }
+
+  .manage-list.single {
+    grid-template-columns: 1fr;
+  }
+
+  .manage-card {
+    padding: 18px 20px;
+  }
+
+  .manage-card-name {
+    font-size: 22px;
+  }
+
+  .manage-card-sub {
+    font-size: 14px;
+  }
+
+  .manage-card-line,
+  .manage-action {
+    font-size: 15px;
+  }
+
+  .manage-tag {
+    font-size: 12.5px;
+  }
+
+  /* the audit log reads as a table: when, what, details */
+  .manage-audit-row {
+    grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.4fr);
+    padding: 14px 20px;
+    font-size: 15px;
+  }
+
+  .manage-audit-when {
+    font-size: 14px;
+  }
+
+  .manage-audit-details {
+    font-size: 13px;
+  }
+
+  /* a form in its dialog: one comfortable column; the sticky buttons keep their shelf */
+  .manage-sheet {
+    max-width: none;
+  }
+}
+
+@media (min-width: 1600px) {
+  .manage-list:not(.single) {
+    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  }
+}
+
+/* ---------- Tarjetas (schema 7) ---------- */
+
+.manage-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.manage-tiers-proposal {
+  margin-top: 6px;
+}
+
+.manage-tiers-rules {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.manage-tiers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.manage-tier-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.manage-tier-face {
+  width: 128px;
+  flex: none;
+}
+
+.manage-tier-fields {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.manage-tier-perks {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manage-tier-perk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(27, 22, 18, 0.06) inset;
+}
+
+.manage-tier-perk[data-secret="1"] {
+  box-shadow: 0 0 0 1.5px rgba(30, 42, 86, 0.35) inset;
+  background: rgba(88, 120, 196, 0.07);
+}
+
+.manage-tier-perk-top {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.manage-tier-perk-top .manage-fieldset {
+  flex: 1;
+  margin: 0;
+}
+
+.manage-tier-perk-foot {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.manage-tier-add {
+  align-self: flex-start;
+}
+
+.manage-tiers-history-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}

@@ -21,7 +21,13 @@
     "src",
     "vite.config.ts",
     "vitest.config.ts",
+    "esbuild-tsconfig.ts",
     "../src/data/program.ts",
+    "../src/data/rules.ts",
+    "../src/data/taste.ts",
+    "../src/contract/api.ts",
+    "../src/contract/errors.ts",
+    "../src/contract/flags.ts",
     "../src/data/menu.ts",
     "../src/i18n/strings.ts",
     "../src/format.ts"
