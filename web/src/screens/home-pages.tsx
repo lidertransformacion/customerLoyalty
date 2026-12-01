@@ -3,14 +3,18 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import type { RedemptionView, RewardView, UsualItemView } from "@/src/contract/api";
+import type { MenuItem } from "@/src/data/menu";
+import type { StampFamily } from "@/src/data/rules";
 import { pointsStillNeeded } from "@/src/data/program";
 
-import { clockTime } from "../core/account";
+import { clockTime, type Stamp } from "../core/account";
 import { haptics } from "../core/haptics";
-import { sealCollection } from "../core/seals";
+import { PRODUCT_IMAGES } from "../core/photos";
+import { roadFill, stopAt } from "../core/reward-road";
+import { SEALS_PER_COLLECTION, sealCollection } from "../core/seals";
 import { resolveUsuals, type Usual } from "../core/usuals";
 import { visualFor } from "../core/visuals";
-import { multiplierTimes, progressLine } from "../core/tier";
+import { progressLine } from "../core/tier";
 import { useCopy, useLocale } from "../i18n";
 import { Roast } from "../motion/roast";
 import { useAccount } from "../state/account";
@@ -18,7 +22,6 @@ import { useCatalog } from "../state/catalog";
 import { api, useFlag } from "../state/config";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
-import { Ring } from "../ui/ring";
 import { Screen } from "../ui/screen";
 import { Stamps } from "../ui/stamps";
 import { CounterSheet } from "./counter-sheet";
@@ -100,7 +103,7 @@ function useCounterOpen() {
 /** The card, bank-style (a clean front with ten seals; the balance and the code on its back), what is done with it, and the logbook. */
 export function MyBrujulaScreen() {
   const copy = useCopy();
-  const { date, money, lang } = useLocale();
+  const { date, money } = useLocale();
   const navigate = useNavigate();
   const { account } = useAccount();
   const [flipped, setFlipped] = useState(false);
@@ -109,7 +112,6 @@ export function MyBrujulaScreen() {
 
   const tier = account.tier?.current ?? "cafe";
   const tierLine = account.tier ? progressLine(account.tier, copy.tiers, money, copy.months) : null;
-  const seals = sealCollection(account.stamps);
 
   /** «Mostrar QR»: the card turns over to its code; once it shows, the code opens full screen for the reader. */
   const showQr = () => {
@@ -154,59 +156,173 @@ export function MyBrujulaScreen() {
         </div>
       </div>
 
-      {/* the logbook: the card, what it multiplies and the stamps so far */}
-      <div style={{ marginTop: 26 }} data-testid="logbook">
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
-          <h3 className="serif" style={{ fontSize: 22, margin: 0 }}>{copy.home.logbookTitle}</h3>
-          <span style={{ fontSize: 13, color: "var(--roast)" }} data-testid="logbook-next">
-            {copy.tiers.seals(seals.filled)}
-          </span>
-        </div>
-        <Press quiet type="button" onClick={() => navigate("/tarjeta")} style={{ display: "block", textAlign: "left", fontSize: 14, fontWeight: 500, marginTop: 6, padding: 0, background: "none", border: 0, color: "inherit", cursor: "pointer" }} data-testid="logbook-tier">
-          {copy.tiers.card(copy.tiers.names[tier])} · <span style={{ fontWeight: 400, color: "var(--smoke)" }}>{copy.tiers.multiplier(multiplierTimes(account.tier?.multiplierPermille ?? 1000, lang))}</span>
-        </Press>
-        <div style={{ fontSize: 13, color: "var(--smoke)", margin: "6px 0 0", lineHeight: 1.45 }}>{copy.home.logbookNote}</div>
-        {account.stampLog.length > 0 ? (
-          <div className="logbook-chips" data-testid="logbook-recent">
-            {account.stampLog.map((stamp) => (
-              <span key={stamp.key} className="logbook-chip">
-                <Stamps stamps={1} total={1} size={20} label={stamp.label} testId={`logbook-seal-${stamp.key}`} />
-                {stamp.label}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <div style={{ fontSize: 12, color: "var(--smoke)", marginTop: 10 }} data-testid="logbook-recent">{copy.logbook.empty}</div>
-        )}
-      </div>
+      {/* the logbook, as a page of a passport */}
+      <Logbook stamps={account.stamps} log={account.stampLog} />
     </HomePage>
+  );
+}
+
+/* ---------- «La Bitácora» ---------- */
+
+const FAMILY_ICONS: Record<Exclude<StampFamily, "welcome">, ReactNode> = {
+  profile: <path d="M12 4c3.5 2.5 5 5.4 5 8.4A5 5 0 0 1 12 17.5a5 5 0 0 1-5-5.1C7 9.4 8.5 6.5 12 4ZM12 8.5c-1.2 1.8-1.2 4.6 0 7" />,
+  method: <path d="M6 5h12l-4.2 6.5V16l-3.6 2.5v-7L6 5ZM9 8h6" />,
+  place: <path d="M12 20s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10Zm0-7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />,
+  home: <path d="M4.5 11 12 4.8l7.5 6.2M6.5 9.8V19h11V9.8M10 19v-4.5h4V19" />,
+  learn: <path d="M3.5 9 12 5l8.5 4-8.5 4-8.5-4ZM7 10.8V15c1.6 1.4 3.3 2 5 2s3.4-.6 5-2v-4.2" />,
+};
+
+/**
+ * «La Bitácora» as a page of a passport: the ten places of the collection shown, the stamps earned
+ * in them (blue, with what they were and when), the next one waiting, and how a stamp is earned.
+ * Display only: which first times count is the server's.
+ */
+function Logbook({ stamps, log }: { stamps: number; log: readonly Stamp[] }) {
+  const copy = useCopy();
+  const { market } = useLocale();
+  const page = copy.logbook.page;
+  const short = (iso: string) => new Date(iso).toLocaleDateString(market.locale, { day: "numeric", month: "short" }).replace(".", "");
+  const seals = sealCollection(stamps);
+  // the stamps of the collection shown: the newest `filled`, oldest first
+  const shown = [...log].sort((a, b) => a.at.localeCompare(b.at)).slice(-seals.filled).slice(0, seals.filled);
+  const missing = SEALS_PER_COLLECTION - seals.filled;
+  // closed by default: the title, the count and the row of seals; a tap opens the page
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="lb" data-testid="logbook" data-open={open ? "1" : "0"}>
+      <Press
+        quiet
+        className="lb-toggle"
+        aria-expanded={open}
+        aria-controls="logbook-page"
+        onClick={() => {
+          haptics.select();
+          setOpen((value) => !value);
+        }}
+        data-testid="logbook-toggle"
+      >
+        <span className="lb-head">
+          <span>
+            <span className="serif lb-title">{copy.home.logbookTitle}</span>
+            <span className="lb-subtitle">{page.subtitle}</span>
+          </span>
+          <span className="lb-head-side">
+            <span className="lb-count" data-testid="logbook-next">{page.count(seals.filled, SEALS_PER_COLLECTION)}</span>
+            <motion.span className="lb-chevron" aria-hidden="true" animate={{ rotate: open ? 180 : 0 }} transition={{ type: "spring", stiffness: 300, damping: 24 }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 9.5 12 15.5 18 9.5" />
+              </svg>
+            </motion.span>
+          </span>
+        </span>
+        {/* closed: the collection at a glance */}
+        {!open ? (
+          <span className="lb-peek" data-testid="logbook-peek">
+            <Stamps stamps={seals.filled} total={SEALS_PER_COLLECTION} fluid label={page.count(seals.filled, SEALS_PER_COLLECTION)} testId="logbook-peek-seals" />
+          </span>
+        ) : null}
+      </Press>
+
+      <AnimatePresence initial={false}>
+        {open ? (
+          <motion.div key="page" id="logbook-page" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ type: "spring", stiffness: 220, damping: 28 }} style={{ overflow: "hidden" }}>
+      <div className="lb-page" data-testid="logbook-recent">
+        <div className="lb-page-head">
+          <span>{page.collection(seals.collection)}</span>
+          <span>{seals.complete ? page.complete : page.toComplete(missing)}</span>
+        </div>
+        <div className="lb-grid">
+          {Array.from({ length: SEALS_PER_COLLECTION }, (_, index) => {
+            const stamp = shown[index];
+            if (stamp) {
+              return (
+                <div key={stamp.key} className="lb-slot" data-earned="1" data-testid={`logbook-slot-${index}`}>
+                  <motion.span initial={{ scale: 0.6, rotate: -18, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 16, delay: 0.08 * index }} style={{ display: "block", lineHeight: 0 }}>
+                    <Stamps stamps={1} total={1} size={44} label={stamp.label} testId={`logbook-seal-${stamp.key}`} />
+                  </motion.span>
+                  <span className="lb-slot-label">{stamp.label}</span>
+                  <span className="lb-slot-date">{short(stamp.at)}</span>
+                </div>
+              );
+            }
+            const isNext = index === shown.length;
+            return (
+              <div key={`empty-${index}`} className="lb-slot" data-earned="0" data-next={isNext ? "1" : "0"} data-testid={`logbook-slot-${index}`}>
+                <span className="lb-empty" aria-hidden="true">{isNext ? "+" : null}</span>
+                <span className="lb-slot-label">{isNext ? page.next : ""}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="lb-bar" aria-hidden="true">
+          <motion.div className="lb-bar-fill" initial={{ width: 0 }} animate={{ width: `${(seals.filled / SEALS_PER_COLLECTION) * 100}%` }} transition={{ type: "spring", stiffness: 70, damping: 18, delay: 0.2 }} />
+        </div>
+      </div>
+
+      <div className="lb-how">
+        <div className="kicker">{page.howTitle}</div>
+        <div className="lb-how-note">{page.howNote}</div>
+        <div className="lb-families">
+          {(Object.keys(FAMILY_ICONS) as (keyof typeof FAMILY_ICONS)[]).map((family) => (
+            <div key={family} className="lb-family">
+              <span className="lb-family-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{FAMILY_ICONS[family]}</svg>
+              </span>
+              <span className="lb-family-name">{copy.logbook.families[family]}</span>
+              <span className="lb-family-hint">{page.hints[family]}</span>
+            </div>
+          ))}
+        </div>
+        <div className="lb-fine">{page.fine}</div>
+      </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </section>
   );
 }
 
 /* ---------- «Premios» ---------- */
 
-/** The rewards: the next one, the ones in reach and the later ones; a reward waiting at the counter; the prepaid balance. */
+/** The picture of each reward: the cup of the house (two of them for an invitation), the bag of PAZ. */
+function rewardPicture(id: RewardView["id"], items: readonly MenuItem[]): string {
+  if (id === "bagPaz") return PRODUCT_IMAGES.PAZ!;
+  const cup = items.find((item) => item.id === "co-cappuccino");
+  const visual = cup ? visualFor(cup) : null;
+  return visual ? (visual.kind === "photo" ? visual.photo.src : visual.src) : PRODUCT_IMAGES.PAZ!;
+}
+
+/**
+ * The rewards, as a game: the cerezas in big, a road with one stop per reward that the balance
+ * fills, and each reward as a card with its picture and where it stands (ready, or how much is
+ * missing, with a bar). A reward waiting at the counter, the one-time cédula and the prepaid
+ * balance keep their places; how it works closes the page in three steps.
+ */
 export function RewardsScreen() {
   const copy = useCopy();
   const { date, money, market } = useLocale();
   const navigate = useNavigate();
+  const catalog = useCatalog();
   const { account, redeem, cancelRedemption } = useAccount();
   const walletOn = useFlag("wallet");
   const [working, setWorking] = useState<string | null>(null);
   const [counterOpen, setCounterOpen] = useCounterOpen();
   if (!account) return null;
+  const play = copy.homeSections.rewardsPlay;
 
   const balance = account.points;
-  const next = [...account.rewards].sort((a, b) => a.cost - b.cost).find((reward) => reward.cost > account.points);
-  const progress = next ? Math.min(1, balance / next.cost) : 1;
-  // the reward that is waiting at the counter has its own card: it is not offered again under it
-  const offeredRewards = account.rewards.filter((reward) => reward.id !== account.activeRedemption?.rewardId);
-  const affordable = offeredRewards.filter((reward) => account.points >= reward.cost);
-  const later = offeredRewards.filter((reward) => account.points < reward.cost);
-  const funds = account.balance ?? 0;
+  const byCost = [...account.rewards].sort((a, b) => a.cost - b.cost);
+  const next = byCost.find((reward) => reward.cost > balance);
+  const reachable = byCost.filter((reward) => reward.cost <= balance);
+  const best = reachable[reachable.length - 1];
+  const fill = roadFill(balance, byCost.map((reward) => reward.cost));
+  const needsId = account.nudges.includes("show_cedula_at_counter");
+  // the ready ones first (the dearest on top), then the rest from the closest
+  const cards = [...reachable].reverse().concat(byCost.filter((reward) => reward.cost > balance));
   const held = account.activeRedemption;
   const frozenAt = account.redemptionsFrozenUntil;
   const frozenUntil = frozenAt && Date.parse(frozenAt) > Date.now() ? `${date(frozenAt)}, ${clockTime(frozenAt, market.locale)}` : null;
+  const funds = account.balance ?? 0;
 
   const onRedeem = async (reward: RewardView) => {
     if (working) return;
@@ -224,55 +340,107 @@ export function RewardsScreen() {
   };
 
   return (
-    <HomePage testId="rewards-page" title={copy.homeSections.rewardsTitle} note={copy.home.redeemNote} below={<CounterSheets open={counterOpen} onClose={() => setCounterOpen(false)} />}>
+    <HomePage testId="rewards-page" title={copy.homeSections.rewardsTitle} below={<CounterSheets open={counterOpen} onClose={() => setCounterOpen(false)} />}>
       <div data-testid="rewards">
         {/* a reward waiting at the counter: it stays in sight until it is handed over */}
         <AnimatePresence initial={false}>
           {held ? (
-            <motion.div key={held.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ type: "spring", stiffness: 260, damping: 26 }} style={{ marginBottom: 14 }}>
+            <motion.div key={held.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ type: "spring", stiffness: 260, damping: 26 }} style={{ marginBottom: 16 }}>
               <HeldReward redemption={held} until={clockTime(held.expiresAt, market.locale)} busy={working === "cancel"} onShow={() => setCounterOpen(true)} onCancel={() => void onCancel()} />
             </motion.div>
           ) : null}
         </AnimatePresence>
 
-        <Glass flat className="next-reward">
-          <Ring progress={progress} size={78} stroke={6}>
-            <div style={{ textAlign: "center" }}>
-              <div className="serif" style={{ fontSize: 20, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{Math.round(progress * 100)}%</div>
-            </div>
-          </Ring>
-          <div className="grow">
-            <div className="kicker" style={{ color: "var(--roast)" }}>{copy.homeSections.nextKicker}</div>
-            <div style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.35, marginTop: 3 }} data-testid="next-reward">
-              {next ? copy.home.nextReward(copy.rewards[next.id].name, pointsStillNeeded(balance, next.cost)) : copy.home.allRewardsInReach}
-            </div>
-            <div style={{ fontSize: 12, color: "var(--smoke)", marginTop: 4 }}>{copy.casa.ratio}</div>
+        {/* the cerezas and the road of rewards */}
+        <div className="rw-hero" data-testid="rewards-hero">
+          <div className="kicker rw-hero-kicker">{play.balanceKicker}</div>
+          <div className="rw-balance">
+            <span className="serif rw-balance-number" data-testid="rewards-balance">{balance.toLocaleString("es-CO")}</span>
+            <span className="rw-balance-unit">{play.unit}</span>
           </div>
-        </Glass>
+          <div className="rw-next" data-testid="next-reward">
+            {best ? play.readyNow(copy.rewards[best.id].name) : next ? play.toNext(copy.rewards[next.id].name, next.cost - balance) : play.allReady}
+          </div>
+          {best && next ? <div className="rw-next-sub">{play.toNext(copy.rewards[next.id].name, next.cost - balance)}</div> : null}
+          {best && !next ? <div className="rw-next-sub">{play.allReady}</div> : null}
 
-        {account.nudges.includes("show_cedula_at_counter") ? (
-          <div style={{ fontSize: 13, color: "var(--roast)", margin: "12px 0 0", lineHeight: 1.4 }} data-testid="redeem-needs-id">{copy.redeem.needsId}</div>
+          <div className="rw-road" role="img" aria-label={play.road} data-testid="rewards-road">
+            <div className="rw-track">
+              <motion.div className="rw-fill" initial={{ width: 0 }} animate={{ width: `${fill * 100}%` }} transition={{ type: "spring", stiffness: 60, damping: 18, delay: 0.15 }} />
+            </div>
+            {byCost.map((reward, index) => {
+              const reached = balance >= reward.cost;
+              const isNext = reward.id === next?.id;
+              return (
+                <div key={reward.id} className="rw-stop" style={{ left: `${stopAt(index, byCost.length) * 100}%` }} data-reached={reached ? "1" : "0"} data-next={isNext ? "1" : "0"} data-testid={`rewards-stop-${reward.id}`}>
+                  <span className="rw-dot">
+                    {reached ? (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
+                    ) : null}
+                  </span>
+                  <span className="rw-stop-label">
+                    <span className="rw-stop-cost">{reward.cost.toLocaleString("es-CO")}</span>
+                    <span className="rw-stop-name">{copy.rewards[reward.id].short}</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* one step before the first reward, said once for the whole page */}
+        {needsId ? (
+          <div className="rw-note" data-testid="redeem-needs-id">
+            <span className="rw-note-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="5.5" width="18" height="13" rx="2.4" />
+                <circle cx="9" cy="11" r="2.2" />
+                <path d="M5.8 16c.6-1.5 1.8-2.2 3.2-2.2s2.6.7 3.2 2.2M14.5 10h4M14.5 13.5h3" />
+              </svg>
+            </span>
+            <span>
+              <span className="rw-note-title">{play.idTitle}</span>
+              <span className="rw-note-body">{play.idBody}</span>
+            </span>
+          </div>
         ) : null}
-        {/* after a reset at the counter: said once for the whole list, also while no reward is in reach yet */}
+        {/* after a reset at the counter: said once for the whole list */}
         {frozenUntil ? (
-          <div style={{ fontSize: 13, color: "var(--roast)", margin: "12px 0 0", lineHeight: 1.4 }} data-testid="redeem-frozen">{copy.redeem.frozenUntil(frozenUntil)}</div>
+          <div style={{ fontSize: 13, color: "var(--roast)", margin: "14px 0 0", lineHeight: 1.4 }} data-testid="redeem-frozen">{copy.redeem.frozenUntil(frozenUntil)}</div>
         ) : null}
 
-        {affordable.length > 0 ? <div className="kicker" style={{ color: "var(--roast)", marginTop: 16 }}>{copy.home.canRedeemNow}</div> : null}
-        {affordable.map((reward) => (
-          <RewardRow key={reward.id} reward={reward} points={balance} busy={working === reward.id} frozenUntil={frozenUntil} onRedeem={() => void onRedeem(reward)} />
-        ))}
-        {later.length > 0 ? <div className="kicker" style={{ marginTop: 16 }}>{copy.home.later}</div> : null}
-        {later.map((reward) => (
-          <RewardRow key={reward.id} reward={reward} points={balance} busy={false} frozenUntil={frozenUntil} onRedeem={() => void onRedeem(reward)} />
-        ))}
-        <div style={{ fontSize: 12, color: "var(--smoke)", marginTop: 10 }} data-testid="no-expiry">{copy.home.noExpiry}</div>
+        {/* each reward, as a card */}
+        <div className="rw-cards">
+          {cards.map((reward) => (
+            <RewardCard key={reward.id} reward={reward} points={balance} picture={rewardPicture(reward.id, catalog.items)} busy={working === reward.id} frozenUntil={frozenUntil} needsId={needsId} onRedeem={() => void onRedeem(reward)} />
+          ))}
+        </div>
+
+        {/* how it works, in three steps */}
+        <div className="rw-how" data-testid="rewards-how">
+          <div className="kicker">{play.howTitle}</div>
+          <div className="rw-steps">
+            {[play.howBuy, play.howEarn, play.howRedeem].map((step, index) => (
+              <div key={step} className="rw-step">
+                <span className="rw-step-n">{index + 1}</span>
+                <span>{step}</span>
+              </div>
+            ))}
+          </div>
+          <div className="rw-fine">{play.fine}</div>
+          <div className="rw-fine" data-testid="no-expiry">{copy.home.noExpiry}</div>
+        </div>
 
         {/* the prepaid balance, once the house switches it on */}
         {walletOn ? (
           <Press quiet onClick={() => navigate("/wallet")} data-testid="open-wallet" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 18 }}>
             <Glass flat style={{ padding: 14, background: "rgba(122,67,40,0.08)", display: "flex", alignItems: "center", gap: 14 }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--roast)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="6" width="18" height="13" rx="3" /><path d="M3 10h18M16 15h2" /></svg>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--roast)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="6" width="18" height="13" rx="3" />
+                <path d="M3 10h18M16 15h2" />
+              </svg>
               <div className="grow">
                 <div style={{ fontWeight: 500, fontSize: 15 }}>{copy.wallet.title}</div>
                 <div style={{ fontSize: 12, color: "var(--smoke)" }}>{funds > 0 ? copy.wallet.homeNote : copy.wallet.homeEmpty}</div>
@@ -415,43 +583,63 @@ export function HeldReward({ redemption, until, busy, onShow, onCancel }: { rede
 }
 
 /**
- * One reward. The server says whether it can be asked for and, if not, why; the row says it in
- * a sentence: not enough cerezas yet, the cedula still has to be seen at the counter, redemptions
- * are resting after a password reset, another reward is already waiting.
+ * One reward as a card: its picture, its name and cost, and where it stands. The server says
+ * whether it can be asked for and, if not, why; the card says it in a few words: ready (with the
+ * button), how much is missing (with a bar), or what is in the way (a rest after a password
+ * reset, another reward already waiting). The one-time cédula is said once, above the cards.
  */
-function RewardRow({ reward, points, busy, frozenUntil, onRedeem }: { reward: RewardView; points: number; busy: boolean; frozenUntil: string | null; onRedeem: () => void }) {
+function RewardCard({ reward, points, picture, busy, frozenUntil, needsId, onRedeem }: { reward: RewardView; points: number; picture: string; busy: boolean; frozenUntil: string | null; needsId: boolean; onRedeem: () => void }) {
   const copy = useCopy();
+  const play = copy.homeSections.rewardsPlay;
   const missing = pointsStillNeeded(points, reward.cost);
   const short = missing > 0;
+  const progress = Math.min(1, points / reward.cost);
   const why =
     reward.available || short || reward.blockedBy === null || reward.blockedBy === "insufficient"
       ? null
       : reward.blockedBy === "verification_required"
         ? reward.requiredLevel >= 2
           ? copy.redeem.later
-          : copy.redeem.needsIdShort
+          : needsId
+            ? null // the page already says it, once
+            : copy.redeem.needsIdShort
         : reward.blockedBy === "redemptions_frozen"
           ? frozenUntil
-            ? null // the list already says until when
+            ? null // the page already says until when
             : copy.redeem.frozen
           : reward.blockedBy === "hold_active"
             ? copy.redeem.holdActive
             : copy.redeem.off;
   return (
-    <div className="row" style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }} data-testid={`reward-${reward.id}`}>
-      <div className="grow">
-        <div className="serif" style={{ fontSize: 19 }}>{copy.rewards[reward.id].name}</div>
-        <div style={{ fontSize: 13, color: "var(--smoke)", marginTop: 2 }}>{copy.home.rewardMeta(reward.cost, copy.rewards[reward.id].note)}</div>
-        {short ? <div style={{ fontSize: 13, color: "var(--roast)", marginTop: 2 }}>{copy.home.missingPoints(missing)}</div> : null}
-        {why ? <div style={{ fontSize: 13, color: "var(--roast)", marginTop: 2, lineHeight: 1.35 }} data-testid={`reward-${reward.id}-why`}>{why}</div> : null}
+    <div className="rw-card" data-state={short ? "later" : reward.available ? "ready" : "blocked"} data-testid={`reward-${reward.id}`}>
+      <span className={reward.id === "invite" ? "rw-pic rw-pic-two" : "rw-pic"} aria-hidden="true">
+        <img src={picture} alt="" loading="lazy" />
+        {reward.id === "invite" ? <img className="rw-pic-second" src={picture} alt="" loading="lazy" /> : null}
+      </span>
+      <div className="grow" style={{ minWidth: 0 }}>
+        {!short ? <span className="rw-badge">{reward.available ? play.ready : play.reached}</span> : null}
+        <div className="serif rw-name">{copy.rewards[reward.id].name}</div>
+        <div className="rw-meta">
+          {play.cost(reward.cost)} · {copy.rewards[reward.id].note}
+        </div>
+        {short ? (
+          <div className="rw-progress" data-testid={`reward-${reward.id}-progress`}>
+            <div className="rw-progress-track">
+              <motion.div className="rw-progress-fill" initial={{ width: 0 }} animate={{ width: `${progress * 100}%` }} transition={{ type: "spring", stiffness: 70, damping: 18, delay: 0.25 }} />
+            </div>
+            <div className="rw-progress-text">
+              <span>{copy.home.missingPoints(missing)}</span>
+              <span>{play.percent(Math.floor(progress * 100))}</span>
+            </div>
+          </div>
+        ) : null}
+        {why ? <div className="rw-why" data-testid={`reward-${reward.id}-why`}>{why}</div> : null}
+        {!short && reward.available ? (
+          <Press className="ink-button rw-redeem" onClick={onRedeem} disabled={busy} data-testid={`redeem-${reward.id}`}>
+            {busy ? copy.redeem.working : copy.home.redeem}
+          </Press>
+        ) : null}
       </div>
-      {short ? (
-        <Ring progress={1 - missing / reward.cost} size={40} stroke={4} />
-      ) : reward.available ? (
-        <Press onClick={onRedeem} disabled={busy} data-testid={`redeem-${reward.id}`} style={{ background: "var(--action)", color: "#fff", borderRadius: 999, padding: "9px 16px", fontSize: 14, fontWeight: 500, opacity: busy ? 0.6 : 1 }}>
-          {busy ? copy.redeem.working : copy.home.redeem}
-        </Press>
-      ) : null}
     </div>
   );
 }

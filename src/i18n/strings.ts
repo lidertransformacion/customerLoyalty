@@ -432,14 +432,17 @@ export const copy = {
   rewards: {
     cappuccino: {
       name: "Cappuccino",
+      short: "Cappuccino",
       note: "Blend o single origin, en la barra.",
     },
     invite: {
       name: "Invitar un café",
+      short: "Invitar",
       note: "Un cappuccino para quien quieras. Rinde el doble.",
     },
     bagPaz: {
       name: "Bolsa PAZ 340 g",
+      short: "Bolsa PAZ",
       note: "El grano de la casa, para tu cocina.",
     },
   },
@@ -472,6 +475,25 @@ export const copy = {
     },
     bag: (profile: string) => `Bolsa ${profile}`,
     welcomeStamp: (n: number) => `Bienvenida ${n}`,
+    /** «Mi Brújula»: the logbook as a page of a passport. */
+    page: {
+      subtitle: "Tus primeras veces en la casa",
+      collection: (n: number) => `Colección ${n}`,
+      count: (filled: number, total: number) => `${filled} de ${total}`,
+      next: "Tu próximo sello",
+      toComplete: (missing: number) => (missing === 1 ? "Falta 1 sello para completarla" : `Faltan ${missing} sellos para completarla`),
+      complete: "¡Completa! El próximo sello abre la siguiente.",
+      howTitle: "Cómo se gana un sello",
+      howNote: "Cada primera vez deja un sello y suma 20 cerezas.",
+      hints: {
+        profile: "Un perfil de café nuevo",
+        method: "Un método nuevo",
+        place: "Una sede nueva",
+        home: "Café para tu casa",
+        learn: "Una cata o un taller",
+      },
+      fine: "Los sellos no vencen. Solo se quita uno si se anula la única compra que lo dejó.",
+    },
   },
 
   stores: {
@@ -947,6 +969,26 @@ export const copy = {
     },
     /** «Mi tarjeta»: the third action under the card, to «Tu tarjeta» (the levels and what each gives). */
     levels: "Niveles",
+    /** «Premios»: the cerezas, the road of rewards and each reward as a card. */
+    rewardsPlay: {
+      balanceKicker: "Tus cerezas",
+      unit: "cerezas",
+      road: "Tu camino de premios",
+      toNext: (name: string, missing: number) => `Te faltan ${formatPoints(missing)} para ${name}`,
+      readyNow: (name: string) => `¡Ya te alcanza para ${name}!`,
+      allReady: "¡Te alcanza para todos los premios!",
+      ready: "Listo para canjear",
+      reached: "Alcanzado",
+      cost: (points: number) => `${formatPoints(points)} cerezas`,
+      percent: (value: number) => `${value} %`,
+      howTitle: "Cómo funciona",
+      howBuy: "Compras en la barra",
+      howEarn: "COP 1.000 = 1 cereza",
+      howRedeem: "Canjeas el premio entero",
+      fine: "El canje se paga entero con cerezas, no se completa con plata y no suma cerezas.",
+      idTitle: "Un paso antes de tu primer canje",
+      idBody: "Muestra tu cédula una sola vez en la barra. Después canjeas desde aquí.",
+    },
     /** «¿Lo de siempre?»: what the member orders and looks at most. */
     usuals: {
       ask: "¿Lo de siempre?",

@@ -89,9 +89,9 @@ export const en: CopyOverride = {
   },
 
   rewards: {
-    cappuccino: { name: "Cappuccino", note: "Blend or single origin, at the bar." },
-    invite: { name: "Treat someone to a coffee", note: "A cappuccino for anyone you like. Goes twice as far." },
-    bagPaz: { name: "PAZ 340 g bag", note: "The house beans, for your kitchen." },
+    cappuccino: { name: "Cappuccino", short: "Cappuccino", note: "Blend or single origin, at the bar." },
+    invite: { name: "Treat someone to a coffee", short: "Treat", note: "A cappuccino for anyone you like. Goes twice as far." },
+    bagPaz: { name: "PAZ 340 g bag", short: "PAZ bag", note: "The house beans, for your kitchen." },
   },
 
   levels: {
@@ -110,6 +110,18 @@ export const en: CopyOverride = {
     methods: { filter: "Filter", espresso: "Espresso", "cold-brew": "Cold brew" },
     bag: (profile: string) => `${profile} bag`,
     welcomeStamp: (n: number) => `Welcome ${n}`,
+    page: {
+      subtitle: "Your first times at the house",
+      collection: (n: number) => `Collection ${n}`,
+      count: (filled: number, total: number) => `${filled} of ${total}`,
+      next: "Your next stamp",
+      toComplete: (missing: number) => (missing === 1 ? "1 stamp to complete it" : `${missing} stamps to complete it`),
+      complete: "Complete! The next stamp opens the next one.",
+      howTitle: "How a stamp is earned",
+      howNote: "Every first time leaves a stamp and adds 20 cerezas.",
+      hints: { profile: "A new coffee profile", method: "A new brew method", place: "A new house", home: "Coffee for your home", learn: "A tasting or a workshop" },
+      fine: "Stamps never expire. One is taken back only if the only purchase that left it is voided.",
+    },
   },
 
   stores: {
@@ -547,6 +559,25 @@ export const en: CopyOverride = {
     sectionsLabel: "Sections of the house",
     tabs: { forYou: "For you", card: "My Brújula", now: "Now", coffees: "Coffees", rewards: "Rewards", history: "History" },
     levels: "Levels",
+    rewardsPlay: {
+      balanceKicker: "Your cerezas",
+      unit: "cerezas",
+      road: "Your road of rewards",
+      toNext: (name: string, missing: number) => `${missing.toLocaleString("en-US")} to go for ${name}`,
+      readyNow: (name: string) => `You can already get ${name}!`,
+      allReady: "Every reward is within reach!",
+      ready: "Ready to redeem",
+      reached: "Reached",
+      cost: (points: number) => `${points.toLocaleString("en-US")} cerezas`,
+      percent: (value: number) => `${value}%`,
+      howTitle: "How it works",
+      howBuy: "You buy at the counter",
+      howEarn: "COP 1,000 = 1 cereza",
+      howRedeem: "You redeem the whole reward",
+      fine: "A reward is paid whole in cerezas, never topped up with money, and earns no cerezas.",
+      idTitle: "One step before your first reward",
+      idBody: "Show your cédula once at the counter. After that you redeem from here.",
+    },
     usuals: {
       ask: "The usual?",
       title: "The usual",
