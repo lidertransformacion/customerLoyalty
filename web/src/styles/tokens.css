@@ -19,11 +19,16 @@
   --gold: #c4a574;
 
   /* The blue of the wordmark, for the seals of the Bitácora. The lit tone and the edge keep it legible on the dark card. */
-  --brujula-blue: #1e2a56;
-  --brujula-blue-lit: #5878c4;
+  /* The official blue of the logosímbolo: rgb(11.76%, 17.65%, 32.94%). */
+  --brujula-blue: #1e2d54;
+  /* Only a soft light on the earned seal: it must still read as the same blue as the buttons. */
+  --brujula-blue-lit: #33487c;
   --brujula-blue-edge: #a3b9ef;
   /* The same blue as text on white (contrast above 7:1). */
   --brujula-blue-text: #2b4380;
+  /* The member's buttons and chosen options: the house's blue (staff screens keep ink, see staff.css). */
+  --action: var(--brujula-blue);
+  --action-shadow: rgba(30, 45, 84, 0.55);
   /* A seal still to come: the logo faded, in the colour of the coffee. */
   --seal-faded: rgba(196, 138, 90, 0.5);
   --seal-faded-fill: rgba(196, 138, 90, 0.07);

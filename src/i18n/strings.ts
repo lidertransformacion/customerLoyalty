@@ -14,7 +14,7 @@ export const copy = {
   back: "Volver",
 
   tabs: {
-    home: "Casa",
+    home: "Para ti",
     menu: "Carta",
     table: "Mesa",
   },
@@ -939,11 +939,14 @@ export const copy = {
     sectionsLabel: "Secciones de la casa",
     tabs: {
       forYou: "Para ti",
+      card: "Mi Brújula",
       now: "Ahora",
       coffees: "Cafés",
       rewards: "Premios",
       history: "Historial",
     },
+    /** «Mi tarjeta»: the third action under the card, to «Tu tarjeta» (the levels and what each gives). */
+    levels: "Niveles",
     moments: {
       breakfast: "Desayuno",
       midMorning: "Media mañana",

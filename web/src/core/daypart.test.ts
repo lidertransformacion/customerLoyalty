@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { catalogFor } from "./catalog";
 import "./colombia";
-import { DAYPART_PICKS, DAYPARTS, daypartOf, resolveItems } from "./daypart";
+import { DAYPART_PICKS, DAYPARTS, daypartOf, picksFor, resolveItems, WEEKEND_PICKS } from "./daypart";
 
 describe("daypartOf: the moment of the day", () => {
   it("splits the day in five moments", () => {
@@ -30,8 +30,20 @@ describe("resolveItems: the suggestions on the menu of the city", () => {
     expect(resolveItems(["co-latte", "co-bowl-pollo", "co-nothing", "co-latte"], items).map((item) => item.id)).toEqual(["co-latte", "co-bowl-pollo-grande"]);
   });
 
-  it("every moment has at least four suggestions on the Bogotá menu", () => {
+  it("every moment has at least six suggestions on the Bogotá menu, every id on it", () => {
     const catalog = catalogFor("bogota");
-    for (const part of DAYPARTS) expect(resolveItems(DAYPART_PICKS[part], catalog.items).length, part).toBeGreaterThanOrEqual(4);
+    for (const part of DAYPARTS) {
+      const ids = DAYPART_PICKS[part];
+      expect(resolveItems(ids, catalog.items).length, part).toBe(ids.length);
+      expect(ids.length, part).toBeGreaterThanOrEqual(6);
+    }
+    for (const [part, ids] of Object.entries(WEEKEND_PICKS)) expect(resolveItems(ids, catalog.items).length, `weekend ${part}`).toBe(ids.length);
+  });
+
+  it("the weekend morning is a brunch; the rest of the weekend, and every weekday, is the usual", () => {
+    expect(picksFor("breakfast", 6)).toBe(WEEKEND_PICKS.breakfast);
+    expect(picksFor("breakfast", 0)).toBe(WEEKEND_PICKS.breakfast);
+    expect(picksFor("breakfast", 3)).toBe(DAYPART_PICKS.breakfast);
+    expect(picksFor("lunch", 6)).toBe(DAYPART_PICKS.lunch);
   });
 });

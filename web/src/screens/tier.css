@@ -258,7 +258,7 @@
 }
 
 .tier-perk-secret .tier-perk-icon {
-  background: linear-gradient(140deg, #1e2a56, #5878c4);
+  background: linear-gradient(140deg, var(--brujula-blue), var(--brujula-blue-lit));
 }
 
 .tier-perk-secret .tier-perk-icon svg {

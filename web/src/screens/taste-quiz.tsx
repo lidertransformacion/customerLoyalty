@@ -354,7 +354,7 @@ function QuestionFoot({ copy, state, question, onSkip, onNext }: { copy: Copy; s
 function DoneStep({ copy, name, picks, onOpen }: { copy: Copy; name: string; picks: { pick: HomePick; item: MenuItem; price: string }[]; onOpen: (id: string) => void }) {
   return (
     <div data-testid="taste-done">
-      <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 16 }} style={{ width: 64, height: 64, borderRadius: 32, background: "var(--ink)", display: "grid", placeItems: "center", marginTop: 10 }}>
+      <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 16 }} style={{ width: 64, height: 64, borderRadius: 32, background: "var(--action)", display: "grid", placeItems: "center", marginTop: 10 }}>
         <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ffd39a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       </motion.div>
       <h1 className="serif tq-title" style={{ marginTop: 16 }} data-testid="taste-done-title">{copy.taste.savedTitle(name)}</h1>

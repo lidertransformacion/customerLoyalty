@@ -91,7 +91,7 @@ function Seal({ earned, size, pressed, delay }: { earned: boolean; /** Null: as 
       >
         {earned ? (
           <>
-            <span style={{ ...disc, background: "radial-gradient(circle at 35% 30%, var(--brujula-blue-lit), var(--brujula-blue) 78%)", boxShadow: "0 0 0 1px var(--seal-edge, var(--brujula-blue-edge))" }} />
+            <span style={{ ...disc, background: "radial-gradient(circle at 35% 28%, var(--brujula-blue-lit), var(--brujula-blue) 62%)", boxShadow: "0 0 0 1px var(--seal-edge, var(--brujula-blue-edge))" }} />
             <span style={markStyle("8%", "#fff")} />
           </>
         ) : (

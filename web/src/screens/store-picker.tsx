@@ -72,7 +72,7 @@ export function StorePicker({ open, onClose }: Props) {
                 <button
                   onClick={() => presence.simulate(simulated ? null : (store.id as StoreId))}
                   className="chip"
-                  style={{ background: simulated ? "var(--ink)" : "var(--cream)", color: simulated ? "#fff" : "var(--ink)", fontSize: 12 }}
+                  style={{ background: simulated ? "var(--action)" : "var(--cream)", color: simulated ? "#fff" : "var(--ink)", fontSize: 12 }}
                   data-testid={`simulate-${store.id}`}
                   aria-label={copy.presence.simulate(storeName(store.id))}
                 >

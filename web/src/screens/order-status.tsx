@@ -44,7 +44,7 @@ export function OpenOrderCard({ onClosed }: { /** An open order was handed over 
       {on && first ? (
         <motion.div key="open-order" className="pad" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} style={{ marginTop: 14 }}>
           <Press quiet onClick={() => navigate(`/table?pedido=${first.id}`)} style={{ width: "100%", textAlign: "left" }} data-testid="home-open-order">
-            <Glass flat style={{ padding: "14px 16px", background: "var(--ink)", color: "#fff", display: "flex", alignItems: "center", gap: 14, boxShadow: "var(--shadow-card)" }}>
+            <Glass flat style={{ padding: "14px 16px", background: "var(--action)", color: "#fff", display: "flex", alignItems: "center", gap: 14, boxShadow: "var(--shadow-card)" }}>
               <span className="serif" style={{ fontSize: 28, lineHeight: 1, letterSpacing: 1 }} data-testid="home-open-order-code">{first.code}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span className="kicker" style={{ color: "rgba(255,255,255,0.7)", display: "block" }}>{copy.orderLive.homeKicker} · {first.storeName}</span>

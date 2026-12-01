@@ -202,11 +202,12 @@ type ActionsProps = {
   balanceShown: boolean;
   onQr: () => void;
   onBalance: () => void;
-  onHistory: () => void;
+  /** «Niveles»: to «Tu tarjeta», the levels and what each one gives. */
+  onLevels: () => void;
 };
 
 /** Three things a member does with the card, like a bank's quick actions. */
-export function QuickActions({ balanceShown, onQr, onBalance, onHistory }: ActionsProps) {
+export function QuickActions({ balanceShown, onQr, onBalance, onLevels }: ActionsProps) {
   const copy = useCopy();
   return (
     <div className="quick-actions" role="group" aria-label={copy.homeSections.actions} data-testid="quick-actions">
@@ -238,15 +239,14 @@ export function QuickActions({ balanceShown, onQr, onBalance, onHistory }: Actio
         </span>
         <span className="quick-action-label">{balanceShown ? copy.homeSections.hideBalance : copy.homeSections.showBalance}</span>
       </Press>
-      <Press className="quick-action" onClick={onHistory} data-testid="action-history">
+      <Press className="quick-action" onClick={onLevels} data-testid="action-levels">
         <span className="quick-action-icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" />
-            <path d="M3.5 4.5v4h4" />
-            <path d="M12 8v4.4l2.8 1.8" />
+            <path d="M4 19.5h16" />
+            <path d="M6 16.5v-3M10 16.5v-6M14 16.5V7.5M18 16.5V4.5" />
           </svg>
         </span>
-        <span className="quick-action-label">{copy.homeSections.history}</span>
+        <span className="quick-action-label">{copy.homeSections.levels}</span>
       </Press>
     </div>
   );

@@ -37,8 +37,8 @@ export function Check({
         style={{ display: "flex", gap: 14, alignItems: "flex-start", textAlign: "left", width: "100%", padding: "12px 0" }}
       >
         <motion.span
-          style={{ width: 26, height: 26, borderRadius: 9, border: `1.5px solid ${error ? "var(--roast)" : "var(--ink)"}`, display: "grid", placeItems: "center", flexShrink: 0, marginTop: 1 }}
-          animate={{ background: checked ? "#1b1612" : "rgba(27,22,18,0)" }}
+          style={{ width: 26, height: 26, borderRadius: 9, border: `1.5px solid ${error ? "var(--roast)" : checked ? "#1e2d54" : "var(--ink)"}`, display: "grid", placeItems: "center", flexShrink: 0, marginTop: 1 }}
+          animate={{ background: checked ? "#1e2d54" : "rgba(30,45,84,0)" }}
         >
           <motion.svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <motion.path d="M2.5 7.5 5.5 10.5 11.5 4" initial={false} animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }} transition={{ duration: 0.25 }} />

@@ -38,7 +38,7 @@ export function Toggle({ label, hint, checked, onChange, testId, busy, icon }: P
         aria-hidden="true"
         style={{ width: 48, height: 28, borderRadius: 14, padding: 3, flexShrink: 0, display: "flex", boxShadow: "inset 0 1px 2px rgba(27,22,18,0.18)" }}
         initial={false}
-        animate={{ background: checked ? "#1b1612" : "rgba(27,22,18,0.14)" }}
+        animate={{ background: checked ? "#1e2d54" : "rgba(27,22,18,0.14)" }}
       >
         <motion.span
           style={{ width: 22, height: 22, borderRadius: 11, background: "#fff", boxShadow: "0 2px 6px -1px rgba(27,22,18,0.4)" }}

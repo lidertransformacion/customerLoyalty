@@ -31,7 +31,7 @@ export function TabBar() {
         pointerEvents: "none",
       }}
     >
-      <Glass pill lens style={{ pointerEvents: "auto" }}>
+      <Glass pill lens style={{ pointerEvents: "auto", background: "rgba(255,255,255,0.86)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.9), 0 0 0 1px rgba(27,22,18,0.07), 0 14px 32px -14px rgba(27,22,18,0.45)" }}>
         <div style={{ display: "flex", position: "relative", padding: 6 }} role="tablist">
           {PLACES.map((place, index) => {
             const Icon = place.icon;
@@ -56,8 +56,9 @@ export function TabBar() {
                   gap: 8,
                   minHeight: 50,
                   borderRadius: 999,
-                  color: selected ? "var(--ink)" : "var(--smoke)",
-                  fontWeight: selected ? 500 : 400,
+                  // legible over any photo that scrolls under the bar: the chosen place on the house's blue, the others in a dark warm grey
+                  color: selected ? "#fff" : "#4a3f36",
+                  fontWeight: 500,
                   fontSize: 15,
                 }}
               >
@@ -69,8 +70,8 @@ export function TabBar() {
                       position: "absolute",
                       inset: 0,
                       borderRadius: 999,
-                      background: "rgba(122,67,40,0.12)",
-                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.7)",
+                      background: "var(--action)",
+                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 14px -8px rgba(30,45,84,0.65)",
                     }}
                   />
                 ) : null}

@@ -155,9 +155,9 @@
   border-radius: 14px;
   display: grid;
   place-items: center;
-  background: var(--ink);
+  background: var(--action);
   color: #fff;
-  box-shadow: 0 6px 14px -6px rgba(27, 22, 18, 0.6);
+  box-shadow: 0 6px 14px -6px var(--action-shadow);
 }
 
 .tq-bags {
@@ -217,9 +217,9 @@
 }
 
 .tq-chip.on {
-  background: var(--ink);
+  background: var(--action);
   color: #fff;
-  box-shadow: 0 14px 28px -16px rgba(27, 22, 18, 0.7);
+  box-shadow: 0 14px 28px -16px var(--action-shadow);
 }
 
 .tq-chip .tq-icon {

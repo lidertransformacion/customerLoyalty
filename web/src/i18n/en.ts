@@ -36,7 +36,7 @@ export const en: CopyOverride = {
   missingPage: "That page is not in the house.",
   back: "Back",
 
-  tabs: { home: "House", menu: "Menu", table: "Order" },
+  tabs: { home: "For you", menu: "Menu", table: "Order" },
 
   signup: {
     kicker: "Brújula",
@@ -545,7 +545,8 @@ export const en: CopyOverride = {
     memberSince: (when: string) => `Member since ${when}`,
     qrHint: "Tap the code to make it bigger",
     sectionsLabel: "Sections of the house",
-    tabs: { forYou: "For you", now: "Now", coffees: "Coffees", rewards: "Rewards", history: "History" },
+    tabs: { forYou: "For you", card: "My Brújula", now: "Now", coffees: "Coffees", rewards: "Rewards", history: "History" },
+    levels: "Levels",
     moments: { breakfast: "Breakfast", midMorning: "Mid-morning", lunch: "Lunch", midAfternoon: "Mid-afternoon", evening: "Evening" },
     momentTitles: {
       breakfast: "To start the day",

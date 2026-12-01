@@ -26,7 +26,7 @@ function timeZone(): string {
  * time, the ticket and the cerezas it earned (and why); a reward, a purchase undone and the welcome
  * are lines of their own. Older pages come with «Ver más».
  */
-export function HistorySection({ account, loadOlder }: { account: Account; loadOlder: () => Promise<void> }) {
+export function HistorySection({ account, loadOlder, heading: titled = true }: { account: Account; loadOlder: () => Promise<void>; /** False: the page above already says «Historial». */ heading?: boolean }) {
   const copy = useCopy();
   const { date, market } = useLocale();
   const [loading, setLoading] = useState(false);
@@ -42,8 +42,12 @@ export function HistorySection({ account, loadOlder }: { account: Account; loadO
 
   return (
     <div data-testid="history">
-      <h2 className="serif" style={{ fontSize: 26, margin: 0 }}>{copy.homeSections.historyTitle}</h2>
-      <div style={{ fontSize: 13, color: "var(--smoke)", margin: "4px 0 0" }}>{copy.homeSections.historyNote}</div>
+      {titled ? (
+        <>
+          <h2 className="serif" style={{ fontSize: 26, margin: 0 }}>{copy.homeSections.historyTitle}</h2>
+          <div style={{ fontSize: 13, color: "var(--smoke)", margin: "4px 0 0" }}>{copy.homeSections.historyNote}</div>
+        </>
+      ) : null}
 
       {!hasPurchases ? (
         <Glass flat className="history-empty" data-testid="history-empty">

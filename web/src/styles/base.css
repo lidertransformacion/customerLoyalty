@@ -164,11 +164,11 @@ a {
   min-height: 54px;
   padding: 0 22px;
   border-radius: var(--r-pill);
-  background: var(--ink);
+  background: var(--action);
   color: #fff;
   font-weight: 500;
   font-size: 16px;
-  box-shadow: 0 14px 30px -14px rgba(27, 22, 18, 0.5);
+  box-shadow: 0 14px 30px -14px var(--action-shadow);
 }
 
 .ink-button:disabled {
@@ -205,7 +205,7 @@ a {
 }
 
 .chip.active {
-  background: var(--ink);
+  background: var(--action);
   color: #fff;
 }
 

@@ -5,6 +5,12 @@
  * Class prefix `staff-`. The counter and the panel add their own files beside their screens.
  */
 
+/* The staff surface keeps its buttons in ink; the member's app uses the house's blue. */
+html.staff-surface {
+  --action: var(--ink);
+  --action-shadow: rgba(27, 22, 18, 0.5);
+}
+
 /* A till tablet uses its whole screen instead of the phone frame of the member's app. */
 @media (min-width: 720px) and (max-width: 1023px) {
   html.staff-surface body {

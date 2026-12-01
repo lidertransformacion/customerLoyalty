@@ -268,12 +268,27 @@
   gap: 2px;
 }
 
+/* Set into the page, not floating over it: a recessed track with soft corners, no rim, no sheen. */
+.glass.segments {
+  border-radius: 14px;
+  background: rgba(27, 22, 18, 0.06);
+  box-shadow:
+    inset 0 1.5px 3px rgba(27, 22, 18, 0.14),
+    inset 0 0 0 1px rgba(27, 22, 18, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.glass.segments::before,
+.glass.segments::after {
+  display: none;
+}
+
 .segment {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
   min-height: 40px;
-  border-radius: var(--r-pill);
+  border-radius: 10px;
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
@@ -288,9 +303,12 @@
 .segment-pill {
   position: absolute;
   inset: 0;
-  border-radius: var(--r-pill);
-  background: var(--ink);
-  box-shadow: 0 8px 18px -10px rgba(27, 22, 18, 0.7);
+  border-radius: 10px;
+  background: var(--action);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(27, 22, 18, 0.3),
+    0 3px 8px -4px var(--action-shadow);
   z-index: 0;
 }
 
@@ -302,36 +320,7 @@
 /* One section at a time: tall enough that switching never yanks the page. */
 .home-section {
   min-height: calc(100dvh - 150px);
-  padding-top: 8px;
-}
-
-.moment-chips {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  margin: 12px calc(-1 * var(--gutter)) 0;
-  padding: 2px var(--gutter) 4px;
-  scrollbar-width: none;
-}
-
-.moment-chips::-webkit-scrollbar {
-  display: none;
-}
-
-.moment-chip {
-  background: var(--cream);
-  flex-shrink: 0;
-}
-
-.moment-chip .now-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--matcha);
-}
-
-.moment-chip.active .now-dot {
-  background: #9fd08a;
+  padding-top: 24px;
 }
 
 /* «Historial»: a statement grouped by day. */
@@ -418,5 +407,64 @@
   .home-tabs .segments {
     max-width: 560px;
     margin: 0 auto;
+  }
+}
+
+/* The order on its way to the table: a cart in the header, with the count floating on its corner. */
+.home-cart {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 14px -8px rgba(27, 22, 18, 0.45);
+}
+
+.home-cart-count {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--roast);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px #fff, 0 3px 8px -3px rgba(27, 22, 18, 0.6);
+}
+
+/* Home's three pages («Mi Brújula», «Premios», «Historial»): the same buttons as the card's actions, right under the greeting. */
+.home-shortcuts {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+
+/* The way back to «Para ti» from a page Home opened. */
+.home-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 14px 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 14px -10px rgba(27, 22, 18, 0.45);
+}
+
+@media (min-width: 1024px) {
+  .home-shortcuts {
+    max-width: 560px;
   }
 }
