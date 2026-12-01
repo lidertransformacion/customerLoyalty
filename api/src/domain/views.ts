@@ -108,6 +108,7 @@ export function toConsentRecord(row: ConsentRow): ConsentRecord {
     policyVersion: row.policy_version,
     source: row.source,
     at: row.created_at.toISOString(),
+    textVersion: row.text_version,
   };
 }
 

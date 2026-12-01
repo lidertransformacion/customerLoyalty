@@ -343,6 +343,16 @@ export const en: CopyOverride = {
     simulating: (store: string) => `Pretending to arrive at ${store}.`,
     stopSimulating: "Stop pretending",
     demoNote: "To see the courtesy without leaving: simulate an arrival from the list of houses.",
+    here: "You're here",
+    away: (meters: string) => `${meters} away`,
+    yourHouse: "Your house",
+    chooseHouse: "Choose your house",
+    nearest: (meters: string) => `The nearest, ${meters} away`,
+    soon: (city: string) => `Coming soon to ${city}`,
+    elsewhere: "We're not in your city yet",
+    useLocation: "Use my location",
+    cities: { bogota: "Bogotá", medellin: "Medellín", cartagena: "Cartagena" },
+    notLaunched: "Soon",
   },
 
   courtesy: {
@@ -1102,6 +1112,8 @@ export const en: CopyOverride = {
     redemptionAlreadyActive: "You already have a reward waiting at the counter.",
     redemptionNotActive: "That reward is no longer active.",
     redemptionDailyLimit: "You have already redeemed today. You can redeem again tomorrow.",
+    identityAlreadyVerified: "Your identity is already verified.",
+    identityAttemptsExhausted: "You have used today's verification attempts. Try again tomorrow.",
     password: {
       tooShort: (min: number) => `Too short: use at least ${min} characters.`,
       tooLong: (max: number) => `Too long: use fewer than ${max} characters.`,

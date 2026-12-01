@@ -237,6 +237,8 @@ export function registerMemberRoutes(routes: AdminRoutes): void {
         const usageEvents = await trx.deleteFrom("member_events").where("member_id", "=", member.id).executeTakeFirst();
         // schema 6: the AI profile made from them
         await trx.deleteFrom("member_ai_profiles").where("member_id", "=", member.id).execute();
+        // schema 11: the last four of a document read by the identity provider (the decisions stay)
+        await trx.updateTable("identity_sessions").set({ document_last4: null }).where("member_id", "=", member.id).where("document_last4", "is not", null).execute();
         const sessionsRevoked = await revokeAllSessions(trx, { memberId: member.id }, "member_deleted", now);
         // `status = 'deleted'` takes the row out of the unique index on the cedula: the number is free again.
         // A deleted account keeps no personal detail (0002): the optional gender and birth year go in the

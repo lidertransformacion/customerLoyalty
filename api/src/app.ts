@@ -25,6 +25,7 @@ import type { Db } from "./db/client";
 import { EXPECTED_SCHEMA_VERSION } from "./db/migrate";
 import type { Env } from "./env";
 import { knownActor } from "./http/auth";
+import { moduleRoutes, routeIdsOf } from "./http/route";
 import type { AppContext } from "./http/context";
 import { createCounterTokens } from "./lib/countertoken";
 import { checkCsrf } from "./lib/csrf";
@@ -41,11 +42,19 @@ import coreModule from "./modules/core";
 import counterModule from "./modules/counter";
 import eventsModule from "./modules/events";
 import feedbackModule from "./modules/feedback";
+import identityModule from "./modules/identity";
 import insightsModule from "./modules/insights";
 import meModule from "./modules/me";
 import ordersModule from "./modules/orders";
+import passesModule from "./modules/passes";
 import staffModule from "./modules/staff";
 import tiersModule from "./modules/tiers";
+import walletModule from "./modules/wallet";
+import { createIdentityProvider } from "./identity";
+import type { IdentityProvider } from "./identity/types";
+import { createPaymentProvider } from "./payments";
+import type { PaymentProvider } from "./payments/types";
+import { createPassService, type PassSenders } from "./passes";
 
 /**
  * The application: one Fastify instance that serves the API under `/api` and, when `web/dist`
@@ -56,7 +65,12 @@ import tiersModule from "./modules/tiers";
  * their routes through `http/route.ts`; none of them needs to touch this file.
  */
 
-const MODULES: Record<ApiModule, (app: FastifyInstance) => Promise<void>> = {
+/**
+ * Partial so a module of the contract can be written after its routes: a missing one is registered
+ * as stubs below (501 `not_implemented`), so the API boots and the authorisation matrix covers it.
+ * Every module of schema 11 exists.
+ */
+const MODULES: Partial<Record<ApiModule, (app: FastifyInstance) => Promise<void>>> = {
   core: coreModule as (app: FastifyInstance) => Promise<void>,
   auth: authModule as (app: FastifyInstance) => Promise<void>,
   me: meModule as (app: FastifyInstance) => Promise<void>,
@@ -69,6 +83,9 @@ const MODULES: Record<ApiModule, (app: FastifyInstance) => Promise<void>> = {
   feedback: feedbackModule as (app: FastifyInstance) => Promise<void>,
   insights: insightsModule as (app: FastifyInstance) => Promise<void>,
   tiers: tiersModule as (app: FastifyInstance) => Promise<void>,
+  wallet: walletModule as (app: FastifyInstance) => Promise<void>,
+  passes: passesModule as (app: FastifyInstance) => Promise<void>,
+  identity: identityModule as (app: FastifyInstance) => Promise<void>,
 };
 
 /** The ALB keeps idle connections for 60 s; Node must outlive it or the ALB reuses a closed socket (sporadic 502). */
@@ -98,7 +115,34 @@ export type AppDeps = {
   claude?: ClaudePort | null;
   /** FOR TESTS: the AI layer's backoff without waiting. */
   aiSleep?: (ms: number) => Promise<void>;
+  /**
+   * Schema 9: the wallet's payment provider. Left out: built from `PAYMENTS_PROVIDER` (none,
+   * `sandbox` or `wompi`). Tests pass their own (a fake that signs its webhooks); none reaches a network.
+   */
+  payments?: PaymentProvider | null;
+  /**
+   * Schema 10: Apple's push and Google's Wallet API. Left out: the real ones when each wallet is
+   * configured. Tests pass fakes; none reaches a network.
+   */
+  passSenders?: PassSenders;
+  /**
+   * Schema 11: the identity provider. Left out: built from `IDENTITY_PROVIDER` (none, `sandbox` or
+   * `didit`). Tests pass their own (a fake that signs its webhooks); none reaches a network.
+   */
+  identity?: IdentityProvider | null;
 };
+
+/** The providers' servers: no Origin, no cookie, proved by their signature over the raw body. */
+const PROVIDER_WEBHOOKS: ReadonlySet<RouteId> = new Set<RouteId>(["wallet.webhook", "identity.webhook"]);
+
+/** Apple Wallet's own calls (its pass web service): no Origin, no cookie, proved by the pass's token. */
+const APPLE_WEB_SERVICE: ReadonlySet<RouteId> = new Set<RouteId>([
+  "passes.appleRegister",
+  "passes.appleUnregister",
+  "passes.appleSerials",
+  "passes.appleLatest",
+  "passes.appleLog",
+]);
 
 /** Only what is safe to print about an error: never the driver's `detail`, which quotes row values. */
 type SafeError = { type: string; message: string; stack: string; [key: string]: unknown };
@@ -254,11 +298,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       },
       ...(deps.aiSleep ? { sleep: deps.aiSleep } : {}),
     }),
+    payments: deps.payments !== undefined ? deps.payments : createPaymentProvider(env),
+    passes: createPassService(
+      env,
+      deps.db,
+      { info: (object, message) => app.log.info(object, message), warn: (object, message) => app.log.warn(object, message) },
+      deps.passSenders,
+    ),
+    identity: deps.identity !== undefined ? deps.identity : createIdentityProvider(env),
   };
   app.decorate("ctx", ctx);
   // the background work of the AI layer stops with the app
   app.addHook("onClose", async () => {
     await ctx.ai.stop();
+    await ctx.passes.updater.stop();
   });
   app.decorate("contractRoutes", new Map<RouteId, { implemented: boolean }>());
 
@@ -271,6 +324,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // which keeps its refusal of `__proto__` and `constructor` keys.
   const parseJson = app.getDefaultJsonParser("error", "error");
   app.addContentTypeParser("application/json", { parseAs: "string" }, (request, body, done) => {
+    // a payment provider signs the bytes it sent: the webhook keeps them as they came
+    const bodyRoute = request.routeOptions.config?.routeId;
+    if (bodyRoute && PROVIDER_WEBHOOKS.has(bodyRoute) && typeof body === "string") request.rawBody = body;
     if (typeof body === "string" && body.trim() === "") {
       done(null, undefined);
       return;
@@ -297,6 +353,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (pathname.startsWith("/api/health/")) return;
 
     ctx.ipLimiter.check("api", rateLimitKey(request.ip), clock().getTime());
+
+    // A payment or identity provider's server sends no Origin and no cookie: its notice is proved by
+    // its own signature, checked by the handler against the raw body. Nothing there reads a session.
+    const routeId = request.routeOptions.config?.routeId;
+    if (routeId && PROVIDER_WEBHOOKS.has(routeId)) return;
+    // Apple Wallet on a device: no Origin and no cookie either; the pass's own token is checked by the handler
+    if (routeId && APPLE_WEB_SERVICE.has(routeId)) return;
 
     const header = request.headers[CSRF_HEADER];
     const verdict = checkCsrf(
@@ -396,7 +459,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   /* ---------- /api/v1: the modules ---------- */
 
   for (const name of API_MODULES) {
-    await app.register(MODULES[name], { prefix: API_PREFIX });
+    const plugin = MODULES[name];
+    if (plugin) await app.register(plugin, { prefix: API_PREFIX });
+    else {
+      await app.register(
+        async (scope) => {
+          const routes = moduleRoutes(scope, name);
+          for (const id of routeIdsOf(name)) routes.stub(id as never);
+        },
+        { prefix: API_PREFIX },
+      );
+    }
   }
 
   if (deps.extend) await deps.extend(app);

@@ -111,6 +111,7 @@ describe("the camera", () => {
 
   it("posts only the member's code", () => {
     expect(isCounterCode("LBT1.ABC")).toBe(true);
+    expect(isCounterCode("BRJ1.ABC")).toBe(true);
     expect(isCounterCode("https://libertario.co")).toBe(false);
     expect(detectIntervalMs("native")).toBeLessThan(detectIntervalMs("zxing"));
   });

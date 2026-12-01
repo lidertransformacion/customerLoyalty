@@ -420,6 +420,9 @@ const CUSTOMER_TEXT: Record<ApiFailureCode, ErrorTextKey> = {
   reset_limit: "rateLimited",
   // 0002: the member meets only the daily cap; the rest are the till's and the panel's
   redemption_daily_limit: "redemptionDailyLimit",
+  // schema 11: identity verification
+  identity_already_verified: "identityAlreadyVerified",
+  identity_attempts_exhausted: "identityAttemptsExhausted",
   presence_invalid: "generic",
   self_redemption_blocked: "generic",
   void_window_closed: "generic",
@@ -427,6 +430,8 @@ const CUSTOMER_TEXT: Record<ApiFailureCode, ErrorTextKey> = {
   already_voided: "generic",
   presence_expired: "generic",
   presence_mismatch: "generic",
+  // schema 10: the counter's, never the member's
+  card_code_not_for_redeem: "generic",
   internal: "generic",
   not_implemented: "featureOff",
   maintenance: "maintenance",

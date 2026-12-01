@@ -124,13 +124,17 @@ describe("member reference (what the counter page holds after resolving a member
     const { memberRef, expiresAt } = tokens.issueMemberRef(input, now);
     expect(memberRef.startsWith("LBR1.")).toBe(true);
     expect(expiresAt.getTime() - now.getTime()).toBe(MEMBER_REF_MINUTES * 60_000);
-    expect(tokens.verifyMemberRef(memberRef, holder, later(599))).toEqual({ ...input, expiresAt });
+    expect(tokens.verifyMemberRef(memberRef, holder, later(599))).toEqual({ ...input, card: false, expiresAt });
     expect(codeOf(() => tokens.verifyMemberRef(memberRef, holder, later(600)))).toBe("member_ref_expired");
   });
 
   it("remembers that the cedula was typed", () => {
     const { memberRef } = tokens.issueMemberRef({ ...input, identifiedBy: "cedula" }, now);
     expect(tokens.verifyMemberRef(memberRef, holder, later(1)).identifiedBy).toBe("cedula");
+    // schema 10: a QR read from a Wallet card stays "qr", and the reference remembers the card
+    const viaCard = tokens.issueMemberRef({ ...input, identifiedBy: "qr", card: true }, now).memberRef;
+    expect(tokens.verifyMemberRef(viaCard, holder, later(1))).toMatchObject({ identifiedBy: "qr", card: true });
+    expect(tokens.verifyMemberRef(tokens.issueMemberRef(input, now).memberRef, holder, later(1)).card).toBe(false);
   });
 
   it("is worthless to another cashier or at another store", () => {

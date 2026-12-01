@@ -133,6 +133,8 @@ describe("the summary of three days", () => {
       { storeId: "calle-93", ...zero, signups: 1, identifiedPurchases: 4, purchaseAmountCop: 170_000, cerezasIssued: 230, reversals: 1, byQr: 4, byCedula: 0 },
       { storeId: "calle-85", ...zero, byQr: 0, byCedula: 0 },
       { storeId: "usaquen", ...zero, byQr: 0, byCedula: 0 },
+      // the other open houses (0008), with nothing yet
+      ...["calle-109", "calle-122", "specialized", "adidas", "calle-79", "calle-140", "salitre", "ciudad-del-rio", "laureles", "manila", "provenza"].map((storeId) => ({ storeId, ...zero, byQr: 0, byCedula: 0 })),
     ]);
 
     // one cashier, one member, three purchases that stand: the list to look at each morning

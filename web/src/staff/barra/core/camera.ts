@@ -35,7 +35,8 @@ export function cameraProblemOf(error: unknown): CameraProblem {
 
 /** Only the member's counter code is ever posted; anything else the camera sees is ignored. */
 export function isCounterCode(value: string): boolean {
-  return value.startsWith("LBT1.");
+  // the app's rotating QR, or the card code of a Wallet pass (identify and earn only)
+  return value.startsWith("LBT1.") || value.startsWith("BRJ1.");
 }
 
 /** `native`: the browser's own `BarcodeDetector`. `zxing`: the WebAssembly ponyfill. */

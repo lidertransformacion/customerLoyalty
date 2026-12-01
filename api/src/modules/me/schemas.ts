@@ -1,6 +1,7 @@
 import {
   CONSENT_PURPOSES,
   CONTACT_KINDS,
+  IDENTITY_CONSENT_PURPOSES,
   GENDERS,
   TASTE_ALONE,
   TASTE_QUESTIONS,
@@ -9,6 +10,7 @@ import {
   type ChangePasswordRequest,
   type CreateRedemptionRequest,
   type HomeQuery,
+  type IdentityConsentPurpose,
   type OptionalConsentPurpose,
   type SetConsentRequest,
   type SetProfileDetailsRequest,
@@ -30,11 +32,14 @@ export const updateMeBody = z.strictObject({
 }) satisfies z.ZodType<UpdateMeRequest>;
 
 /**
- * Any of the seven purposes parses: the handler answers `422 consent_required` for the three of
- * the required box, which the contract asks for, where an enum of the optional four would have
- * answered a plain 400. Hence the cast: past the handler's first line it is an optional purpose.
+ * Any of the seven purposes parses, and (schema 11) `biometrics`: the handler answers
+ * `422 consent_required` for the three of the required box, which the contract asks for, where an
+ * enum of the optional four would have answered a plain 400. Hence the cast: past the handler's
+ * first line it is an optional purpose or the biometric one.
  */
-export const consentParams = z.object({ purpose: z.enum(CONSENT_PURPOSES) }) as unknown as z.ZodType<{ purpose: OptionalConsentPurpose }>;
+export const consentParams = z.object({ purpose: z.enum([...CONSENT_PURPOSES, ...IDENTITY_CONSENT_PURPOSES]) }) as unknown as z.ZodType<{
+  purpose: OptionalConsentPurpose | IdentityConsentPurpose;
+}>;
 
 export const setConsentBody = z.strictObject({ granted: z.boolean() }) satisfies z.ZodType<SetConsentRequest>;
 

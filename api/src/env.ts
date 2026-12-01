@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -69,7 +69,66 @@ export type Env = {
    * PostgreSQL advisory lock so only one task of the service does it.
    */
   aiJobs: boolean;
+  /**
+   * Schema 9, the wallet's payment provider (`PAYMENTS_PROVIDER`). Null: none, and top-ups are
+   * off whatever the `payments` flag says. `sandbox` is refused in production; `wompi` needs its
+   * four keys (Secrets Manager on AWS), and in production only Wompi's production environment.
+   */
+  payments: PaymentsConfig | null;
+  /** Schema 10: the member's card in Apple Wallet and Google Wallet (`src/passes/README.md`). */
+  walletPasses: WalletPassesConfig;
+  /**
+   * Schema 11, the identity provider (`IDENTITY_PROVIDER`, `src/identity/README.md`). Null: none,
+   * and `GET /me/identity` says `enabled: false` whatever the `identity_verification` flag says.
+   * `sandbox` is refused in production; `didit` needs its three values (Secrets Manager on AWS).
+   */
+  identity: IdentityConfig | null;
 };
+
+export type IdentityConfig =
+  | { provider: "sandbox" }
+  | { provider: "didit"; didit: { apiKey: string; webhookSecret: string; workflowId: string; baseUrl: string } };
+
+/**
+ * Schema 10. Each part is optional: without `WALLET_CARD_CODE_SECRET` no card code is issued nor
+ * accepted at the counter; without the Apple values `passes.get` says `apple.available: false`;
+ * without the Google values, `google.available: false`.
+ */
+export type WalletPassesConfig = {
+  /** `WALLET_CARD_CODE_SECRET`: signs the card code (`BRJ1.`) and derives each Apple pass's token. */
+  cardCodeKey: Buffer | null;
+  apple: AppleWalletConfig | null;
+  google: GoogleWalletConfig | null;
+  /** `APPLE_PASS_MODEL_DIR`: pass.json template and images (default `./src/passes/apple-model`). */
+  appleModelDir: string;
+};
+
+export type AppleWalletConfig = {
+  /** `APPLE_TEAM_ID`, ten characters. */
+  teamId: string;
+  /** `APPLE_PASS_TYPE_ID`, e.g. `pass.co.libertariocoffee.brujula`; also the APNs topic. */
+  passTypeId: string;
+  /** PEM text of the Pass Type ID certificate, its private key and Apple's WWDR (G4) certificate. */
+  certPem: string;
+  keyPem: string;
+  keyPassphrase: string | null;
+  wwdrPem: string;
+};
+
+export type GoogleWalletConfig = {
+  /** `GOOGLE_WALLET_ISSUER_ID`: digits, from the Google Pay & Wallet Console. */
+  issuerId: string;
+  /** From `GOOGLE_WALLET_SA_KEY_JSON` (the service account's JSON key). */
+  serviceAccountEmail: string;
+  privateKeyPem: string;
+};
+
+export type PaymentsConfig =
+  | { provider: "sandbox" }
+  | {
+      provider: "wompi";
+      wompi: { environment: "sandbox" | "production"; publicKey: string; privateKey: string; eventsSecret: string; integritySecret: string };
+    };
 
 export class EnvError extends Error {
   readonly problems: string[];
@@ -277,6 +336,139 @@ export function loadEnv(source: Source = process.env): Env {
   if (rawJobs !== undefined && rawJobs !== "on" && rawJobs !== "off") problems.push('AI_JOBS must be "on" or "off"');
   const aiJobs = rawJobs === undefined ? nodeEnv !== "test" : rawJobs === "on";
 
+  // The wallet's payment provider. Keys are checked for shape and environment, never printed.
+  let payments: PaymentsConfig | null = null;
+  const rawProvider = read(source, "PAYMENTS_PROVIDER");
+  if (rawProvider === "sandbox") {
+    if (isProduction) problems.push("PAYMENTS_PROVIDER=sandbox is for development only: it lets a member approve their own top-up");
+    else payments = { provider: "sandbox" };
+  } else if (rawProvider === "wompi") {
+    const wompiEnv = read(source, "WOMPI_ENV") ?? "sandbox";
+    if (wompiEnv !== "sandbox" && wompiEnv !== "production") problems.push('WOMPI_ENV must be "sandbox" or "production"');
+    else if (isProduction && wompiEnv !== "production") problems.push("WOMPI_ENV must be production in production: Wompi's sandbox approves payments nobody made");
+    const prefix = wompiEnv === "production" ? "prod" : "test";
+    const key = (name: string, start: string): string => {
+      const value = read(source, name);
+      if (!value) {
+        problems.push(`${name} is missing (PAYMENTS_PROVIDER=wompi)`);
+        return "";
+      }
+      if (!/^[\x21-\x7e]{10,200}$/.test(value) || !value.startsWith(start)) problems.push(`${name} does not look like a Wompi ${wompiEnv} key (it starts with ${start})`);
+      return value;
+    };
+    const wompi = {
+      environment: (wompiEnv === "production" ? "production" : "sandbox") as "sandbox" | "production",
+      publicKey: key("WOMPI_PUBLIC_KEY", `pub_${prefix}_`),
+      privateKey: key("WOMPI_PRIVATE_KEY", `prv_${prefix}_`),
+      eventsSecret: key("WOMPI_EVENTS_SECRET", `${prefix}_events_`),
+      integritySecret: key("WOMPI_INTEGRITY_SECRET", `${prefix}_integrity_`),
+    };
+    payments = { provider: "wompi", wompi };
+  } else if (rawProvider !== undefined) {
+    problems.push('PAYMENTS_PROVIDER must be empty, "sandbox" or "wompi" (a new gateway is added in api/src/payments)');
+  }
+
+  // Schema 10, the card in Apple Wallet and Google Wallet. Shapes only, never printed, no network.
+  const rawCardSecret = read(source, "WALLET_CARD_CODE_SECRET");
+  let cardCodeKey: Buffer | null = null;
+  if (rawCardSecret !== undefined) {
+    if (rawCardSecret.length < MIN_SECRET_LENGTH) problems.push(`WALLET_CARD_CODE_SECRET must be at least ${MIN_SECRET_LENGTH} characters`);
+    else if (isProduction && rawCardSecret.startsWith(DEV_ONLY_PREFIX)) problems.push("WALLET_CARD_CODE_SECRET still holds the local development value");
+    else if (isProduction && [passwordPepper, cedulaHmacKey, counterTokenKey].some((key) => key.equals(Buffer.from(rawCardSecret, "utf8")))) {
+      problems.push("WALLET_CARD_CODE_SECRET must differ from PASSWORD_PEPPER, CEDULA_HMAC_KEY and COUNTER_TOKEN_KEY");
+    } else cardCodeKey = Buffer.from(rawCardSecret, "utf8");
+  }
+  /** PEM text, given as the text itself (`\n` escapes allowed, for one-line secrets) or as a file path. */
+  const pem = (name: string, value: string): string => {
+    let text = value;
+    if (!value.startsWith("-----BEGIN")) {
+      if (!existsSync(value)) {
+        problems.push(`${name} must be PEM text or the path of a PEM file`);
+        return "";
+      }
+      text = readFileSync(value, "utf8");
+    }
+    text = text.replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
+    if (!/^-----BEGIN [A-Z0-9 ]+-----\n[\s\S]+\n-----END [A-Z0-9 ]+-----$/.test(text)) problems.push(`${name} does not look like PEM`);
+    return `${text}\n`;
+  };
+
+  const appleNames = ["APPLE_TEAM_ID", "APPLE_PASS_TYPE_ID", "APPLE_PASS_CERT_PEM", "APPLE_PASS_KEY_PEM", "APPLE_WWDR_PEM"] as const;
+  let apple: AppleWalletConfig | null = null;
+  if (appleNames.some((name) => read(source, name) !== undefined)) {
+    const missing = appleNames.filter((name) => read(source, name) === undefined);
+    if (missing.length > 0) problems.push(`Apple Wallet needs ${appleNames.join(", ")} together; missing: ${missing.join(", ")}`);
+    else {
+      const teamId = read(source, "APPLE_TEAM_ID") ?? "";
+      const passTypeId = read(source, "APPLE_PASS_TYPE_ID") ?? "";
+      if (!/^[A-Z0-9]{10}$/.test(teamId)) problems.push("APPLE_TEAM_ID must be the ten-character Team ID");
+      if (!/^pass\.[A-Za-z0-9][A-Za-z0-9.-]{1,120}$/.test(passTypeId)) problems.push("APPLE_PASS_TYPE_ID must look like pass.co.libertariocoffee.brujula");
+      if (!cardCodeKey) problems.push("Apple Wallet needs WALLET_CARD_CODE_SECRET (the card code and the pass tokens)");
+      apple = {
+        teamId,
+        passTypeId,
+        certPem: pem("APPLE_PASS_CERT_PEM", read(source, "APPLE_PASS_CERT_PEM") ?? ""),
+        keyPem: pem("APPLE_PASS_KEY_PEM", read(source, "APPLE_PASS_KEY_PEM") ?? ""),
+        keyPassphrase: read(source, "APPLE_PASS_KEY_PASSPHRASE") ?? null,
+        wwdrPem: pem("APPLE_WWDR_PEM", read(source, "APPLE_WWDR_PEM") ?? ""),
+      };
+    }
+  }
+  const appleModelDir = path.resolve(read(source, "APPLE_PASS_MODEL_DIR") ?? "./src/passes/apple-model");
+  if (apple && !existsSync(path.join(appleModelDir, "pass.json"))) problems.push(`APPLE_PASS_MODEL_DIR has no pass.json: ${appleModelDir}`);
+
+  let google: GoogleWalletConfig | null = null;
+  const rawIssuer = read(source, "GOOGLE_WALLET_ISSUER_ID");
+  const rawServiceAccount = read(source, "GOOGLE_WALLET_SA_KEY_JSON");
+  if (rawIssuer !== undefined || rawServiceAccount !== undefined) {
+    if (rawIssuer === undefined || rawServiceAccount === undefined) problems.push("Google Wallet needs GOOGLE_WALLET_ISSUER_ID and GOOGLE_WALLET_SA_KEY_JSON together");
+    else {
+      if (!/^\d{5,25}$/.test(rawIssuer)) problems.push("GOOGLE_WALLET_ISSUER_ID must be the issuer's digits");
+      if (!cardCodeKey) problems.push("Google Wallet needs WALLET_CARD_CODE_SECRET (the card code)");
+      let json = rawServiceAccount;
+      if (!json.startsWith("{") && existsSync(json)) json = readFileSync(json, "utf8");
+      try {
+        const key = JSON.parse(json) as { client_email?: unknown; private_key?: unknown };
+        if (typeof key.client_email !== "string" || !/^[^\s@]+@[^\s@]+$/.test(key.client_email) || typeof key.private_key !== "string") {
+          problems.push("GOOGLE_WALLET_SA_KEY_JSON must be a service account key (client_email, private_key)");
+        } else {
+          google = { issuerId: rawIssuer, serviceAccountEmail: key.client_email, privateKeyPem: pem("GOOGLE_WALLET_SA_KEY_JSON private_key", key.private_key) };
+        }
+      } catch {
+        problems.push("GOOGLE_WALLET_SA_KEY_JSON must be the JSON of the service account key, or the path of that file");
+      }
+    }
+  }
+
+  // Schema 11, the identity provider. Values are checked for shape only, never printed, no network.
+  let identity: IdentityConfig | null = null;
+  const rawIdentity = read(source, "IDENTITY_PROVIDER");
+  if (rawIdentity === "sandbox") {
+    if (isProduction) problems.push("IDENTITY_PROVIDER=sandbox is for development only: it lets a member verify their own identity");
+    else identity = { provider: "sandbox" };
+  } else if (rawIdentity === "didit") {
+    const value = (name: string, pattern: RegExp, shape: string): string => {
+      const found = read(source, name);
+      if (!found) {
+        problems.push(`${name} is missing (IDENTITY_PROVIDER=didit)`);
+        return "";
+      }
+      if (!pattern.test(found)) problems.push(`${name} does not look like ${shape}`);
+      else if (isProduction && found.startsWith(DEV_ONLY_PREFIX)) problems.push(`${name} still holds a local development value`);
+      return found;
+    };
+    const apiKey = value("DIDIT_API_KEY", /^[\x21-\x7e]{16,300}$/, "a Didit API key");
+    const webhookSecret = value("DIDIT_WEBHOOK_SECRET", /^[\x21-\x7e]{16,300}$/, "a Didit webhook secret");
+    const workflowId = value("DIDIT_WORKFLOW_ID", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "a workflow id (a UUID from Didit's console)");
+    const rawBase = read(source, "DIDIT_BASE_URL") ?? "https://verification.didit.me";
+    const base = originOf(rawBase);
+    if (!base) problems.push("DIDIT_BASE_URL must be an http(s) origin");
+    else if (isProduction && !base.startsWith("https://")) problems.push("DIDIT_BASE_URL must be https in production");
+    identity = { provider: "didit", didit: { apiKey, webhookSecret, workflowId, baseUrl: base ?? "" } };
+  } else if (rawIdentity !== undefined) {
+    problems.push('IDENTITY_PROVIDER must be empty, "sandbox" or "didit" (a new provider is added in api/src/identity)');
+  }
+
   const rawRelease = read(source, "RELEASE_ID") ?? read(source, "APP_VERSION");
   const releaseId = rawRelease && /^[\w.:@+-]{1,80}$/.test(rawRelease) ? rawRelease : null;
 
@@ -306,6 +498,9 @@ export function loadEnv(source: Source = process.env): Env {
     anthropicApiKey,
     aiMonthlyBudgetUsd,
     aiJobs,
+    payments,
+    walletPasses: { cardCodeKey, apple, google, appleModelDir },
+    identity,
   };
 
   if (!["fatal", "error", "warn", "info", "debug", "trace", "silent"].includes(env.logLevel)) {

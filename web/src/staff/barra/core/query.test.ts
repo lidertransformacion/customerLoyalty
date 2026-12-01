@@ -14,6 +14,10 @@ describe("classifyQuery", () => {
     expect(COUNTER_TOKEN_PATTERN.test(TOKEN)).toBe(true);
     expect(classifyQuery(`  ${TOKEN}\n`)).toEqual({ kind: "code", token: TOKEN, whole: true });
     expect(classifyQuery("LBT1.ABC")).toEqual({ kind: "code", token: "LBT1.ABC", whole: false });
+    // the card code of a Wallet pass
+    const card = `BRJ1.${"A".repeat(16)}.3.${"7".repeat(16)}`;
+    expect(classifyQuery(card)).toEqual({ kind: "code", token: card, whole: true });
+    expect(classifyQuery("BRJ1.ABC")).toEqual({ kind: "code", token: "BRJ1.ABC", whole: false });
     // lower case is not the code (the QR is upper-case base32); it is a name with signs
     expect(classifyQuery(TOKEN.toLowerCase()).kind).not.toBe("code");
   });

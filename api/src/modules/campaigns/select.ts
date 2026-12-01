@@ -15,8 +15,11 @@ import { heldTier } from "../../domain/tiers";
  * - the `campaigns` flag is on and the account is active;
  * - its status is `active` and `now` is inside its dates (`startsAt <= now < endsAt`, either open);
  * - the member is not in the control group, unless the campaign says `excludesControl: false`;
- * - the member has seen it fewer than `maxImpressionsPerMember` times (`campaign_events` of type
- *   `shown`) and has never dismissed it: closing a message is an answer, it does not come back;
+ * - a Home card (`home_card`): the member has seen it fewer than `maxImpressionsPerMember` times
+ *   (`campaign_events` of type `shown`) and has never dismissed it: closing it is an answer;
+ * - a pop-up (`sheet`): neither the cap nor a dismissal stops it. It is the house's loud channel:
+ *   it opens every time the app is opened (the app shows it once per opening, two seconds in)
+ *   until the campaign ends or is paused;
  * - the audience matches: card held (schema 7; a stored `levels` is read as cards, `LEVEL_TIERS`),
  *   home store, verification level, days since joining.
  *
@@ -56,10 +59,11 @@ export async function selectCampaignForMember(
     .where("c.status", "=", "active")
     .where((eb) => eb.or([eb("c.starts_at", "is", null), eb("c.starts_at", "<=", now)]))
     .where((eb) => eb.or([eb("c.ends_at", "is", null), eb("c.ends_at", ">", now)]))
+    // a pop-up comes back on every opening until it ends; a Home card keeps its cap and its «no»
     .where(
-      sql<boolean>`(SELECT count(*) FROM campaign_events e WHERE e.member_id = ${member.id} AND e.campaign_id = c.id AND e.type = 'shown') < c.max_impressions_per_member`,
+      sql<boolean>`(c.surface = 'sheet' OR (SELECT count(*) FROM campaign_events e WHERE e.member_id = ${member.id} AND e.campaign_id = c.id AND e.type = 'shown') < c.max_impressions_per_member)`,
     )
-    .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM campaign_events e WHERE e.member_id = ${member.id} AND e.campaign_id = c.id AND e.type = 'dismissed')`)
+    .where(sql<boolean>`(c.surface = 'sheet' OR NOT EXISTS (SELECT 1 FROM campaign_events e WHERE e.member_id = ${member.id} AND e.campaign_id = c.id AND e.type = 'dismissed'))`)
     .orderBy("c.priority", "desc")
     .orderBy("c.created_at", "asc")
     .orderBy("c.id", "asc")

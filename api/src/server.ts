@@ -71,6 +71,9 @@ async function main(): Promise<void> {
   // schema 7: every member evaluated once at boot, then the daily run (the only way a card goes down)
   const tierJobs = createTierJobs(handle.db, app.ctx.clock, { info: (o, m) => app.log.info(o, m), warn: (o, m) => app.log.warn(o, m) });
   tierJobs.start();
+  // schema 10: Apple pushes and Google updates of the Wallet cards, after each change is committed
+  app.ctx.passes.updater.start();
+  app.log.info({ apple: app.ctx.passes.appleConfigured, google: app.ctx.passes.googleConfigured, cardCode: app.ctx.passes.cardCodes !== null }, "wallet passes");
   app.log.info({ aiKey: app.ctx.ai.keyConfigured, aiJobs: env.aiJobs, aiBudgetUsd: env.aiMonthlyBudgetUsd }, "ai layer");
   app.log.info(
     { nodeEnv: env.nodeEnv, release: env.releaseId, publicOrigin: env.publicOrigin, servesWeb: app.hasPlugin("@fastify/static") },

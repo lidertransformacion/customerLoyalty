@@ -1,13 +1,13 @@
 import type { ScanInput } from "@/src/contract/api";
 
-import { COUNTER_TOKEN_PATTERN } from "./query";
+import { isWholeCode } from "./query";
 
 /**
  * A USB (keyboard-wedge) scanner types the code as fast keystrokes and then Enter. When no field
  * has the focus those keystrokes would go nowhere; this reads them from the page instead. Pure:
  * the page feeds it each key with the time it came.
  *
- * Only a burst that starts with `LBT1.` becomes a code; anything a person types slowly is dropped,
+ * Only a burst that starts with `LBT1.` (the app) or `BRJ1.` (a Wallet pass) becomes a code; anything a person types slowly is dropped,
  * so nothing typed by hand is ever posted by surprise.
  *
  * It also tells a scanner from a person (review S5): a scanner leaves a few milliseconds between
@@ -43,7 +43,13 @@ export function scanInputOf(who: KeyInput): ScanInput {
   return who === "scanner" ? SCANNER_SCAN_INPUT : "keyboard";
 }
 
-const PREFIX = "LBT1.";
+/** The app's rotating QR and the card code of a Wallet pass. */
+const PREFIXES = ["LBT1.", "BRJ1."] as const;
+
+/** The buffer can still become a code: it is the start of a prefix, or begins with a whole one. */
+function canBecomeCode(buffer: string): boolean {
+  return PREFIXES.some((prefix) => prefix.startsWith(buffer.slice(0, prefix.length)));
+}
 
 export function feedWedge(wedge: Wedge, key: string, now: number): { wedge: Wedge; code: string | null; input: KeyInput | null } {
   const gap = now - wedge.lastAt;
@@ -51,16 +57,16 @@ export function feedWedge(wedge: Wedge, key: string, now: number): { wedge: Wedg
   const fresh = keep ? wedge.buffer : "";
   const maxGap = keep ? Math.max(wedge.maxGap, gap) : 0;
   if (key === "Enter" || key === "Tab") {
-    const code = COUNTER_TOKEN_PATTERN.test(fresh) ? fresh : null;
+    const code = isWholeCode(fresh) ? fresh : null;
     return { wedge: EMPTY_WEDGE, code, input: code ? (maxGap <= SCANNER_GAP_MS ? "scanner" : "keyboard") : null };
   }
   if (key.length !== 1) return { wedge: { buffer: fresh, lastAt: now, maxGap }, code: null, input: null };
   const buffer = fresh + key;
   // keep only what can still become a code
-  if (!PREFIX.startsWith(buffer.slice(0, PREFIX.length))) {
-    return { wedge: { buffer: PREFIX.startsWith(key) ? key : "", lastAt: now, maxGap: 0 }, code: null, input: null };
+  if (!canBecomeCode(buffer)) {
+    return { wedge: { buffer: canBecomeCode(key) ? key : "", lastAt: now, maxGap: 0 }, code: null, input: null };
   }
-  if (COUNTER_TOKEN_PATTERN.test(buffer)) {
+  if (isWholeCode(buffer)) {
     return { wedge: EMPTY_WEDGE, code: buffer, input: maxGap <= SCANNER_GAP_MS ? "scanner" : "keyboard" };
   }
   return { wedge: { buffer: buffer.slice(0, 80), lastAt: now, maxGap }, code: null, input: null };

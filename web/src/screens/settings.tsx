@@ -232,7 +232,17 @@ export function SettingsScreen() {
             {showProfileSection(profileOn, profile) ? (
               <Row icon="person" title={words.aboutYou} value={aboutValue} valueMuted={aboutState !== "answered"} valueTestId="about-you-value" onClick={() => setAboutOpen(true)} testId="about-you-row" />
             ) : null}
-            {identityOn ? <Row icon="shield" title={words.identity} value={words.soon} valueMuted testId="identity-soon" /> : null}
+            {/* schema 11: document + liveness through a provider; level 2 unlocks the balance and the big rewards */}
+            {identityOn && account ? (
+              <Row
+                icon="shield"
+                title={copy.identity.settingsRow}
+                value={account.verificationLevel >= 2 ? copy.identity.statusVerified : copy.identity.statusNone}
+                valueMuted={account.verificationLevel < 2}
+                onClick={() => navigate("/home/verificar")}
+                testId="identity-row"
+              />
+            ) : null}
           </Group>
         ) : null}
 

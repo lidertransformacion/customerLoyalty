@@ -86,6 +86,23 @@ describe("the message on Home", () => {
     expect(await campaignOnHome(phone)).toMatchObject({ id: second.id, surface: "sheet" });
   });
 
+  it("a pop-up comes back on every opening, past its cap and after being closed, until it ends", async () => {
+    await setFlag(t, "campaigns", true);
+    const member = await makeMember(t);
+    const phone = await memberClient(t, member.row.id);
+    const popup = await makeCampaign(t, { surface: "sheet", maxImpressionsPerMember: 1 });
+
+    for (let opening = 0; opening < 3; opening += 1) {
+      expect((await campaignOnHome(phone))?.id, `opening ${opening + 1}`).toBe(popup.id);
+      await report(phone, popup.id, "campaign_shown");
+      await report(phone, popup.id, "campaign_dismissed");
+    }
+
+    // ended: gone
+    await t.db.updateTable("campaigns").set({ ends_at: new Date(Date.now() - 60_000) }).where("id", "=", popup.id).execute();
+    expect(await campaignOnHome(phone)).toBeNull();
+  });
+
   it("is never there for the control group", async () => {
     await setFlag(t, "campaigns", true);
     const member = await makeMember(t);

@@ -239,7 +239,13 @@ describe("maintenance", () => {
 
   it("an admin can still sign in and switch it off", () => {
     const stillOpen = (Object.entries(ROUTES) as [RouteId, RouteDef][]).filter(([, route]) => route.duringMaintenance).map(([id]) => id).sort();
-    expect(stillOpen).toEqual(["admin.setFlag", "auth.login", "auth.logout", "staff.login", "staff.logout", "staff.password", "staff.setStore"]);
+    // schema 9: a payment provider's notice settles money that already moved, maintenance or not
+    expect(stillOpen).toEqual(["admin.setFlag", "auth.login", "auth.logout", "staff.login", "staff.logout", "staff.password", "staff.setStore", "wallet.webhook"].concat(
+      // schema 10: Apple Wallet's own calls about a device (the passes track)
+      ["passes.appleLog", "passes.appleRegister", "passes.appleUnregister"],
+      // schema 11: an identity provider's notice settles a decision already taken
+      ["identity.webhook"],
+    ).sort());
   });
 });
 

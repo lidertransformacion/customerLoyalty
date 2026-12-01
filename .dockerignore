@@ -9,6 +9,8 @@
 !api/dist/**
 !api/migrations
 !api/migrations/**
+!api/src/passes/apple-model
+!api/src/passes/apple-model/**
 !web/dist
 !web/dist/**
 

@@ -20,7 +20,7 @@ import { sslConfig } from "./client";
  */
 
 /** The highest migration this build of the API was written against. `/api/health/ready` checks it. */
-export const EXPECTED_SCHEMA_VERSION = 7;
+export const EXPECTED_SCHEMA_VERSION = 11;
 
 /** Any constant works; it only has to be the same for every runner of this application. */
 const ADVISORY_LOCK_KEY = 5_407_112_026;

@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 
 import { moduleRoutes } from "../../http/route";
-import { issueResetCode, markIdSeen, resolveMember } from "./members";
+import { issueResetCode, markIdSeen, resolveMember, verifyIdentityInPerson } from "./members";
 import { registerPurchase, reverseCounterPurchase, today } from "./purchases";
 import { redeemAtTill, voidAtTill } from "./redeem";
 import { consumeHeldRedemption } from "./redemptions";
@@ -9,6 +9,7 @@ import {
   consumeRedemptionBody,
   idParam,
   idSeenBody,
+  identityInPersonBody,
   passwordResetBody,
   redeemBody,
   registerPurchaseBody,
@@ -24,7 +25,8 @@ import { searchMembers } from "./search";
  * The counter page (/barra): resolve a member (QR, typed cedula, or a QR expected after a name or
  * email search), register a receipt, reverse, hand over a reward held in the app, start and deliver
  * a reward with a QR read for it (`redeem.ts`), void a delivered one (lead or admin), mark the
- * cedula as seen, issue a reset code, and the list of today.
+ * cedula as seen, verify the identity in person (level 2, schema 11), issue a reset code, and the
+ * list of today.
  *
  * The door (`http/route.ts`) has already checked the session, the role, the store the session
  * works at, the feature flag, maintenance, the Idempotency-Key and the body. What the handlers
@@ -48,6 +50,7 @@ export const counterModule: FastifyPluginAsync = async (app) => {
 
   routes.handle("counter.resolve", { body: resolveBody }, resolveMember); // POST /counter/members/resolve
   routes.handle("counter.idSeen", { body: idSeenBody }, markIdSeen); // POST /counter/members/id-seen
+  routes.handle("counter.identityInPerson", { body: identityInPersonBody }, verifyIdentityInPerson); // POST /counter/members/identity-in-person
   routes.handle("counter.registerPurchase", { body: registerPurchaseBody }, registerPurchase); // POST /counter/purchases
   routes.handle("counter.reversePurchase", { params: idParam, body: reversePurchaseBody }, reverseCounterPurchase); // POST /counter/purchases/:id/reverse
   routes.handle("counter.consumeRedemption", { body: consumeRedemptionBody }, consumeHeldRedemption); // POST /counter/redemptions/consume

@@ -162,6 +162,8 @@ export function afterRefusal(error: Pick<ApiFailure, "code">): "rescan" | "lost"
     case "presence_used":
     case "presence_invalid":
     case "presence_mismatch":
+    // schema 10: the Wallet card was read to redeem; the app's own QR is needed
+    case "card_code_not_for_redeem":
       return "rescan";
     case "member_ref_expired":
     case "member_ref_invalid":

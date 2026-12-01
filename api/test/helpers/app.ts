@@ -7,6 +7,9 @@ import type { ClaudePort } from "../../src/ai/claude";
 import { buildApp } from "../../src/app";
 import type { Env } from "../../src/env";
 import type { AppContext } from "../../src/http/context";
+import type { IdentityProvider } from "../../src/identity/types";
+import type { PaymentProvider } from "../../src/payments/types";
+import type { PassSenders } from "../../src/passes";
 import { createPasswordHasher, type PasswordHasher } from "../../src/lib/password";
 import { sessionCookieName, type SessionKind } from "../../src/lib/session";
 import { createTestDatabase, type TestDatabase } from "./db";
@@ -95,6 +98,21 @@ export type TestAppOptions = {
    * the AI layer passes a fake (`test/helpers/claude.ts`); no test ever reaches the network.
    */
   claude?: ClaudePort | null;
+  /**
+   * Schema 9: the wallet's payment provider. Left out: from the environment (`PAYMENTS_PROVIDER`,
+   * none in tests unless a test sets it). A test of the webhook passes a fake that signs its notices.
+   */
+  payments?: PaymentProvider | null;
+  /**
+   * Schema 10: Apple's push and Google's Wallet API. Default: none (nothing is sent, nothing reaches
+   * a network). A test of the updates passes fakes that record what would have been sent.
+   */
+  passSenders?: PassSenders;
+  /**
+   * Schema 11: the identity provider. Left out: from the environment (`IDENTITY_PROVIDER`, none in
+   * tests unless a test sets it). A test of the webhook passes a fake that signs its notices.
+   */
+  identity?: IdentityProvider | null;
 };
 
 let clientCounter = 0;
@@ -128,6 +146,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     logStream: { write: (line) => void lines.push(line) },
     ...(options.extend ? { extend: options.extend } : {}),
     claude: options.claude ?? null,
+    ...(options.payments !== undefined ? { payments: options.payments } : {}),
+    passSenders: options.passSenders ?? { apns: null, google: null },
+    ...(options.identity !== undefined ? { identity: options.identity } : {}),
     // backoff without waiting
     aiSleep: async () => undefined,
   });

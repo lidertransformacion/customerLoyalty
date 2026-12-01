@@ -7,6 +7,7 @@ import { TYPED_CEDULA_MISSES_PER_HOUR } from "@/src/data/rules";
 import type { Db } from "../../db/client";
 import { lockMember, withTransaction, type Queryable, type Trx } from "../../db/tx";
 import type { MemberRow } from "../../db/types";
+import { raiseToLevelTwo } from "../../domain/identity";
 import { cedulaMatchesMember, findMemberByCedula, findMemberById } from "../../domain/members";
 import { expireStaleRedemptions, settleRedemptions } from "../../domain/redemptions";
 import { issuePasswordReset } from "../../domain/resets";
@@ -15,9 +16,11 @@ import { requestOrigin, type AuthedStaff } from "../../http/auth";
 import type { AppContext } from "../../http/context";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
-import { isCandidateRef, type PresenceVia } from "../../lib/countertoken";
+import { isCandidateRef, tokenProof, type PresenceVia } from "../../lib/countertoken";
 import { apiError } from "../../lib/errors";
 import { revokeAllSessions } from "../../lib/session";
+import { isCardCode } from "../../passes/cardcode";
+import { passBySerial, revokeCardCode } from "../../passes/store";
 import { addHours } from "../../lib/time";
 import { counterMemberView, memberNow, storeOf } from "./view";
 
@@ -39,7 +42,7 @@ import { counterMemberView, memberNow, storeOf } from "./view";
  * resolve uses the contract's own words (`ResolvePurpose`: `identify`, `redeem`), so one line of
  * the audit log reads the same whether the member was found by the QR or by the number.
  */
-type CedulaPurpose = Extract<ResolvePurpose, "identify"> | "id_seen" | "password_reset";
+type CedulaPurpose = Extract<ResolvePurpose, "identify"> | "id_seen" | "identity_in_person" | "password_reset";
 
 /**
  * One request at a time per staff member. `FOR NO KEY UPDATE` on their own row: it makes two
@@ -126,6 +129,21 @@ function expectedMember(ctx: AppContext, expect: string, holder: { staffId: stri
 }
 
 /**
+ * The member behind a Wallet card code (`BRJ1.`, schema 10). `403 feature_off` while the
+ * `wallet_passes` flag is off; `400 token_invalid` when it is not ours (altered, or this server
+ * has no `WALLET_CARD_CODE_SECRET`) or was revoked (its version is behind the card's). `proof` is
+ * the code's own, like a counter token's, though it never reaches a presence: only identify uses it.
+ */
+async function verifyCardCode(ctx: AppContext, text: string): Promise<{ memberId: string; proof: Buffer }> {
+  await ctx.flags.assertOn("wallet_passes");
+  const read = ctx.passes.cardCodes?.read(text) ?? null;
+  if (!read) throw apiError("token_invalid");
+  const pass = await passBySerial(ctx.db, read.serial);
+  if (!pass || pass.code_version !== read.version) throw apiError("token_invalid");
+  return { memberId: pass.member_id, proof: tokenProof(text.trim().toUpperCase()) };
+}
+
+/**
  * `POST /counter/members/resolve`
  *
  * - `{ cedula }`: exact match on the keyed hash, as before. Never a presenceRef.
@@ -143,17 +161,20 @@ export const resolveMember: Handler<"counter.resolve"> = async ({ staff, storeId
   let member: MemberRow;
   let identifiedBy: IdentifiedBy;
   let purpose: ResolvePurpose = "identify";
-  let qr: { proof: Buffer; via: PresenceVia; input: ScanInput; matched: boolean | null } | null = null;
+  let qr: { proof: Buffer; via: PresenceVia; input: ScanInput; matched: boolean | null; card: boolean } | null = null;
 
   if ("token" in body) {
     purpose = body.purpose ?? "identify";
+    const card = isCardCode(body.token);
+    // the Wallet card is static: it identifies and earns, it never pays for a reward (schema 10)
+    if (card && purpose === "redeem") throw apiError("card_code_not_for_redeem");
     // a code shown to earn never silently becomes the authority to spend: the till says so, and both switches must be on
     if (purpose === "redeem") {
       await ctx.flags.assertOn("redeem");
       await ctx.flags.assertOn("counter_redeem");
     }
-    // `400 token_invalid` or `410 token_expired`
-    const { memberId, proof } = ctx.tokens.verifyCounterToken(body.token, now);
+    // `400 token_invalid` or `410 token_expired`; a card code: `400 token_invalid` when altered or revoked
+    const { memberId, proof } = card ? await verifyCardCode(ctx, body.token) : ctx.tokens.verifyCounterToken(body.token, now);
     const input: ScanInput = body.input ?? "camera";
     const expected = body.expect === undefined ? null : expectedMember(ctx, body.expect, holder, now);
     if (expected && expected.memberId !== memberId) {
@@ -163,7 +184,7 @@ export const resolveMember: Handler<"counter.resolve"> = async ({ staff, storeId
         target: { type: "member", id: expected.memberId },
         storeId,
         ...requestOrigin(request),
-        details: { identifiedBy: "qr", found: true, matched: false, purpose, via: expected.via, input },
+        details: { identifiedBy: "qr", found: true, matched: false, purpose, via: expected.via, input, ...(card ? { card: true } : {}) },
       });
       throw apiError("presence_mismatch");
     }
@@ -172,7 +193,7 @@ export const resolveMember: Handler<"counter.resolve"> = async ({ staff, storeId
     if (!found) throw apiError("token_invalid");
     member = found;
     identifiedBy = "qr";
-    qr = { proof, via: expected?.via ?? "scan", input, matched: expected ? true : null };
+    qr = { proof, via: expected?.via ?? "scan", input, matched: expected ? true : null, card };
   } else {
     const by: Acting = { ctx, staff, storeId, request, now };
     const found = await withStaffTurn(ctx.db, staff.id, (trx) => memberByTypedCedula(trx, by, body.cedula, "identify", now));
@@ -184,7 +205,7 @@ export const resolveMember: Handler<"counter.resolve"> = async ({ staff, storeId
   // a hold whose ten minutes ran out gives its cerezas back before the counter reads the balance
   if (await settleRedemptions(ctx.db, member.id, now)) member = await memberNow(ctx.db, member.id);
 
-  const ref = ctx.tokens.issueMemberRef({ memberId: member.id, staffId: staff.id, storeId, identifiedBy }, now);
+  const ref = ctx.tokens.issueMemberRef({ memberId: member.id, staffId: staff.id, storeId, identifiedBy, card: qr?.card ?? false }, now);
   const presence =
     qr && purpose === "redeem"
       ? ctx.tokens.issuePresenceRef({ memberId: member.id, staffId: staff.id, storeId, proof: qr.proof, via: qr.via, input: qr.input }, now)
@@ -200,6 +221,8 @@ export const resolveMember: Handler<"counter.resolve"> = async ({ staff, storeId
       found: true,
       purpose,
       ...(qr ? { via: qr.via, input: qr.input } : {}),
+      // schema 10: read from the Wallet card, not the app
+      ...(qr?.card ? { card: true } : {}),
       ...(qr && qr.matched !== null ? { matched: qr.matched } : {}),
     },
   });
@@ -254,6 +277,55 @@ export const markIdSeen: Handler<"counter.idSeen"> = async ({ staff, storeId, bo
 };
 
 /**
+ * `POST /counter/members/identity-in-person` (lead or admin, flag `identity_verification`, schema
+ * 11): verification level 2 without biometrics (Decreto 1377 de 2013, art. 6). The lead holds the
+ * physical cédula, ticks that it is an original and that its photo is the person in front of them,
+ * and types its number; it must hash to the account's `cedula_hmac` (`422 cedula_mismatch`
+ * otherwise, counted in the same hourly allowance of misses as a typed cedula). Level 2 is set
+ * once, with `member.identity_verified` (`method: "in_person"`, the staff member and the store);
+ * a member already at level 2 is answered as is. The cédula, never seen before at the counter,
+ * also counts as seen (level 1's fields), since it was.
+ */
+export const verifyIdentityInPerson: Handler<"counter.identityInPerson"> = async ({ staff, storeId, body, ctx, now, request }) => {
+  if (!(body.checks.originalDocument && body.checks.photoMatches)) throw apiError("checks_incomplete");
+  const ref = ctx.tokens.verifyMemberRef(body.memberRef, { staffId: staff.id, storeId }, now);
+  const store = await storeOf(ctx.db, storeId);
+  const flags = await ctx.flags.all();
+  const by: Acting = { ctx, staff, storeId, request, now };
+
+  const view = await withStaffTurn(ctx.db, staff.id, async (trx) => {
+    await assertTypedCedulaAllowed(trx, staff.id, now);
+    const member = await lockMember(trx, ref.memberId);
+    if (!cedulaMatchesMember(ctx.env.cedulaHmacKey, body.cedula, member)) {
+      // returned, not thrown: the line must be committed for the allowance to count it
+      await auditMiss(trx, by, "identity_in_person", member.id);
+      return null;
+    }
+    if (member.status !== "active") throw apiError("account_suspended");
+    assertNotOwnAccount(staff, member);
+    const raised = await raiseToLevelTwo(trx, member, "in_person", now);
+    // after the raise: the database's check ties level 1 to `id_seen_at`, and level 2 to nothing
+    if (member.id_seen_at === null) {
+      await trx.updateTable("members").set({ id_seen_at: now, id_seen_by: staff.id, id_seen_store_id: storeId }).where("id", "=", member.id).execute();
+    }
+    if (raised) {
+      await audit(trx, {
+        action: "member.identity_verified",
+        actor: { type: "staff", id: staff.id, role: staff.role },
+        target: { type: "member", id: member.id },
+        storeId,
+        ...requestOrigin(request),
+        at: now,
+        details: { method: "in_person", identifiedBy: ref.identifiedBy, previousLevel: member.verification_level, level: 2, checks: body.checks },
+      });
+    }
+    return counterMemberView(trx, await memberNow(trx, member.id), store, now, flags);
+  });
+  if (!view) throw apiError("cedula_mismatch");
+  return { member: view };
+};
+
+/**
  * `POST /counter/password-resets` (lead or admin): a single-use code, never a password.
  * The account is the one behind the cedula typed from the document; issuing closes every session
  * of the member at once (a lost phone is signed out now, not when the code is used). The new
@@ -283,13 +355,15 @@ export const issueResetCode: Handler<"counter.passwordReset"> = async ({ staff, 
       now,
     });
     const sessionsClosed = await revokeAllSessions(trx, { memberId: member.id }, "password_reset_issued", now);
+    // a lost phone takes its Wallet card with it: the card code printed on it stops working (schema 10)
+    const cardCodeRevoked = await revokeCardCode(trx, member.id);
     await audit(trx, {
       action: "member.password_reset_issued",
       actor: { type: "staff", id: staff.id, role: staff.role },
       target: { type: "member", id: member.id },
       storeId,
       ...requestOrigin(request),
-      details: { resetId: reset.id, checks, expiresAt: reset.expiresAt.toISOString(), sessionsClosed },
+      details: { resetId: reset.id, checks, expiresAt: reset.expiresAt.toISOString(), sessionsClosed, ...(cardCodeRevoked ? { cardCodeRevoked } : {}) },
     });
     return { code: reset.code, expiresAt: reset.expiresAt.toISOString(), memberFirstName: counterName(member.name).firstName };
   });

@@ -1,12 +1,15 @@
 import {
   REQUIRED_CONSENT_PURPOSES,
   TASTE_QUESTIONS,
+  type AnyConsentPurpose,
   type ConsentPurpose,
   type MemberPurchaseView,
   type StoredMemberEvent,
   type TasteAnswerView,
   type TasteQuestion,
 } from "@/src/contract/api";
+
+import { IDENTITY_CONSENT_VERSION } from "@/src/data/rules";
 
 import { withMemberLock, type Queryable, type Trx } from "../../db/tx";
 import type { MemberRow } from "../../db/types";
@@ -79,13 +82,21 @@ export const updateMe: Handler<"me.update"> = async ({ member, body, ctx, now, r
  * usage events tied to the member and (schema 6) their AI profile. Order lines and ratings stay
  * (they are the record of a visit), but nothing reads them for the AI profile without the consent.
  * The consent rows themselves stay, as the proof of both answers.
+ *
+ * Schema 11, `biometrics`: only withdrawn here (`granted: false`, a row naming the consent text
+ * version). It is granted by starting an identity check (`POST /me/identity/sessions`), with the
+ * text in front of the member; `granted: true` here is `422 consent_required`. Libertario keeps no
+ * biometric data (the provider does, under its retention settings), so the withdrawal stops new
+ * checks without a new consent and erases nothing here; a verification level already reached stays.
  */
 export const setConsent: Handler<"me.setConsent"> = async ({ member, params, body, ctx, now, request }) => {
-  const purpose: ConsentPurpose = params.purpose;
+  const purpose: AnyConsentPurpose = params.purpose;
   // the required box is the condition of having an account: it is not withdrawn from a toggle
-  if ((REQUIRED_CONSENT_PURPOSES as readonly ConsentPurpose[]).includes(purpose)) {
+  if ((REQUIRED_CONSENT_PURPOSES as readonly AnyConsentPurpose[]).includes(purpose)) {
     throw apiError("consent_required", { fields: { purpose: "required" } });
   }
+  const biometrics = purpose === "biometrics";
+  if (biometrics && body.granted) throw apiError("consent_required", { fields: { purpose: "identity_start" } });
 
   const policy = await currentPolicy(ctx.db, now);
   // A consent row must name the text it answers; without a published policy there is none. The
@@ -115,6 +126,7 @@ export const setConsent: Handler<"me.setConsent"> = async ({ member, params, bod
         ip_prefix: origin.ipPrefix,
         user_agent: origin.userAgent,
         created_at: now,
+        ...(biometrics ? { text_version: IDENTITY_CONSENT_VERSION } : {}),
       })
       .execute();
 

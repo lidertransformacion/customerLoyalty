@@ -169,6 +169,9 @@ function register(
       const result = await handler(input as never);
       // a session opened inside the handler's transaction gets its cookie only now that it stands
       commitSessionCookies(request, reply);
+      // A handler that answered by itself (Apple Wallet's web service: 200 or 201 for a
+      // registration, 204 when no pass changed, 304 when the pass did not) is left as it answered.
+      if (reply.sent) return reply;
       if (def.status === 204 || result === undefined) return reply.code(def.status === 204 ? 204 : def.status).send();
       return reply.code(def.status).send(result);
     },

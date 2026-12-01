@@ -87,7 +87,31 @@ export type Level = "rumbo" | "travesia" | "origen";
 
 export const LEVELS: readonly Level[] = ["rumbo", "travesia", "origen"];
 
-export type StoreId = "zona-g" | "calle-93" | "calle-85" | "usaquen";
+/**
+ * Schema 11: loading the prepaid balance asks for verification level 2 (identity checked with a
+ * provider, or in person at a store with the physical cédula). Money only goes into accounts whose
+ * owner is known.
+ */
+export const WALLET_MIN_VERIFICATION_LEVEL = 2;
+
+/** The houses of Colombia (migration 0008): Bogotá and Medellín open, Cartagena listed but not launched. */
+export type StoreId =
+  | "zona-g"
+  | "calle-93"
+  | "calle-85"
+  | "usaquen"
+  | "calle-109"
+  | "calle-122"
+  | "specialized"
+  | "adidas"
+  | "calle-79"
+  | "calle-140"
+  | "salitre"
+  | "ciudad-del-rio"
+  | "laureles"
+  | "manila"
+  | "provenza"
+  | "getsemani";
 
 export type Store = {
   id: StoreId;
@@ -103,6 +127,18 @@ export const STORES: readonly Store[] = [
   { id: "calle-93", nearby: false },
   { id: "calle-85", nearby: false },
   { id: "usaquen", nearby: false },
+  { id: "calle-109", nearby: false },
+  { id: "calle-122", nearby: false },
+  { id: "specialized", nearby: false },
+  { id: "adidas", nearby: false },
+  { id: "calle-79", nearby: false },
+  { id: "calle-140", nearby: false },
+  { id: "salitre", nearby: false },
+  { id: "ciudad-del-rio", nearby: false },
+  { id: "laureles", nearby: false },
+  { id: "manila", nearby: false },
+  { id: "provenza", nearby: false },
+  { id: "getsemani", nearby: false },
 ];
 
 export const INITIAL_STORE: StoreId = "calle-93";
@@ -885,3 +921,34 @@ export const LEVEL_TIERS: Readonly<Record<Level, readonly Tier[]>> = {
   travesia: ["plata"],
   origen: ["oro", "negra"],
 };
+
+/* ---------- the wallet (schema 9): timings of a top-up. The amounts are WALLET_LIMITS in the contract. ---------- */
+
+/**
+ * A top-up still `created` or `pending` this long after it started is given up on (`expired`) the
+ * next time anyone reads it, after asking the provider once more. A late APPROVED from the provider
+ * still credits it: the money moved.
+ */
+export const TOPUP_PENDING_EXPIRY_MINUTES = 60;
+/** Reading a pending top-up asks the provider at most this often (the app polls it). */
+export const TOPUP_POLL_MIN_SECONDS = 5;
+/** How long the server keeps the provider's list of PSE banks. */
+export const PSE_BANKS_CACHE_MINUTES = 5;
+
+/* ---------- identity verification (schema 11): verification level 2 ---------- */
+
+/**
+ * The version of the biometric consent text (`copy.identity.consentText`). A change of that text is
+ * a new version here: `identity.start` refuses an older one (`422 consent_required`) and the app
+ * shows the new text again. Recorded in the `consents` row (`text_version`) and on the session.
+ */
+export const IDENTITY_CONSENT_VERSION = "biometria-2026-12-01";
+/** Identity checks a member may start per Bogotá day: each one costs money at the provider. A start the provider refused (nothing created there) does not count. */
+export const IDENTITY_ATTEMPTS_PER_DAY = 3;
+/**
+ * A session still open this long after it started is given up on (`expired`) the next time anyone
+ * reads it, after asking the provider once more. A later decision from the provider still settles it.
+ */
+export const IDENTITY_SESSION_EXPIRY_MINUTES = 60;
+/** Reading an open session asks the provider at most this often (the app polls it every 4 s). */
+export const IDENTITY_POLL_MIN_SECONDS = 5;

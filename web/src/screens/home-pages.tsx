@@ -36,7 +36,7 @@ import "./home.css";
  */
 
 /** A page opened from Home: the way back to «Para ti», the title, and the page. */
-function HomePage({ testId, title, note, children, below }: { testId: string; title: string; note?: string; children: ReactNode; /** Sheets and overlays, outside the scroll. */ below?: ReactNode }) {
+export function HomePage({ testId, title, note, children, below }: { testId: string; title: string; note?: string; children: ReactNode; /** Sheets and overlays, outside the scroll. */ below?: ReactNode }) {
   const copy = useCopy();
   const navigate = useNavigate();
   return (
@@ -144,6 +144,37 @@ export function MyBrujulaScreen() {
           }}
           onLevels={() => navigate("/tarjeta")}
         />
+        {/* the second row, under QR, balance and levels: «Recargar», and two more on their way */}
+        <div className="quick-actions card-actions-2" role="group" aria-label={copy.topup.button} data-testid="card-actions-2">
+          <Press className="quick-action" onClick={() => navigate("/home/recargar")} data-testid="card-go-topup">
+            <span className="quick-action-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2.8" y="6" width="18.4" height="13" rx="2.6" />
+                <path d="M2.8 10h18.4M16 15h2.2" />
+                <path d="M12 2.5v4.5M9.8 4.6 12 2.5l2.2 2.1" />
+              </svg>
+            </span>
+            <span className="quick-action-label">{copy.topup.button}</span>
+          </Press>
+          <Press className="quick-action locked" disabled aria-disabled="true" aria-label={`${copy.topup.soon} · ${copy.topup.soonHint}`} data-testid="card-soon-1">
+            <span className="quick-action-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5.5" y="10.5" width="13" height="9.5" rx="2.4" />
+                <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+              </svg>
+            </span>
+            <span className="quick-action-label">{copy.topup.soon}</span>
+          </Press>
+          <Press className="quick-action locked" disabled aria-disabled="true" aria-label={`${copy.topup.soon} · ${copy.topup.soonHint}`} data-testid="card-soon-2">
+            <span className="quick-action-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5.5" y="10.5" width="13" height="9.5" rx="2.4" />
+                <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+              </svg>
+            </span>
+            <span className="quick-action-label">{copy.topup.soon}</span>
+          </Press>
+        </div>
         {/* the card's compact progress line, to «Tu tarjeta» */}
         <div className="home-tier-slot" data-testid="home-tier-slot">
           {tierLine ? (
@@ -156,9 +187,91 @@ export function MyBrujulaScreen() {
         </div>
       </div>
 
+      {/* the card in the phone's wallet */}
+      <WalletPasses />
+
       {/* the logbook, as a page of a passport */}
       <Logbook stamps={account.stamps} log={account.stampLog} />
     </HomePage>
+  );
+}
+
+/* ---------- the card in Apple Wallet and Google Wallet ---------- */
+
+/** Which wallet the phone has: Apple's on iPhone and iPad, Google's on Android, both elsewhere. */
+function walletsFor(userAgent: string): ("apple" | "google")[] {
+  if (/iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && navigator.maxTouchPoints > 1)) return ["apple"];
+  if (/Android/i.test(userAgent)) return ["google"];
+  return ["apple", "google"];
+}
+
+/**
+ * «Lleva tu tarjeta en el Wallet»: the card as an Apple Wallet pass or a Google Wallet loyalty card.
+ * The server says which it can issue (`passes.get`); while neither is configured, or the
+ * `wallet_passes` flag is off, the buttons wait with «Próximamente». Before launch the two buttons
+ * must be the official badges (Apple's «Add to Apple Wallet», Google's «Add to Google Wallet»).
+ */
+function WalletPasses() {
+  const copy = useCopy();
+  const p = copy.passes;
+  const [available, setAvailable] = useState<{ apple: boolean; google: boolean } | null>(null);
+  const [busy, setBusy] = useState<"apple" | "google" | null>(null);
+  const [problem, setProblem] = useState(false);
+  const wallets = useMemo(() => walletsFor(navigator.userAgent), []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.call("passes.get", { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      setAvailable(result.ok ? { apple: result.data.passes.apple.available, google: result.data.passes.google.available } : { apple: false, google: false });
+    });
+    return () => controller.abort();
+  }, []);
+
+  const open = async (wallet: "apple" | "google") => {
+    haptics.select();
+    setProblem(false);
+    if (wallet === "apple") {
+      // the signed .pkpass, straight from the API with the member's cookie: Safari offers «Add to Apple Wallet»
+      window.location.assign("/api/v1/me/passes/apple");
+      return;
+    }
+    setBusy("google");
+    const result = await api.call("passes.google");
+    setBusy(null);
+    if (result.ok) window.location.assign(result.data.url);
+    else setProblem(true);
+  };
+
+  const any = !!available && (available.apple || available.google);
+  return (
+    <section className="wp" data-testid="wallet-passes">
+      <div className="wp-head">
+        <span className="wp-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="3" />
+            <path d="M3 9.5h18M15.5 14.5h2.5" />
+          </svg>
+        </span>
+        <div>
+          <div className="wp-title">{p.title}</div>
+          <div className="wp-lead">{p.lead}</div>
+        </div>
+      </div>
+      <div className="wp-buttons">
+        {wallets.map((wallet) => {
+          const on = !!available?.[wallet];
+          return (
+            <Press key={wallet} className={on ? "wp-button" : "wp-button off"} disabled={!on || busy !== null} onClick={() => void open(wallet)} data-testid={`wallet-pass-${wallet}`} data-available={on ? "1" : "0"}>
+              <span className="wp-button-mark" aria-hidden="true">{wallet === "apple" ? "" : "G"}</span>
+              {busy === wallet ? p.opening : wallet === "apple" ? p.apple : p.google}
+            </Press>
+          );
+        })}
+      </div>
+      {available && !any ? <div className="wp-note" data-testid="wallet-passes-soon">{p.soon}</div> : null}
+      {problem ? <div className="wp-note bad">{p.failed}</div> : null}
+    </section>
   );
 }
 
@@ -435,7 +548,7 @@ export function RewardsScreen() {
 
         {/* the prepaid balance, once the house switches it on */}
         {walletOn ? (
-          <Press quiet onClick={() => navigate("/wallet")} data-testid="open-wallet" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 18 }}>
+          <Press quiet onClick={() => navigate("/home/recargar")} data-testid="open-wallet" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 18 }}>
             <Glass flat style={{ padding: 14, background: "rgba(122,67,40,0.08)", display: "flex", alignItems: "center", gap: 14 }}>
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--roast)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="6" width="18" height="13" rx="3" />

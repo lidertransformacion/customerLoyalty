@@ -28,6 +28,8 @@ export const FLAG_KEYS = [
   "wallet",
   /** Online payments (PSE, cards) through a provider. */
   "payments",
+  /** The member's card in Apple Wallet and Google Wallet (schema 10). */
+  "wallet_passes",
   /** Ordering from the table or for pickup. */
   "table_order",
   /** Identity verification with a provider (verification level 2). */
@@ -98,6 +100,7 @@ export const FLAG_DEFAULTS: Flags = {
   courtesies: false,
   wallet: false,
   payments: false,
+  wallet_passes: false,
   table_order: false,
   identity_verification: false,
   leal_migration: false,

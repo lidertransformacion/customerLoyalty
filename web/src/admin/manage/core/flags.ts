@@ -12,7 +12,7 @@ export const FLAG_GROUPS: readonly { id: FlagGroup; keys: readonly FlagKey[] }[]
   { id: "system", keys: ["maintenance"] },
   { id: "program", keys: ["signup_open", "invite_required", "earn_counter", "grain_at_counter", "redeem", "counter_redeem", "counter_search"] },
   { id: "data", keys: ["profile_details", "events_capture", "personalisation", "taste_questions", "feedback", "ai_recommendations", "ai_sentiment"] },
-  { id: "later", keys: ["campaigns", "courtesies", "wallet", "payments", "table_order", "identity_verification", "leal_migration"] },
+  { id: "later", keys: ["campaigns", "courtesies", "wallet", "payments", "wallet_passes", "table_order", "identity_verification", "leal_migration"] },
 ];
 
 /** These ask in a sheet before they change (spec 5.4). */

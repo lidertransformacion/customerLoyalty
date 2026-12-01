@@ -4,10 +4,13 @@ import type { AiService } from "../ai/service";
 import type { Db } from "../db/client";
 import type { Env } from "../env";
 import type { CounterTokens } from "../lib/countertoken";
+import type { IdentityProvider } from "../identity/types";
 import type { FlagStore } from "../lib/flags";
 import type { PasswordHasher } from "../lib/password";
+import type { PassService } from "../passes";
 import type { IpRateLimiter } from "../lib/ratelimit";
 import type { Clock } from "../lib/time";
+import type { PaymentProvider } from "../payments/types";
 
 /**
  * Everything a handler needs that is not in the request: one object, built once at boot
@@ -25,6 +28,12 @@ export type AppContext = {
   clock: Clock;
   /** Schema 6: the AI layer (Claude, server side). Without a key it answers with the rules only. */
   ai: AiService;
+  /** Schema 9: the wallet's payment provider (`PAYMENTS_PROVIDER`), or null when none is configured. */
+  payments: PaymentProvider | null;
+  /** Schema 10: the card in Apple Wallet and Google Wallet, and the card code of the counter. */
+  passes: PassService;
+  /** Schema 11: the identity provider (`IDENTITY_PROVIDER`), or null when none is configured. */
+  identity: IdentityProvider | null;
 };
 
 declare module "fastify" {
@@ -32,6 +41,10 @@ declare module "fastify" {
     ctx: AppContext;
     /** Route ids of the contract that have a handler or a stub. Checked against `ROUTES` at boot. */
     contractRoutes: Map<RouteId, { implemented: boolean }>;
+  }
+  interface FastifyRequest {
+    /** The body exactly as it arrived, kept only for the providers' webhooks (`wallet.webhook`, `identity.webhook`): their signature is over these bytes. */
+    rawBody?: string;
   }
   interface FastifyContextConfig {
     /** Set on every route registered from the contract. */

@@ -1,24 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { catalogFor, cityById, translateCatalog, type Catalog, type CityId } from "../core/catalog";
+import { catalogFor, cityById, isLaunched, translateCatalog, type Catalog, type CityId } from "../core/catalog";
 import { cityFromHint, cityFromPosition, fetchIpHint } from "../core/geo";
-import type { LatLng } from "../core/stores";
+import { STORE_GEO, type LatLng } from "../core/stores";
 import { useLocale } from "../i18n";
 
 const CITY_KEY = "libertario-city-v1";
 
 /** Which city each house belongs to, so a table QR with `?sede=` also picks the menu. */
 const STORE_CITY: Record<string, CityId> = {
-  "zona-g": "bogota",
-  "calle-93": "bogota",
-  "calle-85": "bogota",
-  usaquen: "bogota",
   bogota: "bogota",
   medellin: "medellin",
-  provenza: "medellin",
-  laureles: "medellin",
   cartagena: "cartagena",
-  getsemani: "cartagena",
+  ...Object.fromEntries(STORE_GEO.map((store) => [store.id, store.city])),
 };
 
 export type CitySource = "url" | "chosen" | "gps" | "ip" | "default";
@@ -80,8 +74,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   const placeFromPosition = useCallback(
     (position: LatLng) => {
+      // only a city where the app is open: a phone in Cartagena keeps the city it had
       const city = cityFromPosition(position);
-      if (city) setCity(city.id, "gps");
+      if (city && isLaunched(city.id)) setCity(city.id, "gps");
     },
     [setCity],
   );
@@ -93,7 +88,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     void fetchIpHint().then((hint) => {
       if (!alive || !hint) return;
       const city = cityFromHint(hint);
-      if (city) setCity(city.id, "ip");
+      if (city && isLaunched(city.id)) setCity(city.id, "ip");
       if (hint.country === "CL" && market.id !== "CL") setMarket("CL");
     });
     return () => {

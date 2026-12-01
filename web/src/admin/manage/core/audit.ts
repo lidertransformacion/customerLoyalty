@@ -59,6 +59,8 @@ export type AuditActionGroup = "member" | "counter" | "purchase" | "redemption" 
 
 const PREFIX_GROUP: Record<string, AuditActionGroup> = {
   member: "member",
+  // schema 11: a member's identity check
+  identity: "member",
   counter: "counter",
   purchase: "purchase",
   redemption: "redemption",

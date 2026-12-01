@@ -7,6 +7,7 @@ import {
   type CounterPasswordResetRequest,
   type CounterTodayQuery,
   type IdSeenRequest,
+  type IdentityInPersonRequest,
   type RegisterPurchaseRequest,
   type ResolveMemberRequest,
   type ReversePurchaseRequest,
@@ -40,6 +41,13 @@ const cedulaShape = z.strictObject({ cedula: zCedulaInput });
 export const resolveBody: z.ZodType<ResolveMemberRequest> = oneShapeOf<ResolveMemberRequest>((raw) => ("token" in raw ? tokenShape : cedulaShape));
 
 export const idSeenBody: z.ZodType<IdSeenRequest> = z.strictObject({ memberRef: zMemberRef, cedula: zCedulaInput });
+
+/** Schema 11. Booleans, both present; whether both are TRUE is `checks_incomplete`, said by the rule. */
+export const identityInPersonBody: z.ZodType<IdentityInPersonRequest> = z.strictObject({
+  memberRef: zMemberRef,
+  cedula: zCedulaInput,
+  checks: z.strictObject({ originalDocument: z.boolean(), photoMatches: z.boolean() }),
+});
 
 export const registerPurchaseBody: z.ZodType<RegisterPurchaseRequest> = z.strictObject({
   memberRef: zMemberRef,

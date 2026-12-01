@@ -41,7 +41,11 @@ export type AuditTargetType =
   /** 0006: a feedback alert (`feedback.alert_attended`); the id is the alert id. */
   | "feedback_alert"
   /** 0007: a version of the rules of the cards (`tier.config_changed`); the id is the version. */
-  | "tier_config";
+  | "tier_config"
+  /** 0009: a top-up of the wallet (`wallet.topup_*`); the id is the top-up id. */
+  | "topup"
+  /** 0011: an identity check at a provider (`identity.session_*`); the id is the session id. */
+  | "identity_session";
 
 export type AuditEntry = {
   action: AuditAction;

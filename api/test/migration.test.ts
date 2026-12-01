@@ -12,6 +12,8 @@ import {
   LEDGER_KINDS,
   MEMBER_EVENT_TYPES,
   PROFILE_CONSENT_PURPOSES,
+  IDENTITY_CONSENT_PURPOSES,
+  IDENTITY_REASONS,
   ORDER_CANCEL_REASONS,
   ORDER_MODES,
   ORDER_STATUSES,
@@ -20,6 +22,8 @@ import {
   REVERSAL_REASONS,
   STAFF_ROLES,
   TASTE_QUESTIONS,
+  TOPUP_METHODS,
+  TOPUP_STATUSES,
 } from "@/src/contract/api";
 import { FLAG_DEFAULTS } from "@/src/contract/flags";
 import { FEEDBACK_TOPICS, REWARD_IDS, STAMP_FAMILIES, STORES } from "@/src/data/rules";
@@ -100,7 +104,7 @@ describe("migration runner", () => {
   it("applied every migration in order and recorded each with a checksum", async () => {
     const rows = await database.db.selectFrom("schema_migrations").selectAll().orderBy("version").execute();
     expect(rows).toHaveLength(readMigrations(MIGRATIONS_DIR).length);
-    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(rows[0]).toMatchObject({ version: 1, name: "init" });
     expect(rows[1]).toMatchObject({ version: 2, name: "dashboard_counter_profile" });
     expect(rows[2]).toMatchObject({ version: 3, name: "debt_receipts_roles" });
@@ -176,6 +180,8 @@ describe("schema: every Monday table exists", () => {
     expect(result.rows.map((row) => row.table_name)).toEqual([
       "ai_batches",
       "ai_usage",
+      "apple_pass_devices",
+      "apple_pass_registrations",
       "audit_log",
       "auth_throttle",
       "campaign_events",
@@ -186,6 +192,8 @@ describe("schema: every Monday table exists", () => {
       "feedback",
       "feedback_alerts",
       "feedback_analyses",
+      "identity_events",
+      "identity_sessions",
       "invite_codes",
       "member_ai_profiles",
       "member_contacts",
@@ -197,6 +205,7 @@ describe("schema: every Monday table exists", () => {
       "order_lines",
       "orders",
       "password_resets",
+      "payment_events",
       "policies",
       "purchases",
       "redemptions",
@@ -211,6 +220,9 @@ describe("schema: every Monday table exists", () => {
       "tier_config_levels",
       "tier_configs",
       "tier_history",
+      "topups",
+      "wallet_ledger",
+      "wallet_passes",
     ]);
   });
 
@@ -220,6 +232,8 @@ describe("schema: every Monday table exists", () => {
        WHERE table_schema = 'public' AND column_name ILIKE '%cedula%' ORDER BY 1, 2
     `.execute(database.db);
     expect(result.rows.map((row) => `${row.table_name}.${row.column_name}`)).toEqual([
+      // 0011: a boolean (did the document's number hash to the account's), never a number
+      "identity_sessions.cedula_match",
       "members.cedula_hmac",
       "members.cedula_last4",
       "staff_users.cedula_hmac",
@@ -231,16 +245,20 @@ describe("schema: every Monday table exists", () => {
     expect(Object.fromEntries(rows.map((row) => [row.key, row.enabled]))).toEqual(FLAG_DEFAULTS);
   });
 
-  it("seeds the four houses the app knows, none of them a pilot store yet", async () => {
-    const rows = await database.db.selectFrom("stores").select(["id", "pilot", "active"]).orderBy("id").execute();
+  it("seeds every house the app knows (0001 and 0008), none a pilot store yet, Cartagena closed until it launches", async () => {
+    const rows = await database.db.selectFrom("stores").select(["id", "pilot", "active", "city"]).orderBy("id").execute();
     expect(rows.map((row) => row.id)).toEqual(STORES.map((store) => store.id).sort());
-    expect(rows.every((row) => !row.pilot && row.active)).toBe(true);
+    expect(rows.every((row) => !row.pilot)).toBe(true);
+    expect(rows.filter((row) => !row.active).map((row) => row.id)).toEqual(["getsemani"]);
+    expect(rows.filter((row) => row.city === "Medellín").map((row) => row.id)).toEqual(["ciudad-del-rio", "laureles", "manila", "provenza"]);
   });
 
   it("accepts every value the contract lists and refuses anything else", async () => {
     const checks: [string, string, readonly string[]][] = [
       // 0002 widened it: the sign-up and settings purposes, and the optional details
-      ["consents", "purpose", [...CONSENT_PURPOSES, ...PROFILE_CONSENT_PURPOSES]],
+      // 0011: and the biometric consent of identity verification
+      ["consents", "purpose", [...CONSENT_PURPOSES, ...PROFILE_CONSENT_PURPOSES, ...IDENTITY_CONSENT_PURPOSES]],
+      ["identity_sessions", "reason", IDENTITY_REASONS],
       ["cereza_ledger", "kind", LEDGER_KINDS],
       ["member_events", "type", MEMBER_EVENT_TYPES],
       ["purchases", "reversal_reason", REVERSAL_REASONS],
@@ -461,6 +479,8 @@ describe("the balance", () => {
     expect(triggers.rows).toEqual([
       { tgname: "cereza_ledger_apply", timing: "AFTER" },
       { tgname: "cereza_ledger_check", timing: "BEFORE" },
+      // 0010: queues the member's Wallet card (an UPDATE of wallet_passes, never of the balance)
+      { tgname: "cereza_ledger_wallet_pass", timing: "AFTER" },
     ]);
   });
 
@@ -700,7 +720,7 @@ describe("0002: dashboard, counter redemption, profile details", () => {
         VALUES (${memberId}, 'cappuccino', 300, ${crypto.randomUUID()}, now() + interval '10 minutes', 1)
       `.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7], current: 7 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], current: 11 });
       const redemption = await old.db.selectFrom("redemptions").selectAll().where("member_id", "=", memberId).executeTakeFirstOrThrow();
       expect(redemption).toMatchObject({ initiated_by: "member", value_cop: 12_500, cost_cop: null, presence_proof: null, voided_at: null });
       const row = await old.db.selectFrom("members").select(["name_folded", "gender", "birth_year", "demographics_asked_at"]).where("id", "=", memberId).executeTakeFirstOrThrow();
@@ -865,7 +885,7 @@ describe("0003: debt, receipts, the service role", () => {
       await purchase("367250330119", "posted", null); //   the standing one stays, nothing is burnt
       await purchase("367250330120", "reversed", 0);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7], current: 7 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11], current: 11 });
       const rows = await old.db.selectFrom("purchases").select(["receipt_ref", "status", "receipt_burnt"]).orderBy("receipt_ref").orderBy("status").execute();
       expect(rows).toEqual([
         { receipt_ref: "367250330118", status: "reversed", receipt_burnt: true },
@@ -928,7 +948,7 @@ describe("0007: the cards", () => {
       `.execute(old.db);
       const memberId = member.rows[0]?.id ?? "";
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7], current: 7 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11], current: 11 });
       expect(await old.db.selectFrom("member_tiers").select(["tier", "grace_until", "evaluated_on"]).where("member_id", "=", memberId).executeTakeFirstOrThrow()).toEqual({
         tier: "cafe",
         grace_until: null,
@@ -956,5 +976,193 @@ describe("0007: the cards", () => {
     } finally {
       await old.drop();
     }
+  });
+});
+
+describe("0009: the wallet", () => {
+  async function newTopup(member: string, overrides: Record<string, unknown> = {}) {
+    return database.db
+      .insertInto("topups")
+      .values({ member_id: member, reference: `R-${"ABCDEFGHJK"[Math.floor(Math.random() * 10)]}${crypto.randomUUID().replace(/[^2-9]/g, "").padEnd(5, "2").slice(0, 5)}`, amount_cop: 50_000, method: "card", provider: "sandbox", idempotency_key: crypto.randomUUID(), ...overrides } as never)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+
+  async function credit(member: string, topupId: string, delta: number, balanceAfter: number) {
+    return sql`
+      INSERT INTO wallet_ledger (member_id, delta_cop, balance_after_cop, kind, source_type, source_id, topup_id, actor_type)
+      VALUES (${member}, ${delta}, ${balanceAfter}, 'topup', 'topup', ${topupId}, ${topupId}, 'system')
+    `.execute(database.db);
+  }
+
+  it("takes exactly the contract's statuses and methods", async () => {
+    const result = await sql<{ name: string; definition: string }>`
+      SELECT c.conname AS name, pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
+       WHERE t.relname = 'topups' AND c.conname IN ('topups_status_check', 'topups_method_check')
+    `.execute(database.db);
+    const values = (name: string) => [...(result.rows.find((row) => row.name === name)?.definition ?? "").matchAll(/'([^']+)'::text/g)].map((match) => match[1]).sort();
+    expect(values("topups_status_check")).toEqual([...TOPUP_STATUSES].sort());
+    expect(values("topups_method_check")).toEqual([...TOPUP_METHODS].sort());
+  });
+
+  it("the wallet balance has one door, starts at zero and never leaves 0..2.000.000", async () => {
+    const member = await newMember();
+    expect(await failure(sql`UPDATE members SET wallet_balance_cop = 5000 WHERE id = ${member}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(
+      await failure(sql`INSERT INTO members (name, cedula_hmac, password_hash, wallet_balance_cop) VALUES ('X', ${Buffer.alloc(32, 7)}, 'x', 100)`.execute(database.db)),
+    ).toMatchObject({ code: "23001" });
+    const topup = await newTopup(member, { status: "pending", redirect_url: "https://pay.example/x", provider_ref: "p1" });
+    // not approved yet: no credit
+    expect(await failure(credit(member, topup.id, 50_000, 50_000))).toMatchObject({ code: "23514" });
+    await database.db.updateTable("topups").set({ status: "approved", settled_at: new Date() }).where("id", "=", topup.id).execute();
+    // the wrong amount, or a balance that does not follow: refused
+    expect(await failure(credit(member, topup.id, 40_000, 40_000))).toMatchObject({ code: "23514" });
+    expect(await failure(credit(member, topup.id, 50_000, 60_000))).toMatchObject({ code: "23514" });
+    await credit(member, topup.id, 50_000, 50_000);
+    expect((await database.db.selectFrom("members").select("wallet_balance_cop").where("id", "=", member).executeTakeFirstOrThrow()).wallet_balance_cop).toBe(50_000);
+    // once
+    expect(await failure(credit(member, topup.id, 50_000, 100_000))).toMatchObject({ code: "23505" });
+    // append-only
+    expect(await failure(sql`UPDATE wallet_ledger SET delta_cop = 1 WHERE member_id = ${member}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`DELETE FROM wallet_ledger WHERE member_id = ${member}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`TRUNCATE wallet_ledger`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`TRUNCATE payment_events`.execute(database.db))).toMatchObject({ code: "23001" });
+    // the ceiling
+    expect(
+      await failure(sql`
+        INSERT INTO wallet_ledger (member_id, delta_cop, balance_after_cop, kind, source_type, source_id, actor_type, note)
+        VALUES (${member}, 1960000, 2010000, 'adjustment', 'adjustment', ${crypto.randomUUID()}, 'system', 'prueba')`.execute(database.db)),
+    ).toMatchObject({ code: "23514" });
+  });
+
+  it("a top-up keeps what it is, moves forward only, and one is in flight per member", async () => {
+    const member = await newMember();
+    const topup = await newTopup(member);
+    // pending needs the page the member was sent to
+    expect(await failure(database.db.updateTable("topups").set({ status: "pending" }).where("id", "=", topup.id).execute())).toMatchObject({ code: "23514" });
+    await database.db.updateTable("topups").set({ status: "pending", redirect_url: "https://pay.example/y" }).where("id", "=", topup.id).execute();
+    expect(await failure(newTopup(member))).toMatchObject({ code: "23505" });
+    expect(await failure(database.db.updateTable("topups").set({ status: "created" }).where("id", "=", topup.id).execute())).toMatchObject({ code: "23001" });
+    expect(await failure(sql`UPDATE topups SET amount_cop = 1 WHERE id = ${topup.id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    await database.db.updateTable("topups").set({ status: "declined", settled_at: new Date() }).where("id", "=", topup.id).execute();
+    expect(await failure(database.db.updateTable("topups").set({ status: "approved" }).where("id", "=", topup.id).execute())).toMatchObject({ code: "23001" });
+    // settled, the next one may start
+    await newTopup(member);
+    // a card top-up carries no PSE fields
+    expect(await failure(newTopup(await newMember(), { bank_code: "1007" }))).toMatchObject({ code: "23514" });
+  });
+});
+
+describe("0010: the card in Apple Wallet and Google Wallet", () => {
+  async function newPass(member: string, serial = "ABCDEFGHIJKLMNOP") {
+    await database.db.insertInto("wallet_passes").values({ member_id: member, serial }).execute();
+  }
+
+  async function seq(member: string) {
+    const row = await database.db.selectFrom("wallet_passes").select(["change_seq", "synced_seq"]).where("member_id", "=", member).executeTakeFirstOrThrow();
+    return Number(row.change_seq) - Number(row.synced_seq);
+  }
+
+  it("seeds the wallet_passes flag, off", async () => {
+    const row = await database.db.selectFrom("feature_flags").select("enabled").where("key", "=", "wallet_passes").executeTakeFirstOrThrow();
+    expect(row.enabled).toBe(false);
+  });
+
+  it("a card keeps its member and serial, its code version only goes up, and the serial is 16 base32 characters", async () => {
+    const member = await newMember();
+    expect(await failure(newPass(member, "abc"))).toMatchObject({ code: "23514" });
+    await newPass(member, "QRSTUVWXYZ234567");
+    expect(await failure(sql`UPDATE wallet_passes SET serial = 'AAAAAAAAAAAAAAAA' WHERE member_id = ${member}`.execute(database.db))).toMatchObject({ code: "23001" });
+    await sql`UPDATE wallet_passes SET code_version = code_version + 1 WHERE member_id = ${member}`.execute(database.db);
+    expect(await failure(sql`UPDATE wallet_passes SET code_version = 1 WHERE member_id = ${member}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(newPass(await newMember(), "QRSTUVWXYZ234567"))).toMatchObject({ code: "23505" });
+  });
+
+  it("a ledger row, a stamp, a new card or a new name queue the member's card; nothing else does", async () => {
+    const member = await newMember();
+    await newPass(member, "MNOPQRSTUVWXYZ23");
+    expect(await seq(member)).toBe(0);
+    await post(member, 10, 10, crypto.randomUUID(), "welcome");
+    expect(await seq(member)).toBe(1);
+    await sql`
+      INSERT INTO stamps (member_id, family, stamp_key, fresh_until, rule_version)
+      VALUES (${member}, 'learn', 'learn:migration', now() + interval '1 day', 1)
+    `.execute(database.db);
+    expect(await seq(member)).toBe(2);
+    await sql`UPDATE member_tiers SET tier = 'plata' WHERE member_id = ${member}`.execute(database.db);
+    expect(await seq(member)).toBe(3);
+    await sql`UPDATE member_tiers SET tier = 'plata' WHERE member_id = ${member}`.execute(database.db);
+    await sql`UPDATE members SET locale = 'en' WHERE id = ${member}`.execute(database.db);
+    expect(await seq(member)).toBe(3);
+    await sql`UPDATE members SET name = 'Otra' WHERE id = ${member}`.execute(database.db);
+    expect(await seq(member)).toBe(4);
+    // the queue only moves forward, and sent never passes changed
+    expect(await failure(sql`UPDATE wallet_passes SET synced_seq = change_seq + 1 WHERE member_id = ${member}`.execute(database.db))).toMatchObject({ code: "23514" });
+    await sql`UPDATE wallet_passes SET synced_seq = change_seq WHERE member_id = ${member}`.execute(database.db);
+    expect(await failure(sql`UPDATE wallet_passes SET synced_seq = 0 WHERE member_id = ${member}`.execute(database.db))).toMatchObject({ code: "23001" });
+  });
+
+  it("a device's registrations go with it, and a registration names a real card", async () => {
+    const member = await newMember();
+    await newPass(member, "BCDEFGHIJKLMNOPQ");
+    await sql`INSERT INTO apple_pass_devices (device_id, push_token) VALUES ('dev1', ${"a".repeat(64)})`.execute(database.db);
+    expect(await failure(sql`INSERT INTO apple_pass_devices (device_id, push_token) VALUES ('dev2', ${"a".repeat(257)})`.execute(database.db))).toMatchObject({ code: "23514" });
+    await sql`INSERT INTO apple_pass_registrations (device_id, serial) VALUES ('dev1', 'BCDEFGHIJKLMNOPQ')`.execute(database.db);
+    expect(await failure(sql`INSERT INTO apple_pass_registrations (device_id, serial) VALUES ('dev1', 'ZZZZZZZZZZZZZZZZ')`.execute(database.db))).toMatchObject({ code: "23503" });
+    await sql`DELETE FROM apple_pass_devices WHERE device_id = 'dev1'`.execute(database.db);
+    expect((await sql`SELECT 1 FROM apple_pass_registrations WHERE device_id = 'dev1'`.execute(database.db)).rows).toHaveLength(0);
+  });
+});
+
+describe("0011: identity verification", () => {
+  async function newSession(member: string, values: Record<string, unknown> = {}) {
+    return database.db
+      .insertInto("identity_sessions")
+      .values({ member_id: member, provider: "sandbox", consent_version: "biometria-2026-12-01", idempotency_key: crypto.randomUUID(), expires_at: new Date(Date.now() + 3_600_000), ...values })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+
+  it("a biometric consent names its text; the other purposes need none", async () => {
+    const member = await newMember();
+    await sql`INSERT INTO policies (version, data_policy_url, terms_url, effective_from) VALUES ('mig-11', 'https://x.test/p', 'https://x.test/t', now()) ON CONFLICT DO NOTHING`.execute(database.db);
+    expect(await failure(sql`INSERT INTO consents (member_id, purpose, granted, policy_version, source) VALUES (${member}, 'biometrics', true, 'mig-11', 'settings')`.execute(database.db))).toMatchObject({ code: "23514" });
+    await sql`INSERT INTO consents (member_id, purpose, granted, policy_version, source, text_version) VALUES (${member}, 'biometrics', true, 'mig-11', 'settings', 'biometria-2026-12-01')`.execute(database.db);
+    await sql`INSERT INTO consents (member_id, purpose, granted, policy_version, source) VALUES (${member}, 'personalisation', true, 'mig-11', 'settings')`.execute(database.db);
+    expect(await failure(sql`UPDATE consents SET text_version = 'x' WHERE member_id = ${member}`.execute(database.db))).toMatchObject({ code: "23001" });
+  });
+
+  it("one open session per member; its status only moves forward; an approval carries a matching cédula", async () => {
+    const member = await newMember();
+    const session = await newSession(member);
+    expect(session.status).toBe("created");
+    expect(await failure(newSession(member))).toMatchObject({ code: "23505" });
+    await database.db.updateTable("identity_sessions").set({ status: "pending", provider_session_id: "p-1" }).where("id", "=", session.id).execute();
+    expect(await failure(database.db.updateTable("identity_sessions").set({ status: "created" }).where("id", "=", session.id).execute())).toMatchObject({ code: "23001" });
+    expect(await failure(database.db.updateTable("identity_sessions").set({ provider_session_id: "p-2" }).where("id", "=", session.id).execute())).toMatchObject({ code: "23001" });
+    expect(await failure(sql`UPDATE identity_sessions SET member_id = ${await newMember()} WHERE id = ${session.id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    // final needs its date, and an approval needs the cédula to have matched
+    expect(await failure(database.db.updateTable("identity_sessions").set({ status: "approved" }).where("id", "=", session.id).execute())).toMatchObject({ code: "23514" });
+    expect(await failure(database.db.updateTable("identity_sessions").set({ status: "approved", decided_at: new Date(), cedula_match: false }).where("id", "=", session.id).execute())).toMatchObject({ code: "23514" });
+    await database.db.updateTable("identity_sessions").set({ status: "resubmission" }).where("id", "=", session.id).execute();
+    await database.db.updateTable("identity_sessions").set({ status: "expired", decided_at: new Date() }).where("id", "=", session.id).execute();
+    // the provider's later word wins over the server's expiry
+    await database.db.updateTable("identity_sessions").set({ status: "approved", decided_at: new Date(), cedula_match: true }).where("id", "=", session.id).execute();
+    expect(await failure(database.db.updateTable("identity_sessions").set({ status: "declined" }).where("id", "=", session.id).execute())).toMatchObject({ code: "23001" });
+    // closed, the next one may start; a provider's id names one session
+    await newSession(member, { provider_session_id: "p-3" });
+    expect(await failure(newSession(await newMember(), { provider_session_id: "p-3" }))).toMatchObject({ code: "23505" });
+    expect(await failure(newSession(await newMember(), { reason: "bad_luck" }))).toMatchObject({ code: "23514" });
+  });
+
+  it("identity_events is append-only; members record how level 2 was reached, only at level 2", async () => {
+    await sql`INSERT INTO identity_events (provider, source, status) VALUES ('sandbox', 'poll', 'pending')`.execute(database.db);
+    expect(await failure(sql`UPDATE identity_events SET status = 'approved'`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`DELETE FROM identity_events`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`INSERT INTO identity_events (provider, source, signature_ok) VALUES ('sandbox', 'poll', true)`.execute(database.db))).toMatchObject({ code: "23514" });
+    const member = await newMember();
+    expect(await failure(sql`UPDATE members SET identity_verified_at = now(), identity_verified_via = 'provider' WHERE id = ${member}`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`UPDATE members SET verification_level = 2, identity_verified_at = now() WHERE id = ${member}`.execute(database.db))).toMatchObject({ code: "23514" });
+    await sql`UPDATE members SET verification_level = 2, identity_verified_at = now(), identity_verified_via = 'in_person' WHERE id = ${member}`.execute(database.db);
   });
 });

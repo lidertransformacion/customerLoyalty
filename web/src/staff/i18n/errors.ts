@@ -69,7 +69,11 @@ export const errors = {
     already_voided: "Ese canje ya estaba anulado.",
     presence_expired: "Pasaron más de tres minutos. Lee de nuevo el código del cliente.",
     presence_mismatch: "Ese código es de otra persona. Pídele al cliente que muestre el suyo.",
+    card_code_not_for_redeem:
+      "La tarjeta del Wallet sirve para identificar y sumar, no para canjear. Pídele al cliente que abra el QR de la app.",
     redemption_daily_limit: "Este cliente ya canjeó hoy. Es el tope del día.",
+    identity_already_verified: "La identidad de este cliente ya está verificada.",
+    identity_attempts_exhausted: "El cliente ya usó los intentos de verificación de hoy.",
     internal: "Algo falló de nuestro lado. Intenta de nuevo; si sigue, avísale a quien administra el equipo.",
     not_implemented: "Esto todavía no está disponible.",
     maintenance: "Brújula está en mantenimiento: por ahora no se puede registrar ni cambiar nada.",

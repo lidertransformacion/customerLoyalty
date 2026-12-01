@@ -149,11 +149,20 @@ export function tokenProof(canonicalToken: string): Buffer {
   return crypto.createHash("sha256").update(canonicalToken, "utf8").digest().subarray(0, PROOF_BYTES);
 }
 
-export type MemberRefInput = { memberId: string; staffId: string; storeId: string; identifiedBy: IdentifiedBy };
+export type MemberRefInput = {
+  memberId: string;
+  staffId: string;
+  storeId: string;
+  identifiedBy: IdentifiedBy;
+  /** Schema 10: the QR was a Wallet card code (`BRJ1.`): it identifies and earns, it never hands over a reward. */
+  card?: boolean;
+};
 
-export type MemberRef = MemberRefInput & { expiresAt: Date };
+export type MemberRef = MemberRefInput & { card: boolean; expiresAt: Date };
 
 const HOW: Record<IdentifiedBy, number> = { qr: 1, cedula: 2 };
+/** A QR read from a Wallet card: `identifiedBy` stays `qr`, the reference remembers it was the card. */
+const HOW_CARD = 3;
 
 /** The prefix of a candidateRef. Exported so `expect` of a QR resolve can be told apart from a memberRef. */
 export const CANDIDATE_REF_PREFIX = "LBC1.";
@@ -231,7 +240,7 @@ export function createCounterTokens(key: Buffer): CounterTokens {
         uuidToBytes(ref.memberId),
         uuidToBytes(ref.staffId),
         uint32(expires),
-        Buffer.from([HOW[ref.identifiedBy], store.length]),
+        Buffer.from([ref.card && ref.identifiedBy === "qr" ? HOW_CARD : HOW[ref.identifiedBy], store.length]),
         store,
       ]);
       const memberRef = MEMBER_REF_PREFIX + Buffer.concat([body, mac(refKey, body)]).toString("base64url");
@@ -254,7 +263,7 @@ export function createCounterTokens(key: Buffer): CounterTokens {
       if (!sameMac(mac(refKey, body), bytes.subarray(fixed + storeLength))) throw apiError("member_ref_invalid");
 
       const how = body[fixed - 2];
-      const identifiedBy: IdentifiedBy | null = how === HOW.qr ? "qr" : how === HOW.cedula ? "cedula" : null;
+      const identifiedBy: IdentifiedBy | null = how === HOW.qr || how === HOW_CARD ? "qr" : how === HOW.cedula ? "cedula" : null;
       const staffId = bytesToUuid(body.subarray(17, 33));
       const storeId = body.subarray(fixed).toString("utf8");
       // a reference lifted from another till or another cashier is not valid here
@@ -263,7 +272,7 @@ export function createCounterTokens(key: Buffer): CounterTokens {
       }
       const expires = body.readUInt32BE(33);
       if (seconds(now) >= expires) throw apiError("member_ref_expired");
-      return { memberId: bytesToUuid(body.subarray(1, 17)), staffId, storeId, identifiedBy, expiresAt: new Date(expires * 1000) };
+      return { memberId: bytesToUuid(body.subarray(1, 17)), staffId, storeId, identifiedBy, card: how === HOW_CARD, expiresAt: new Date(expires * 1000) };
     },
 
     issueCandidateRef(ref, now) {

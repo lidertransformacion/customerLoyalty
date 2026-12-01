@@ -8,7 +8,7 @@ import { useManageCopy } from "./ui";
 
 /**
  * The member's card as the member's app draws it (`screens/home.tsx`): the Home card on a living
- * photograph, or the sheet that opens once. Same Glass, same type, same buttons; the member
+ * photograph, or the pop-up with its photograph that opens once. Same Glass, same type, same buttons; the member
  * app's own Spanish words fill what the form leaves empty. Nothing here can be pressed.
  */
 export function CampaignPreview({ draft }: { draft: CampaignDraft }) {
@@ -39,19 +39,18 @@ export function CampaignPreview({ draft }: { draft: CampaignDraft }) {
             </div>
           </LivingPhoto>
         ) : (
-          <div style={{ position: "relative", paddingTop: 120 }}>
-            {/* the Home behind the sheet: the same photograph, still and dimmed */}
-            <img src={photo.src} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: photo.focus ?? "50% 50%", borderRadius: 26, opacity: 0.7 }} />
-            <Glass strong className="lift manage-preview-sheet" data-testid="campaign-preview-sheet">
-              <div style={{ display: "grid", placeItems: "center", paddingBottom: 8 }}>
-                <span style={{ width: 40, height: 5, borderRadius: 3, background: "rgba(27,22,18,0.18)" }} />
-              </div>
-              <div className="kicker">{kicker}</div>
-              <div className="serif" style={{ margin: "4px 0 0", fontSize: 26, fontWeight: 500, lineHeight: 1.1, overflowWrap: "anywhere" }}>{title}</div>
-              <div style={{ fontSize: 15, color: "var(--smoke)", lineHeight: 1.45, marginTop: 10, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{body}</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
-                <span className="ink-button">{cta}</span>
-                <span className="ghost-button">{memberCopy.campaign.later}</span>
+          <div style={{ position: "relative", padding: "28px 14px", borderRadius: 26, overflow: "hidden", background: "rgba(27,22,18,0.45)" }}>
+            {/* the pop-up over a dimmed Home, as the member's app draws it (screens/home.tsx) */}
+            <Glass style={{ borderRadius: 24, overflow: "hidden", padding: 0, background: "rgba(255,255,255,0.94)" }} data-testid="campaign-preview-sheet">
+              <img src={photo.src} alt="" style={{ display: "block", width: "100%", height: 170, objectFit: "cover", objectPosition: photo.focus ?? "50% 50%" }} />
+              <div style={{ padding: "16px 18px 18px" }}>
+                <div className="kicker" style={{ color: "var(--roast)" }}>{kicker}</div>
+                <div className="serif" style={{ margin: "4px 0 0", fontSize: 25, lineHeight: 1.08, overflowWrap: "anywhere" }}>{title}</div>
+                <div style={{ fontSize: 14, color: "var(--smoke)", lineHeight: 1.45, marginTop: 6, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{body}</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
+                  <span className="ink-button">{cta}</span>
+                  <span className="ghost-button">{memberCopy.campaign.later}</span>
+                </div>
               </div>
             </Glass>
           </div>

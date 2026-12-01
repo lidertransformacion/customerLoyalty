@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "organizationName": "Libertario Coffee Roasters",
+  "description": "Tarjeta Brújula de Libertario",
+  "sharingProhibited": true,
+  "storeCard": {
+    "headerFields": [],
+    "primaryFields": [],
+    "secondaryFields": [],
+    "auxiliaryFields": [],
+    "backFields": []
+  }
+}

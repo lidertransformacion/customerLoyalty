@@ -121,6 +121,7 @@ describe("what the contract promises, in words", () => {
 
   it("only a lead or an admin marks the cedula as seen or issues a reset code", () => {
     expect(rolesOf("counter.idSeen")).toEqual(["admin", "store_lead"]);
+    expect(rolesOf("counter.identityInPerson")).toEqual(["admin", "store_lead"]);
     expect(rolesOf("counter.passwordReset")).toEqual(["admin", "store_lead"]);
   });
 
@@ -148,8 +149,22 @@ describe("what the contract promises, in words", () => {
     expect(ROUTES["orders.mine"].access).toBe("member");
   });
 
-  it("the routes that move value, and the one that sends an order, ask for an idempotency key", () => {
-    expect(routes.filter(([, route]) => route.idempotent).map(([id]) => id).sort()).toEqual(["admin.adjustMember", "counter.redeem", "counter.registerPurchase", "me.createRedemption", "orders.create"]);
+  it("the routes that move value, the one that sends an order, the one that starts a top-up and the one that starts an identity check ask for an idempotency key", () => {
+    expect(routes.filter(([, route]) => route.idempotent).map(([id]) => id).sort()).toEqual([
+      "admin.adjustMember",
+      "counter.redeem",
+      "counter.registerPurchase",
+      "identity.start",
+      "me.createRedemption",
+      "orders.create",
+      "wallet.createTopup",
+    ]);
+  });
+
+  it("schema 11: only a lead or an admin verifies an identity in person; the identity provider's webhook is public, the rest is the member's", () => {
+    expect(rolesOf("counter.identityInPerson")).toEqual(["admin", "store_lead"]);
+    expect(ROUTES["identity.webhook"].access).toBe("public");
+    for (const id of ["identity.get", "identity.start", "identity.session", "identity.sandboxDecide"] as const) expect(ROUTES[id].access, id).toBe("member");
   });
 });
 

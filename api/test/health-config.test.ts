@@ -99,7 +99,12 @@ describe("GET /api/v1/config", () => {
     expect(res.body.maintenance).toBe(false);
     expect(res.body.policy).toBeNull();
     expect(res.body.signup).toEqual({ open: true, inviteRequired: true });
-    expect(res.body.stores.map((store) => store.id)).toEqual(["zona-g", "calle-93", "calle-85", "usaquen"]);
+    expect(res.body.stores.map((store) => store.id)).toEqual([
+      "zona-g", "calle-93", "calle-85", "usaquen", "calle-109", "calle-122", "specialized", "adidas", "calle-79", "calle-140", "salitre",
+      "ciudad-del-rio", "laureles", "manila", "provenza",
+    ]);
+    // Cartagena is listed but closed until it launches
+    expect(res.body.stores.some((store) => store.id === "getsemani")).toBe(false);
     expect(res.body.stores[1]).toEqual({ id: "calle-93", name: "Calle 93", city: "Bogotá", pilot: false });
     expect(Math.abs(new Date(res.body.serverTime).getTime() - Date.now())).toBeLessThan(5000);
     expect(res.headers["cache-control"]).toBe("no-store");
@@ -118,7 +123,8 @@ describe("GET /api/v1/config", () => {
     const res = await t.client().get<ConfigResponse>("/config");
     // the version dated tomorrow is not in force yet
     expect(res.body.policy).toMatchObject({ version: "2026-11-30", dataPolicyUrl: "https://example.test/politica-de-datos", termsUrl: "https://example.test/terminos" });
-    expect(res.body.stores.map((store) => store.id)).toEqual(["sura-calle-100", "zona-g", "calle-93", "calle-85"]);
+    expect(res.body.stores.map((store) => store.id).slice(0, 5)).toEqual(["sura-calle-100", "zona-g", "calle-93", "calle-85", "calle-109"]);
+    expect(res.body.stores.some((store) => store.id === "usaquen")).toBe(false);
     expect(res.body.stores.filter((store) => store.pilot).map((store) => store.id)).toEqual(["sura-calle-100", "calle-93"]);
   });
 

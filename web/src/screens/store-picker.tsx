@@ -1,7 +1,8 @@
-import { STORES, storeName, type StoreId } from "@/src/data/program";
+import { storeName, type StoreId } from "@/src/data/program";
 import { formatMeters } from "@/src/i18n/strings";
 
-import { distanceMeters, geoById } from "../core/stores";
+import { LAUNCHED_CITIES } from "../core/catalog";
+import { distanceMeters, STORE_GEO } from "../core/stores";
 import { useCopy } from "../i18n";
 import { useAccount } from "../state/account";
 import { useConfig } from "../state/config";
@@ -23,6 +24,15 @@ export function StorePicker({ open, onClose }: Props) {
   const position = presence.position;
   // where a purchase can already be registered, as the server says
   const earning = new Set(stores.filter((store) => store.pilot).map((store) => store.id));
+  // the houses the server has open, by launched city; the nearest first once location is on
+  const opened = new Set(stores.map((store) => store.id));
+  const groups = LAUNCHED_CITIES.map((city) => {
+    const houses = STORE_GEO.filter((store) => store.city === city && (opened.size === 0 || opened.has(store.id))).map((store) => ({ store, meters: position ? distanceMeters(position, store) : null }));
+    if (position) houses.sort((a, b) => (a.meters ?? 0) - (b.meters ?? 0));
+    return { city, houses, closest: houses[0]?.meters ?? Infinity };
+  }).filter((group) => group.houses.length > 0);
+  // the city the phone is in goes first
+  if (position) groups.sort((a, b) => a.closest - b.closest);
 
   return (
     <Sheet open={open} onClose={onClose} kicker={copy.stores.pickerKicker} title={copy.stores.pickerTitle}>
@@ -42,47 +52,49 @@ export function StorePicker({ open, onClose }: Props) {
         </div>
       ) : null}
 
-      <div style={{ marginTop: 12 }}>
-        {STORES.map((store) => {
-          const geo = geoById(store.id);
-          const meters = position ? distanceMeters(position, geo) : null;
-          const selected = account?.storeId === store.id;
-          const simulated = presence.simulated === store.id;
-          return (
-            <div key={store.id} className="row" style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
-              <Press
-                quiet
-                className="grow"
-                style={{ textAlign: "left" }}
-                onClick={() => {
-                  dispatch({ type: "chooseStore", storeId: store.id as StoreId });
-                  onClose();
-                }}
-                data-testid={`store-${store.id}`}
-              >
-                <div className="serif" style={{ fontSize: 19 }}>{storeName(store.id)}</div>
-                <div style={{ fontSize: 13, color: "var(--smoke)" }}>
-                  {geo.address}
-                  {meters !== null ? ` · ${formatMeters(meters)}` : ""}
-                  {selected ? ` · ${copy.stores.selected}` : ""}
-                </div>
-                {earning.has(store.id) ? <div style={{ fontSize: 12, color: "var(--roast)", marginTop: 2 }} data-testid={`store-earns-${store.id}`}>{copy.stores.earnsHere}</div> : null}
-              </Press>
-              {CAN_SIMULATE ? (
-                <button
-                  onClick={() => presence.simulate(simulated ? null : (store.id as StoreId))}
-                  className="chip"
-                  style={{ background: simulated ? "var(--action)" : "var(--cream)", color: simulated ? "#fff" : "var(--ink)", fontSize: 12 }}
-                  data-testid={`simulate-${store.id}`}
-                  aria-label={copy.presence.simulate(storeName(store.id))}
+      {groups.map((group) => (
+        <div key={group.city} style={{ marginTop: 18 }} data-testid={`stores-${group.city}`}>
+          <div className="kicker">{copy.presence.cities[group.city]}</div>
+          {group.houses.map(({ store: geo, meters }) => {
+            const store = { id: geo.id };
+            const selected = account?.storeId === store.id;
+            const simulated = presence.simulated === store.id;
+            return (
+              <div key={store.id} className="row" style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
+                <Press
+                  quiet
+                  className="grow"
+                  style={{ textAlign: "left" }}
+                  onClick={() => {
+                    dispatch({ type: "chooseStore", storeId: store.id as StoreId });
+                    onClose();
+                  }}
+                  data-testid={`store-${store.id}`}
                 >
-                  {simulated ? copy.presence.stopSimulating : "📍"}
-                </button>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+                  <div className="serif" style={{ fontSize: 19 }}>{storeName(store.id)}</div>
+                  <div style={{ fontSize: 13, color: "var(--smoke)" }}>
+                    {geo.address}
+                    {meters !== null ? ` · ${formatMeters(meters)}` : ""}
+                    {selected ? ` · ${copy.stores.selected}` : ""}
+                  </div>
+                  {earning.has(store.id) ? <div style={{ fontSize: 12, color: "var(--roast)", marginTop: 2 }} data-testid={`store-earns-${store.id}`}>{copy.stores.earnsHere}</div> : null}
+                </Press>
+                {CAN_SIMULATE ? (
+                  <button
+                    onClick={() => presence.simulate(simulated ? null : (store.id as StoreId))}
+                    className="chip"
+                    style={{ background: simulated ? "var(--action)" : "var(--cream)", color: simulated ? "#fff" : "var(--ink)", fontSize: 12 }}
+                    data-testid={`simulate-${store.id}`}
+                    aria-label={copy.presence.simulate(storeName(store.id))}
+                  >
+                    {simulated ? copy.presence.stopSimulating : "📍"}
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ))}
       {CAN_SIMULATE ? <div style={{ fontSize: 12, color: "var(--smoke)", marginTop: 10, lineHeight: 1.4 }}>{copy.presence.demoNote}</div> : null}
     </Sheet>
   );

@@ -30,6 +30,8 @@ import { counterMemberView, memberNow, storeOf } from "./view";
  */
 export const consumeHeldRedemption: Handler<"counter.consumeRedemption"> = async ({ staff, storeId, body, ctx, now, request }) => {
   const ref = ctx.tokens.verifyMemberRef(body.memberRef, { staffId: staff.id, storeId }, now);
+  // a reward is claimed with the app's QR: a member found through their Wallet card shows the app (schema 10)
+  if (ref.card) throw apiError("card_code_not_for_redeem");
   const store = await storeOf(ctx.db, storeId);
   const flags = await ctx.flags.all();
 

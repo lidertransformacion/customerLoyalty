@@ -30,11 +30,12 @@ import { Carousel } from "../ui/carousel";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Screen } from "../ui/screen";
-import { Sheet } from "../ui/sheet";
 import { ContactSheet } from "./contact-sheet";
 import { CounterSheet } from "./counter-sheet";
 import { FeedbackSheet } from "./feedback-sheet";
 import { HeldReward, RoastFlash, useUsuals } from "./home-pages";
+import { geoById } from "../core/stores";
+import { whereIs } from "../core/where";
 import { OpenOrderCard } from "./order-status";
 import { ProfileDetailsSheet } from "./profile-details";
 import { RedeemedSheet } from "./redeemed-sheet";
@@ -69,10 +70,12 @@ const SHORTCUTS = [
 
 /**
  * Messages of the house already reported as shown, and the ones the member closed or followed,
- * for as long as this page lives. The server keeps the real count and stops sending a message
- * once its cap is reached or it was closed.
+ * for as long as this page lives (one opening of the app). The server keeps the real count: a
+ * Home card stops once its cap is reached or it was closed; a pop-up comes back on the next opening.
  */
 const campaignsShown = new Set<string>();
+/** A pop-up campaign waits this long after Home opens, so the app is seen first. */
+const POPUP_DELAY_MS = 2000;
 const campaignsClosed = new Set<string>();
 
 /** An in-app route and nothing else: a message of the house never opens an outside link. */
@@ -116,6 +119,8 @@ export function Home() {
   const taste = useTastePrompt(account?.id ?? null);
   // «¿Lo de siempre?»: the line shows once the member has ordered or looked at something
   const { usuals } = useUsuals(account?.id ?? null);
+  // the house Home names: the one the phone is in, the nearest, or the member's own (core/where.ts)
+  const where = useMemo(() => whereIs(presence.simulated ? geoById(presence.simulated) : presence.position), [presence.position, presence.simulated]);
   const [storesOpen, setStoresOpen] = useState(false);
   const [counterOpen, setCounterOpen] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
@@ -157,7 +162,15 @@ export function Home() {
   const contactOpen = contactDue && greeted;
   const courtesyLive = presence.live && !!presence.courtesy;
   const campaignCard = offered && offered.surface === "home_card" && !courtesyLive ? offered : null;
-  const campaignSheet = offered && offered.surface === "sheet" && !contactDue && !counterOpen && !receipt ? offered : null;
+  const popupDue = offered && offered.surface === "sheet" && !contactDue && !counterOpen && !receipt ? offered : null;
+  // the pop-up opens two seconds after the app does, once per opening (it comes back on the next one)
+  const [popReady, setPopReady] = useState<string | null>(null);
+  useEffect(() => {
+    if (!popupDue || popReady === popupDue.id) return;
+    const timer = window.setTimeout(() => setPopReady(popupDue.id), POPUP_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [popupDue, popReady]);
+  const campaignSheet = popupDue && popReady === popupDue.id ? popupDue : null;
   const onScreen = campaignCard ?? campaignSheet;
   // the optional details wait their turn: the slot holds one card, and a new member first sees the house and the contact offer
   // «Déjanos conocerte»: the banner takes the slot when its turn comes (core/taste-prompt.ts), never on the first visit
@@ -398,17 +411,44 @@ export function Home() {
         <div className="pad" style={{ marginTop: 10 }}>
           <div className="kicker">{greeting(copy)}</div>
           <h1 className="serif" style={{ fontSize: 32, margin: "2px 0 0", lineHeight: 1.05 }} data-testid="home-name">{firstName}</h1>
-          <Press quiet onClick={() => setStoresOpen(true)} className="row" style={{ marginTop: 4, gap: 8, minHeight: 32 }} data-testid="open-stores">
-            <span style={{ width: 8, height: 8, borderRadius: 4, background: presence.nearest?.inside ? "var(--matcha)" : "var(--roast)" }} />
-            <span className="serif-italic" style={{ fontSize: 17, color: "var(--roast)" }}>{storeName(account.storeId)}</span>
-            <span style={{ color: "var(--smoke)", fontSize: 13 }}>
-              {presence.nearest
-                ? presence.nearest.inside
-                  ? copy.presence.atStore(storeName(presence.nearest.store.id))
-                  : copy.presence.distance(formatMeters(presence.nearest.meters), storeName(presence.nearest.store.id))
-                : "›"}
-            </span>
-          </Press>
+          {/* where the phone is: the house it is in, the nearest one, or the member's own; a tap opens the houses */}
+          <div className="row" style={{ marginTop: 4, gap: 10, flexWrap: "wrap" }}>
+            <Press quiet onClick={() => setStoresOpen(true)} className="row" style={{ gap: 8, minHeight: 32 }} data-testid="open-stores" data-where={where.kind}>
+              <span className={where.kind === "inside" ? "where-dot here" : where.kind === "soon" || where.kind === "elsewhere" ? "where-dot quiet" : "where-dot"} />
+              <span className="serif-italic" style={{ fontSize: 17, color: "var(--roast)" }} data-testid="home-store">
+                {where.kind === "inside" || where.kind === "near" || where.kind === "far"
+                  ? storeName(where.store.id)
+                  : account.storeChosen === false
+                    ? copy.presence.chooseHouse
+                    : storeName(account.storeId)}
+              </span>
+              <span style={{ color: "var(--smoke)", fontSize: 13 }} data-testid="home-store-note">
+                {where.kind === "inside"
+                  ? copy.presence.here
+                  : where.kind === "near"
+                    ? copy.presence.away(formatMeters(where.meters))
+                    : where.kind === "far"
+                      ? copy.presence.nearest(formatMeters(where.meters))
+                      : where.kind === "soon"
+                        ? copy.presence.soon(copy.presence.cities[where.city])
+                        : where.kind === "elsewhere"
+                          ? copy.presence.elsewhere
+                          : account.storeChosen === false
+                            ? ""
+                            : copy.presence.yourHouse}{" "}
+                ›
+              </span>
+            </Press>
+            {presence.permission === "idle" ? (
+              <Press quiet className="where-ask" onClick={presence.ask} data-testid="home-use-location">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+                  <circle cx="12" cy="10" r="2.4" />
+                </svg>
+                {copy.presence.useLocation}
+              </Press>
+            ) : null}
+          </div>
         </div>
 
         {/* the three pages of the member's Brújula, each with its icon: the card, the rewards, the history */}
@@ -523,22 +563,54 @@ export function Home() {
       {/* once, right after the account is created: a way to get it back */}
       <ContactSheet open={contactOpen} onClose={clearJoined} />
 
-      {/* a message of the house that opens once on arrival */}
-      <Sheet open={campaignSheet !== null} onClose={() => (campaignSheet ? closeCampaign(campaignSheet, "dismissed") : undefined)} kicker={campaignSheet?.content.kicker || copy.campaign.kicker} title={campaignSheet?.content.title}>
+      {/* a message of the house that opens once on arrival: a pop-up with its picture */}
+      <AnimatePresence>
         {campaignSheet ? (
-          <div data-testid="campaign-sheet">
-            <div style={{ fontSize: 15, color: "var(--smoke)", lineHeight: 1.45 }}>{campaignSheet.content.body}</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
-              <Press className="ink-button" onClick={() => closeCampaign(campaignSheet, "tapped")} data-testid="campaign-cta">
-                {campaignSheet.content.ctaLabel || copy.campaign.ok}
-              </Press>
-              <Press className="ghost-button" onClick={() => closeCampaign(campaignSheet, "dismissed")} data-testid="campaign-dismiss">
-                {copy.campaign.later}
-              </Press>
-            </div>
-          </div>
+          <motion.div
+            key={campaignSheet.id}
+            className="campaign-pop-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => closeCampaign(campaignSheet, "dismissed")}
+            data-testid="campaign-sheet"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="campaign-pop-title"
+              className="campaign-pop"
+              initial={{ opacity: 0, scale: 0.92, y: 24 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 12 }}
+              transition={{ type: "spring", stiffness: 300, damping: 26 }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Glass className="campaign-pop-card">
+                <LivingPhoto photo={campaignPhoto(campaignSheet.imageKey)} radius={0} style={{ height: 230 }} interactive={false} testId="campaign-pop-photo">
+                  <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(27,22,18,0) 55%, rgba(27,22,18,0.35))" }} />
+                </LivingPhoto>
+                <Press quiet className="campaign-pop-close" aria-label={copy.web.close} onClick={() => closeCampaign(campaignSheet, "dismissed")} data-testid="campaign-pop-close">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                </Press>
+                <div className="campaign-pop-body">
+                  <div className="kicker" style={{ color: "var(--roast)" }}>{campaignSheet.content.kicker || copy.campaign.kicker}</div>
+                  <div id="campaign-pop-title" className="serif campaign-pop-title" data-testid="campaign-title">{campaignSheet.content.title}</div>
+                  <div className="campaign-pop-text">{campaignSheet.content.body}</div>
+                  <div className="campaign-pop-actions">
+                    <Press className="ink-button" onClick={() => closeCampaign(campaignSheet, "tapped")} data-testid="campaign-cta">
+                      {campaignSheet.content.ctaLabel || copy.campaign.ok}
+                    </Press>
+                    <Press className="ghost-button" onClick={() => closeCampaign(campaignSheet, "dismissed")} data-testid="campaign-dismiss">
+                      {copy.campaign.later}
+                    </Press>
+                  </div>
+                </div>
+              </Glass>
+            </motion.div>
+          </motion.div>
         ) : null}
-      </Sheet>
+      </AnimatePresence>
     </Screen>
   );
 }

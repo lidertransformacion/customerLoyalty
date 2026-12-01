@@ -19,6 +19,17 @@ export const CITIES: readonly City[] = [
   { id: "cartagena", name: "Cartagena", market: "CO" },
 ];
 
+/**
+ * Where the app is open today: Bogotá and Medellín. Cartagena (and Chile, maybe) come later: their
+ * houses are mapped, but a phone there keeps the city it had and Home does not name their houses.
+ * Launching a city = adding it here (and opening its stores in the panel).
+ */
+export const LAUNCHED_CITIES: readonly CityId[] = ["bogota", "medellin"];
+
+export function isLaunched(id: CityId): boolean {
+  return LAUNCHED_CITIES.includes(id);
+}
+
 export type CityOverride = {
   /** Items that are not served in this city. */
   hidden?: string[];

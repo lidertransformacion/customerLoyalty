@@ -77,6 +77,43 @@ describe("the role the API runs as", () => {
     expect(await sqlState(sql`ALTER TABLE order_events DISABLE TRIGGER order_events_append_only`.execute(t.db))).toBe("42501");
   });
 
+  it("schema 9: never rewrites the wallet's books nor deletes a top-up, and moves the wallet only through its ledger", async () => {
+    for (const table of ["wallet_ledger", "payment_events"]) {
+      const column = sql.ref(table === "payment_events" ? "received_at" : "created_at");
+      expect(await sqlState(sql`UPDATE ${sql.table(table)} SET ${column} = ${column} WHERE false`.execute(t.db)), `update ${table}`).toBe("42501");
+      expect(await sqlState(sql`DELETE FROM ${sql.table(table)} WHERE false`.execute(t.db)), `delete ${table}`).toBe("42501");
+      expect(await sqlState(sql`TRUNCATE ${sql.table(table)}`.execute(t.db)), `truncate ${table}`).toBe("42501");
+    }
+    expect(await sqlState(sql`UPDATE topups SET status = status WHERE false`.execute(t.db))).toBeNull();
+    expect(await sqlState(sql`DELETE FROM topups WHERE false`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`TRUNCATE topups`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`ALTER TABLE wallet_ledger DISABLE TRIGGER wallet_ledger_append_only`.execute(t.db))).toBe("42501");
+    const member = await makeMember(t, { cerezas: 0 });
+    expect(await sqlState(sql`UPDATE members SET wallet_balance_cop = 5000 WHERE id = ${member.row.id}`.execute(t.db))).toBe("23001");
+  });
+
+  it("schema 10: updates a Wallet card but never deletes one; forgets a device, never empties the tables", async () => {
+    expect(await sqlState(sql`UPDATE wallet_passes SET code_version = code_version WHERE false`.execute(t.db))).toBeNull();
+    expect(await sqlState(sql`DELETE FROM wallet_passes WHERE false`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`TRUNCATE wallet_passes`.execute(t.db))).toBe("42501");
+    for (const table of ["apple_pass_devices", "apple_pass_registrations"]) {
+      expect(await sqlState(sql`DELETE FROM ${sql.table(table)} WHERE false`.execute(t.db)), `delete ${table}`).toBeNull();
+      expect(await sqlState(sql`TRUNCATE ${sql.table(table)}`.execute(t.db)), `truncate ${table}`).toBe("42501");
+    }
+    expect(await sqlState(sql`ALTER TABLE wallet_passes DISABLE TRIGGER wallet_passes_guard`.execute(t.db))).toBe("42501");
+  });
+
+  it("schema 11: updates an identity session but never deletes one; never rewrites the identity events", async () => {
+    expect(await sqlState(sql`UPDATE identity_sessions SET status = status WHERE false`.execute(t.db))).toBeNull();
+    expect(await sqlState(sql`DELETE FROM identity_sessions WHERE false`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`TRUNCATE identity_sessions`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`UPDATE identity_events SET received_at = received_at WHERE false`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`DELETE FROM identity_events WHERE false`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`TRUNCATE identity_events`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`ALTER TABLE identity_sessions DISABLE TRIGGER identity_sessions_guard`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`ALTER TABLE identity_events DISABLE TRIGGER identity_events_append_only`.execute(t.db))).toBe("42501");
+  });
+
   it("still cannot move a balance except through a ledger row", async () => {
     const member = await makeMember(t, { cerezas: 100 });
     expect(await sqlState(sql`UPDATE members SET cerezas = 5000 WHERE id = ${member.row.id}`.execute(t.db))).toBe("23001");

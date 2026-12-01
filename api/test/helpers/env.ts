@@ -26,6 +26,8 @@ export const TEST_SOURCE: Record<string, string> = {
   PASSWORD_PEPPER: "test-only-pepper-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   CEDULA_HMAC_KEY: "test-only-cedula-hmac-bbbbbbbbbbbbbbbbbbbbbbbbb",
   COUNTER_TOKEN_KEY: "test-only-counter-token-ccccccccccccccccccccccc",
+  // schema 10: signs the Wallet card code; Apple and Google stay unconfigured unless a test sets them
+  WALLET_CARD_CODE_SECRET: "test-only-wallet-card-code-ddddddddddddddddddd",
   MIGRATIONS_DIR: path.join(API_ROOT, "migrations"),
   // a folder that does not exist: tests that want the PWA served point this somewhere else
   WEB_DIST_DIR: path.join(API_ROOT, "test", ".no-web-dist"),

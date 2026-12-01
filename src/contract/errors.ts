@@ -63,6 +63,11 @@ export const ERROR_STATUS = {
   self_redemption_blocked: 403,
   /** A lead voids the same business day, at their store. Later it is the admin's, in the panel. */
   void_window_closed: 403,
+  /**
+   * Schema 10: the QR of the Wallet card (`BRJ1.`, static) was read with `purpose: "redeem"`. It only
+   * identifies the member and lets a purchase earn; a reward needs the app's rotating QR (`LBT1.`).
+   */
+  card_code_not_for_redeem: 403,
 
   /* 404 */
   not_found: 404,
@@ -94,6 +99,8 @@ export const ERROR_STATUS = {
   presence_used: 409,
   /** The redemption was already voided. */
   already_voided: 409,
+  /** Schema 11: the member is already at verification level 2; there is nothing to verify. */
+  identity_already_verified: 409,
 
   /* 410: it was valid once */
   /** The counter QR is older than two minutes. The app refreshes it. */
@@ -143,6 +150,8 @@ export const ERROR_STATUS = {
   reset_limit: 429,
   /** One delivered redemption per member per business day (`MEMBER_DAILY_REDEMPTIONS`). A voided one still counts. */
   redemption_daily_limit: 429,
+  /** Schema 11: `IDENTITY_ATTEMPTS_PER_DAY` identity checks started this Bogotá day (each costs money at the provider). `retryAfter` runs to midnight. */
+  identity_attempts_exhausted: 429,
 
   /* 5xx */
   internal: 500,

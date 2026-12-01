@@ -203,10 +203,17 @@ describe("stores", () => {
   const update = (id: string, body: unknown) => admin.patch<AdminStoreResponse>(`/admin/stores/${id}`, body);
   const list = async () => (await admin.get<{ items: AdminStoreRow[] }>("/admin/stores")).body.items;
 
-  it("lists the four houses in their order, none of them a pilot store yet", async () => {
+  it("lists every house in its order (Bogotá, Medellín, then Cartagena closed), none of them a pilot store yet", async () => {
     const items = await list();
-    expect(items.map((item) => [item.id, item.sortOrder])).toEqual([["zona-g", 10], ["calle-93", 20], ["calle-85", 30], ["usaquen", 40]]);
-    for (const item of items) expect(item).toMatchObject({ city: "Bogotá", pilot: false, active: true, timezone: "America/Bogota", odooPosConfigId: null });
+    expect(items.map((item) => [item.id, item.sortOrder])).toEqual([
+      ["zona-g", 10], ["calle-93", 20], ["calle-85", 30], ["usaquen", 40], ["calle-109", 50], ["calle-122", 60], ["specialized", 70], ["adidas", 80],
+      ["calle-79", 90], ["calle-140", 100], ["salitre", 110], ["ciudad-del-rio", 200], ["laureles", 210], ["manila", 220], ["provenza", 230], ["getsemani", 300],
+    ]);
+    for (const item of items) {
+      expect(item).toMatchObject({ pilot: false, timezone: "America/Bogota", odooPosConfigId: null });
+      expect(item.city).toBe(item.sortOrder < 200 ? "Bogotá" : item.sortOrder < 300 ? "Medellín" : "Cartagena");
+      expect(item.active).toBe(item.id !== "getsemani");
+    }
   });
 
   it("opens a house for the pilot and closes it again, and the app sees it at once", async () => {
@@ -228,13 +235,18 @@ describe("stores", () => {
   it("adds a house after the last one, and moves, renames and switches off houses", async () => {
     const res = await create({ id: "chapinero", name: "  Chapinero  Alto ", city: "Bogotá" });
     expect(res.status).toBe(201);
-    expect(res.body.store).toMatchObject({ id: "chapinero", name: "Chapinero Alto", city: "Bogotá", pilot: false, active: true, sortOrder: 50, timezone: "America/Bogota", odooPosConfigId: null });
-    expect((await auditRows(t, "store.created")).at(-1)).toMatchObject({ actor_id: adminId, target_type: "store", target_id: "chapinero", store_id: "chapinero", details: { pilot: false, sortOrder: 50 } });
+    expect(res.body.store).toMatchObject({ id: "chapinero", name: "Chapinero Alto", city: "Bogotá", pilot: false, active: true, sortOrder: 310, timezone: "America/Bogota", odooPosConfigId: null });
+    expect((await auditRows(t, "store.created")).at(-1)).toMatchObject({ actor_id: adminId, target_type: "store", target_id: "chapinero", store_id: "chapinero", details: { pilot: false, sortOrder: 310 } });
 
     const full = await create({ id: "medellin-1", name: "Provenza", city: "Medellín", pilot: true, sortOrder: 5, timezone: "America/Bogota", odooPosConfigId: 12 });
     expect(full.body.store).toMatchObject({ pilot: true, sortOrder: 5, odooPosConfigId: 12 });
-    expect((await list()).map((item) => item.id)).toEqual(["medellin-1", "zona-g", "calle-93", "calle-85", "usaquen", "chapinero"]);
-    expect((await config()).stores.map((store) => store.id)).toEqual(["medellin-1", "zona-g", "calle-93", "calle-85", "usaquen", "chapinero"]);
+    const listed = (await list()).map((item) => item.id);
+    expect(listed.slice(0, 3)).toEqual(["medellin-1", "zona-g", "calle-93"]);
+    expect(listed.at(-1)).toBe("chapinero");
+    const shown = (await config()).stores.map((store) => store.id);
+    expect(shown.slice(0, 3)).toEqual(["medellin-1", "zona-g", "calle-93"]);
+    expect(shown.at(-1)).toBe("chapinero");
+    expect(shown).not.toContain("getsemani");
 
     const moved = await update("chapinero", { sortOrder: 15, name: "Chapinero", odooPosConfigId: 31 });
     expect(moved.body.store).toMatchObject({ name: "Chapinero", sortOrder: 15, odooPosConfigId: 31 });

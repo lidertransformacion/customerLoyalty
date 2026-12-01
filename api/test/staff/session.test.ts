@@ -73,7 +73,11 @@ describe("signing in", () => {
     const res = await login(t.client(), { username: "admin.uno", password: TEST_PASSWORD });
     expect(res.body.staff.role).toBe("admin");
     expect(res.body.staff.storeId).toBeNull();
-    expect(res.body.staff.stores.map((store) => store.id)).toEqual(["zona-g", "calle-93", "calle-85", "usaquen"]);
+    const ids = res.body.staff.stores.map((store) => store.id);
+    expect(ids.slice(0, 4)).toEqual(["zona-g", "calle-93", "calle-85", "usaquen"]);
+    expect(ids).toContain("provenza");
+    // Cartagena is closed until it launches
+    expect(ids).not.toContain("getsemani");
     const anywhere = await login(t.client(), { username: "admin.uno", password: TEST_PASSWORD, storeId: "calle-85" });
     expect(anywhere.body.staff.storeId).toBe("calle-85");
   });

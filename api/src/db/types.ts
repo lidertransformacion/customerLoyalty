@@ -15,6 +15,7 @@ import type {
   FeedbackUrgency,
   Gender,
   IdentifiedBy,
+  IdentityReason,
   LedgerKind,
   LedgerLabelArgs,
   Locale,
@@ -38,7 +39,7 @@ import type {
 import type { RewardId, StampFamily, Tier, TierPerk } from "@/src/data/rules";
 
 /**
- * The database as Kysely sees it: one interface per table and view of migrations 0001 to 0007.
+ * The database as Kysely sees it: one interface per table and view of migrations 0001 to 0010.
  * Hand-written on purpose (one migration, no generator in the build). When a migration
  * adds or changes a column, this file changes in the same commit.
  *
@@ -166,6 +167,11 @@ export interface MembersTable {
   demographics_asked_at: Timestamp | null;
   /** 0003. Cerezas owed after a reversal came up short. Read-only like `cerezas`: only a ledger row moves it. */
   debt: ColumnType<number, never, never>;
+  /** 0009. The wallet in pesos; only a `wallet_ledger` row moves it. */
+  wallet_balance_cop: ColumnType<number, never, never>;
+  /** 0011. When verification level 2 was reached, and how. Both null below level 2 (or for a level 2 older than 0011). */
+  identity_verified_at: Timestamp | null;
+  identity_verified_via: IdentityVerifiedVia | null;
 }
 
 export interface MemberContactsTable {
@@ -230,6 +236,8 @@ export interface ConsentsTable {
   ip_prefix: string | null;
   user_agent: string | null;
   created_at: CreatedAt;
+  /** 0011. The version of the purpose's own text (`biometrics`: `IDENTITY_CONSENT_VERSION`); null for the rest. */
+  text_version: ColumnType<string | null, string | null | undefined, never>;
 }
 
 /** View: the answer in force for each purpose. */
@@ -679,6 +687,134 @@ export interface TierHistoryTable {
   at: TimestampDefault;
 }
 
+/* ---------- 0009: the wallet ---------- */
+
+export type TopupStatusValue = "created" | "pending" | "approved" | "declined" | "expired" | "error";
+export type WalletKind = "topup" | "spend" | "refund" | "adjustment";
+export type WalletSourceType = "topup" | "purchase" | "refund" | "adjustment";
+export type PaymentEventSource = "create" | "poll" | "webhook" | "sandbox" | "expiry";
+
+export interface TopupsTable {
+  id: Generated<string>;
+  member_id: ColumnType<string, string, never>;
+  reference: ColumnType<string, string, never>;
+  amount_cop: ColumnType<number, number, never>;
+  method: ColumnType<"pse" | "card", "pse" | "card", never>;
+  status: ColumnType<TopupStatusValue, TopupStatusValue | undefined, TopupStatusValue>;
+  provider: ColumnType<string, string, never>;
+  provider_ref: string | null;
+  redirect_url: string | null;
+  bank_code: string | null;
+  bank_name: string | null;
+  payer_document_type: string | null;
+  payer_document_last4: string | null;
+  idempotency_key: ColumnType<string, string, never>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+  last_checked_at: Timestamp | null;
+  settled_at: Timestamp | null;
+  credited_at: Timestamp | null;
+}
+
+export interface WalletLedgerTable {
+  id: BigIntId;
+  member_id: ColumnType<string, string, never>;
+  delta_cop: ColumnType<number, number, never>;
+  balance_after_cop: ColumnType<number, number, never>;
+  kind: ColumnType<WalletKind, WalletKind, never>;
+  source_type: ColumnType<WalletSourceType, WalletSourceType, never>;
+  source_id: ColumnType<string, string, never>;
+  topup_id: ColumnType<string | null, string | null | undefined, never>;
+  store_id: ColumnType<string | null, string | null | undefined, never>;
+  actor_type: ColumnType<AuditActorType, AuditActorType, never>;
+  actor_id: ColumnType<string | null, string | null | undefined, never>;
+  note: ColumnType<string | null, string | null | undefined, never>;
+  created_at: CreatedAt;
+}
+
+export interface PaymentEventsTable {
+  id: BigIntId;
+  topup_id: ColumnType<string | null, string | null | undefined, never>;
+  provider: ColumnType<string, string, never>;
+  provider_ref: ColumnType<string | null, string | null | undefined, never>;
+  source: ColumnType<PaymentEventSource, PaymentEventSource, never>;
+  status: ColumnType<Exclude<TopupStatusValue, "created"> | null, Exclude<TopupStatusValue, "created"> | null | undefined, never>;
+  signature_ok: ColumnType<boolean | null, boolean | null | undefined, never>;
+  payload: ColumnType<unknown, string | undefined, never>;
+  received_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+/* ---------- 0010: the card in Apple Wallet and Google Wallet ---------- */
+
+export interface WalletPassesTable {
+  member_id: ColumnType<string, string, never>;
+  serial: ColumnType<string, string, never>;
+  code_version: ColumnType<number, number | undefined, number>;
+  apple_issued_at: Timestamp | null;
+  google_issued_at: Timestamp | null;
+  change_seq: ColumnType<string, never, never>;
+  synced_seq: ColumnType<string, never, string>;
+  sync_attempts: ColumnType<number, never, number>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+export interface ApplePassDevicesTable {
+  device_id: ColumnType<string, string, never>;
+  push_token: string;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+export interface ApplePassRegistrationsTable {
+  device_id: ColumnType<string, string, never>;
+  serial: ColumnType<string, string, never>;
+  created_at: CreatedAt;
+}
+
+/* ---------- 0011: identity verification ---------- */
+
+export type IdentityVerifiedVia = "provider" | "in_person";
+/** `created`: saved, the provider not called yet. The contract shows it as `pending`. */
+export type IdentitySessionStatusValue = "created" | "pending" | "approved" | "declined" | "resubmission" | "expired" | "error";
+export type IdentityDocumentType = "CC" | "CE" | "PP" | "other";
+export type IdentityRegistryMatch = "full_match" | "partial_match" | "no_match" | "inconclusive";
+export type IdentityEventSource = "create" | "poll" | "webhook" | "sandbox" | "expiry";
+
+export interface IdentitySessionsTable {
+  id: Generated<string>;
+  member_id: ColumnType<string, string, never>;
+  provider: ColumnType<string, string, never>;
+  provider_session_id: string | null;
+  status: ColumnType<IdentitySessionStatusValue, IdentitySessionStatusValue | undefined, IdentitySessionStatusValue>;
+  reason: IdentityReason | null;
+  redirect_url: string | null;
+  document_type: IdentityDocumentType | null;
+  document_last4: string | null;
+  cedula_match: boolean | null;
+  registry_match: IdentityRegistryMatch | null;
+  consent_version: ColumnType<string, string, never>;
+  consent_id: ColumnType<string | null, string | null | undefined, never>;
+  idempotency_key: ColumnType<string, string, never>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+  last_checked_at: Timestamp | null;
+  decided_at: Timestamp | null;
+  expires_at: ColumnType<Date, Date | string, never>;
+}
+
+export interface IdentityEventsTable {
+  id: BigIntId;
+  session_id: ColumnType<string | null, string | null | undefined, never>;
+  provider: ColumnType<string, string, never>;
+  provider_session_id: ColumnType<string | null, string | null | undefined, never>;
+  source: ColumnType<IdentityEventSource, IdentityEventSource, never>;
+  status: ColumnType<Exclude<IdentitySessionStatusValue, "created"> | null, Exclude<IdentitySessionStatusValue, "created"> | null | undefined, never>;
+  signature_ok: ColumnType<boolean | null, boolean | null | undefined, never>;
+  payload: ColumnType<unknown, string | undefined, never>;
+  received_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface Database {
   stores: StoresTable;
   policies: PoliciesTable;
@@ -721,6 +857,14 @@ export interface Database {
   tier_config_levels: TierConfigLevelsTable;
   member_tiers: MemberTiersTable;
   tier_history: TierHistoryTable;
+  topups: TopupsTable;
+  wallet_ledger: WalletLedgerTable;
+  payment_events: PaymentEventsTable;
+  wallet_passes: WalletPassesTable;
+  apple_pass_devices: ApplePassDevicesTable;
+  apple_pass_registrations: ApplePassRegistrationsTable;
+  identity_sessions: IdentitySessionsTable;
+  identity_events: IdentityEventsTable;
 }
 
 export type MemberRow = Selectable<MembersTable>;
@@ -748,3 +892,7 @@ export type FeedbackRow = Selectable<FeedbackTable>;
 export type FeedbackAlertRow = Selectable<FeedbackAlertsTable>;
 export type MemberAiProfileRow = Selectable<MemberAiProfilesTable>;
 export type MemberTierRow = Selectable<MemberTiersTable>;
+export type TopupRow = Selectable<TopupsTable>;
+export type WalletLedgerRow = Selectable<WalletLedgerTable>;
+export type WalletPassRow = Selectable<WalletPassesTable>;
+export type IdentitySessionRow = Selectable<IdentitySessionsTable>;

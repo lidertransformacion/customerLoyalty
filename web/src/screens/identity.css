@@ -1,0 +1,71 @@
+/* «Verifica tu identidad»: what it unlocks, how it works, and the separate consent for biometric data. */
+
+.id-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.id-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.id-tick {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--action);
+  color: #fff;
+}
+
+.id-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.id-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+}
+
+.id-consent-title {
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.id-consent-text {
+  margin: 8px 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--smoke);
+}
+
+.id-policy {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--action);
+}
+
+.id-alt {
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--cream);
+}

@@ -63,17 +63,17 @@ describe("nearestStore", () => {
   });
 
   it("still answers far from every house", () => {
-    const cartagena = nearestStore({ lat: 10.3997, lng: -75.5144 });
-    expect(STORE_GEO).toContain(cartagena.store);
-    expect(cartagena.inside).toBe(false);
-    expect(cartagena.meters).toBeGreaterThan(500_000);
+    const santiago = nearestStore({ lat: -33.45, lng: -70.66 });
+    expect(STORE_GEO).toContain(santiago.store);
+    expect(santiago.inside).toBe(false);
+    expect(santiago.meters).toBeGreaterThan(500_000);
   });
 });
 
 describe("STORE_GEO and geoById", () => {
-  it("covers every house in the program with the same radius", () => {
+  it("covers every house in the program: the doorway of a house, wider only where the pin is approximate", () => {
     expect(STORE_GEO.map((store) => store.id).sort()).toEqual(STORES.map((store) => store.id).sort());
-    for (const store of STORE_GEO) expect(store.radius).toBe(PROMO_RADIUS_METERS);
+    for (const store of STORE_GEO) expect(store.radius, store.id).toBe(store.approximate ? 150 : PROMO_RADIUS_METERS);
   });
 
   it("falls back to the first house of the program for an unknown id", () => {

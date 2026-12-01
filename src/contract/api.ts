@@ -65,7 +65,11 @@ export type Cop = number;
 export type MarketId = "CO";
 export type Locale = "es" | "en";
 
-/** 0 = registered, 1 = cedula seen at the counter, 2 = verified with a provider (later). */
+/**
+ * 0 = registered, 1 = cedula seen at the counter, 2 = identity verified (schema 11): either with a
+ * provider (document + liveness, optional, with the biometric consent) or in person at a store by a
+ * lead or an admin with the physical cédula (`counter.identityInPerson`), never only the first.
+ */
 export const VERIFICATION_LEVELS = [0, 1, 2] as const;
 export type VerificationLevel = (typeof VERIFICATION_LEVELS)[number];
 
@@ -107,8 +111,16 @@ export type OptionalConsentPurpose = (typeof OPTIONAL_CONSENT_PURPOSES)[number];
 /** Consent purposes that are never part of the sign-up box. Same `consents` book. */
 export const PROFILE_CONSENT_PURPOSES = ["demographics"] as const;
 export type ProfileConsentPurpose = (typeof PROFILE_CONSENT_PURPOSES)[number];
+/**
+ * Schema 11: the separate, optional consent for biometric data (Ley 1581, art. 6), given when the
+ * member starts an identity check with a provider (`identity.start`) and withdrawn with
+ * `PUT /me/consents/biometrics` `{ granted: false }`. Never part of the sign-up box. Its rows carry
+ * the version of the consent text (`ConsentRecord.textVersion`).
+ */
+export const IDENTITY_CONSENT_PURPOSES = ["biometrics"] as const;
+export type IdentityConsentPurpose = (typeof IDENTITY_CONSENT_PURPOSES)[number];
 /** Every purpose a row of the `consents` book can carry. */
-export type AnyConsentPurpose = ConsentPurpose | ProfileConsentPurpose;
+export type AnyConsentPurpose = ConsentPurpose | ProfileConsentPurpose | IdentityConsentPurpose;
 
 /** The optional answer to "¿Con qué género te identificas?". Never asked at sign-up. */
 export const GENDERS = ["woman", "man", "non_binary", "other"] as const;
@@ -726,6 +738,8 @@ export type ConsentRecord = {
   policyVersion: string;
   source: ConsentSource;
   at: IsoDateTime;
+  /** Schema 11: the version of the purpose's own text, when it has one (`biometrics`). */
+  textVersion?: string | null;
 };
 
 /** A purchase as its owner sees it. */
@@ -798,6 +812,241 @@ export type TasteAnswerView = TasteAnswerInput & { answeredAt: IsoDateTime };
 export type SetTasteAnswersRequest = { answers: TasteAnswerInput[] };
 
 export type TasteAnswersResponse = { answers: TasteAnswerView[] };
+
+/* ---------- identity verification: document + liveness through a provider (schema 11) ---------- */
+
+/**
+ * Verification level 2: the member proves who they are with their document and a liveness check
+ * («prueba de vida»), done on the provider's own page (hosted flow, works in a mobile browser).
+ * Biometric data are «datos sensibles» (Ley 1581 de 2012): the member gives an explicit, optional,
+ * separate consent before starting, and the provider keeps the images, never Libertario. Our server
+ * keeps only the decision, the provider's session id, the dates, a reason code and whether the
+ * document's number matches the member's cédula (compared as a keyed hash, never stored in clear).
+ * Level 2 unlocks the prepaid balance, large rewards, high benefits and the Leal migration.
+ */
+export const IDENTITY_STATUSES = ["not_started", "pending", "approved", "declined", "resubmission", "expired", "error"] as const;
+export type IdentityStatus = (typeof IDENTITY_STATUSES)[number];
+
+/**
+ * Why a check did not pass, as a key the app words: the document unreadable or not accepted, the
+ * liveness failed, the face does not match the document, the document's number is not the cédula
+ * of the account, the document is not valid at the Registraduría, or the provider failed.
+ */
+export const IDENTITY_REASONS = ["document_unreadable", "document_not_accepted", "liveness_failed", "face_mismatch", "cedula_mismatch", "registry_invalid", "provider_error"] as const;
+export type IdentityReason = (typeof IDENTITY_REASONS)[number];
+
+export type IdentitySessionView = {
+  id: Uuid;
+  status: IdentityStatus;
+  createdAt: IsoDateTime;
+  decidedAt: IsoDateTime | null;
+  reason: IdentityReason | null;
+};
+
+export type IdentityView = {
+  verificationLevel: VerificationLevel;
+  /** The `identity_verification` flag is on AND the server has a provider configured. */
+  enabled: boolean;
+  /** `sandbox` in development, the provider's name in production, null when none is configured. */
+  provider: string | null;
+  /** The latest attempt, if any. */
+  latest: IdentitySessionView | null;
+  /** Attempts left today (a few per day: each one costs money at the provider). */
+  attemptsLeftToday: number;
+  /** The version of the biometric consent text the member must accept to start. */
+  consentVersion: string;
+};
+
+export type IdentityResponse = { identity: IdentityView };
+
+export type StartIdentityRequest = {
+  /** The member ticked the separate, optional consent for biometric data (Ley 1581). Must be true. */
+  acceptBiometrics: true;
+  /** The consent text version they saw (`IdentityView.consentVersion`). */
+  consentVersion: string;
+};
+
+export type StartIdentityResponse = { session: IdentitySessionView; next: { kind: "redirect"; url: string } | { kind: "none" } };
+
+export type IdentitySessionResponse = { session: IdentitySessionView; verificationLevel: VerificationLevel };
+
+/** Development only (`sandbox` provider): the member decides what the provider answers. */
+export type IdentitySandboxRequest = { outcome: "approved" | "declined" | "resubmission"; reason?: IdentityReason };
+
+export type IdentityWebhookResponse = { received: true };
+
+/**
+ * `POST /counter/members/identity-in-person` (lead or admin, at their store): the alternative without
+ * biometrics (Decreto 1377 de 2013, art. 6: no activity is conditioned on giving sensitive data). The
+ * lead holds the member's physical cédula, checks that it is an original and that its photo is the
+ * person in front of them, and types its number; the server compares its keyed hash with the
+ * account's and sets verification level 2. A wrong number is `422 cedula_mismatch` and changes nothing.
+ */
+export type IdentityInPersonRequest = {
+  memberRef: string;
+  /** Typed from the physical document in hand. Must match the account. */
+  cedula: string;
+  /** Both must be true, or `422 checks_incomplete`. */
+  checks: { originalDocument: boolean; photoMatches: boolean };
+};
+
+/* ---------- the card in Apple Wallet and Google Wallet (schema 10) ---------- */
+
+/**
+ * The member's card as a pass (no NFC, no payments): name, card (Café, Plata, Oro, Negra), cerezas,
+ * stamps and a QR. A pass cannot rotate every two minutes like the app's counter QR (`LBT1.`), so
+ * it carries the card code: static, signed, with a version the server can bump to revoke it. At the
+ * counter the card code only IDENTIFIES the member and lets a purchase EARN; a redemption still needs
+ * the app's rotating QR (or the cédula seen), so a screenshot of a pass can never spend anything.
+ *
+ * The card code: `BRJ1.<serial>.<version>.<mac>`, upper-case base32 and digits (QR alphanumeric
+ * mode). `serial` is the card's own random id (16 characters, also the Apple serial number and the
+ * Google object id): no cédula, no member id. `version` starts at 1; the server bumps it to revoke
+ * a leaked code (a counter password reset does it too) and the pass is updated by push. `mac` is a
+ * truncated HMAC-SHA256 of the rest under a server key. The counter is the only reader.
+ */
+export const CARD_CODE_PREFIX = "BRJ1.";
+
+export type PassPlatform = "apple" | "google";
+
+export type PassesView = {
+  /** The server holds the Apple pass certificates (Pass Type ID, signing key, WWDR). */
+  apple: { available: boolean };
+  /** The server holds the Google Wallet issuer id and service account. */
+  google: { available: boolean };
+};
+
+export type PassesResponse = { passes: PassesView };
+
+/** `https://pay.google.com/gp/v/save/<signed JWT>`: opening it offers «Guardar en Google Wallet». */
+export type GoogleSaveResponse = { url: string };
+
+/** Apple's pass web service (`webServiceURL`), as Apple Wallet calls it; header `Authorization: ApplePass <token>`. */
+export type ApplePassRegistrationRequest = { pushToken: string };
+export type ApplePassSerialsResponse = { serialNumbers: string[]; lastUpdated: string };
+export type ApplePassLogRequest = { logs: string[] };
+export type ApplePassDeviceParams = { deviceId: string; passTypeId: string; serial: string };
+
+/* ---------- the wallet: the prepaid balance in pesos and its top-ups ---------- */
+
+/**
+ * Schema 9. The member's balance in pesos (never cerezas), loaded from the phone through a payment
+ * provider (PSE or a card on the provider's own page) and later spent at the counter. The provider
+ * is behind one interface on the server (`api/src/payments`); until a real one is configured the
+ * server runs none, or the `sandbox` one in development. The balance only moves through an
+ * append-only book (`wallet_ledger`); a top-up credits it once, when the provider says APPROVED.
+ */
+export const TOPUP_METHODS = ["pse", "card"] as const;
+export type TopupMethod = (typeof TOPUP_METHODS)[number];
+
+/**
+ * `created`: saved, not yet sent to the provider · `pending`: at the provider or the bank (PSE can
+ * take minutes) · `approved`: paid, the balance has it · `declined`: refused by the bank or the
+ * card · `expired`: abandoned, nothing paid · `error`: the provider failed; nothing paid.
+ */
+export const TOPUP_STATUSES = ["created", "pending", "approved", "declined", "expired", "error"] as const;
+export type TopupStatus = (typeof TOPUP_STATUSES)[number];
+
+export const PSE_PERSON_TYPES = ["natural", "juridica"] as const;
+export type PsePersonType = (typeof PSE_PERSON_TYPES)[number];
+
+/** Cédula de ciudadanía, de extranjería, NIT, pasaporte, tarjeta de identidad. */
+export const PAYER_DOCUMENT_TYPES = ["CC", "CE", "NIT", "PP", "TI"] as const;
+export type PayerDocumentType = (typeof PAYER_DOCUMENT_TYPES)[number];
+
+/** Amounts in COP. The server enforces them; the app shows the presets as chips. */
+export const WALLET_LIMITS = {
+  /** The providers charge a fixed fee per transaction (Wompi: COP 700 + 2,65 %): small top-ups would mostly pay fees. */
+  minTopupCop: 20_000,
+  maxTopupCop: 500_000,
+  /** All approved and pending top-ups of one Bogotá day. */
+  maxDailyCop: 1_000_000,
+  /** The most a balance may hold. */
+  maxBalanceCop: 2_000_000,
+  presetsCop: [20_000, 50_000, 100_000, 200_000],
+} as const;
+
+export type WalletMovementKind = "topup" | "spend" | "refund" | "adjustment";
+
+export type WalletMovementView = {
+  id: string;
+  kind: WalletMovementKind;
+  /** Signed pesos. */
+  deltaCop: number;
+  balanceAfterCop: number;
+  at: IsoDateTime;
+  storeId: string | null;
+  /** The top-up's short reference (`R-8F2K9Q`), when it came from one. */
+  reference: string | null;
+};
+
+export type TopupView = {
+  id: Uuid;
+  /** Short, shown to the member and to support: `R-8F2K9Q`. */
+  reference: string;
+  amountCop: number;
+  method: TopupMethod;
+  status: TopupStatus;
+  createdAt: IsoDateTime;
+  /** When it became approved, declined, expired or error. */
+  settledAt: IsoDateTime | null;
+  /** PSE: the bank's name as the provider lists it. */
+  bankName: string | null;
+};
+
+export type WalletView = {
+  balanceCop: number;
+  /** The `payments` flag is on AND the server has a provider configured. */
+  topupsEnabled: boolean;
+  /** `sandbox` in development, the provider's name in production, null when none is configured. */
+  provider: string | null;
+  methods: TopupMethod[];
+  limits: typeof WALLET_LIMITS;
+  /** What is left of today's `maxDailyCop`. */
+  remainingTodayCop: number;
+  /** A top-up still `created` or `pending`, if any: the app shows it and polls it. */
+  pendingTopup: TopupView | null;
+  /** Newest first, at most 20. */
+  movements: WalletMovementView[];
+};
+
+export type WalletResponse = { wallet: WalletView };
+
+export type PseBankView = { code: string; name: string };
+
+export type PseBanksResponse = { banks: PseBankView[] };
+
+export type PsePayerInput = {
+  bankCode: string;
+  personType: PsePersonType;
+  documentType: PayerDocumentType;
+  /** Digits (letters for a passport), 5 to 15. Sent to the provider, never stored in clear. */
+  documentNumber: string;
+  /** Where the bank sends its receipt. Sent to the provider, never stored. */
+  email: string;
+};
+
+/** `card` needs nothing more: the card is typed on the provider's own page, never in the app. */
+export type CreateTopupRequest = {
+  amountCop: number;
+  method: TopupMethod;
+  /** Required with `method: "pse"`. */
+  pse?: PsePayerInput;
+};
+
+/** Where the app goes next: the provider's page (PSE bank, card checkout), or nowhere. */
+export type TopupNext = { kind: "redirect"; url: string } | { kind: "none" };
+
+export type CreateTopupResponse = { topup: TopupView; next: TopupNext };
+
+/** The top-up as it stands; `pending` asks the provider again (at most every few seconds). */
+export type TopupResponse = { topup: TopupView; balanceCop: number };
+
+/** Development only (`sandbox` provider): the member decides what the bank answers. */
+export type SandboxDecisionRequest = { outcome: "approved" | "declined" };
+
+/** The provider's notice was read: always 200 once its signature checks, so it stops retrying. */
+export type PaymentWebhookResponse = { received: true };
 
 /* ---------- «¿Lo de siempre?» ---------- */
 
@@ -1047,6 +1296,12 @@ export type ScanInput = "camera" | "keyboard";
  * Either the scanned QR or the cedula typed by the cashier.
  * `expect`: the candidateRef of a search hit, or the memberRef of a member already on screen. The
  * QR must belong to that member, else `422 presence_mismatch`. A typed cedula never mints a presence.
+ *
+ * Schema 10: `token` may also be the QR of the Wallet card (`CARD_CODE_PREFIX`, `BRJ1.`). It
+ * identifies the member like the app's QR (`identifiedBy: "qr"`) so a purchase can earn, and nothing
+ * more: with `purpose: "redeem"` it is `403 card_code_not_for_redeem`, never a presenceRef. A card
+ * code that was revoked (its version bumped) or altered is `400 token_invalid`; while the
+ * `wallet_passes` flag is off it is `403 feature_off`.
  */
 export type ResolveMemberRequest =
   | { token: string; purpose?: ResolvePurpose; expect?: string; input?: ScanInput }
@@ -1609,6 +1864,16 @@ export const AUDIT_ACTIONS = [
   /* schema 7: the cards */
   "tier.config_changed",
   "admin.tiers_viewed",
+  /* schema 9: the wallet */
+  "wallet.topup_created",
+  "wallet.topup_settled",
+  /* schema 10: the card in Apple Wallet and Google Wallet */
+  "member.wallet_pass_issued",
+  /* schema 11: identity verification */
+  "identity.session_started",
+  "identity.session_settled",
+  /** Verification level 2 reached: `details.method` is `provider` or `in_person`. */
+  "member.identity_verified",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -2372,7 +2637,7 @@ export type AdminAiRefreshResponse = { outcome: AiRefreshOutcome; profile: Admin
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** `core` is the foundation's own (`/config`); the others each belong to one track (`feedback` and `insights`: schema 6). */
-export const API_MODULES = ["core", "auth", "me", "counter", "staff", "admin", "campaigns", "events", "orders", "feedback", "insights", "tiers"] as const;
+export const API_MODULES = ["core", "auth", "me", "counter", "staff", "admin", "campaigns", "events", "orders", "feedback", "insights", "tiers", "wallet", "passes", "identity"] as const;
 export type ApiModule = (typeof API_MODULES)[number];
 
 export type RouteAccess = "public" | "member" | "staff";
@@ -2504,6 +2769,57 @@ export const ROUTES = {
   "me.export": { method: "GET", path: "/me/export", module: "me", access: "member", status: 200 },
   /** The signed-in member. «¿Lo de siempre?»: what they order most from the app and what they look at most. */
   "me.usuals": { method: "GET", path: "/me/usuals", module: "me", access: "member", status: 200 },
+
+  /* ---------- wallet (schema 9) ---------- */
+  /** The signed-in member. The balance in pesos, the limits, a top-up still pending, the last movements. */
+  "wallet.get": { method: "GET", path: "/me/wallet", module: "wallet", access: "member", status: 200, flag: "wallet" },
+  /** The signed-in member. The banks PSE offers today, from the provider (cached a few minutes). */
+  "wallet.pseBanks": { method: "GET", path: "/me/wallet/pse-banks", module: "wallet", access: "member", status: 200, flag: "payments" },
+  /** The signed-in member. Starts a top-up at the provider; the same key again returns the first one. */
+  "wallet.createTopup": { method: "POST", path: "/me/wallet/topups", module: "wallet", access: "member", status: 201, idempotent: true, flag: "payments" },
+  /** The signed-in member, their own top-up only. Asks the provider again while it is pending. */
+  "wallet.topup": { method: "GET", path: "/me/wallet/topups/:id", module: "wallet", access: "member", status: 200, flag: "wallet" },
+  /** The signed-in member, their own top-up, only while the server runs the `sandbox` provider (else 404). */
+  "wallet.sandboxDecide": { method: "POST", path: "/me/wallet/topups/:id/sandbox", module: "wallet", access: "member", status: 200, flag: "payments" },
+  /** The payment provider. Its signature is checked against the raw body; a bad one is 401 and changes nothing. */
+  "wallet.webhook": { method: "POST", path: "/payments/webhook/:provider", module: "wallet", access: "public", status: 200, duringMaintenance: true },
+
+  /* ---------- identity verification (schema 11) ---------- */
+  /** The signed-in member. Their verification level, the latest attempt and whether they can start one. */
+  "identity.get": { method: "GET", path: "/me/identity", module: "identity", access: "member", status: 200, flag: "identity_verification" },
+  /**
+   * The signed-in member, with the biometric consent (`acceptBiometrics: true` and the current
+   * `consentVersion`, else `422 consent_required`). Starts a session at the provider; the same key
+   * again returns the first. One open session at a time: while one is pending or asked to repeat a
+   * step, any key returns THAT session and its redirect (no new attempt, no new consent row).
+   * `409 identity_already_verified` at level 2; `429 identity_attempts_exhausted` after
+   * `IDENTITY_ATTEMPTS_PER_DAY` attempts in the Bogotá day (`retryAfter` until midnight).
+   */
+  "identity.start": { method: "POST", path: "/me/identity/sessions", module: "identity", access: "member", status: 201, idempotent: true, flag: "identity_verification" },
+  /** The signed-in member, their own session only. Asks the provider again while it is pending. */
+  "identity.session": { method: "GET", path: "/me/identity/sessions/:id", module: "identity", access: "member", status: 200, flag: "identity_verification" },
+  /** The signed-in member, their own session, only while the server runs the `sandbox` provider (else 404). */
+  "identity.sandboxDecide": { method: "POST", path: "/me/identity/sessions/:id/sandbox", module: "identity", access: "member", status: 200, flag: "identity_verification" },
+  /** The identity provider. Its signature is checked against the raw body; a bad one is 401 and changes nothing. */
+  "identity.webhook": { method: "POST", path: "/identity/webhook/:provider", module: "identity", access: "public", status: 200, duringMaintenance: true },
+
+  /* ---------- the card in Apple Wallet and Google Wallet (schema 10) ---------- */
+  /** The signed-in member. Which wallets the server can issue a pass for. */
+  "passes.get": { method: "GET", path: "/me/passes", module: "passes", access: "member", status: 200, flag: "wallet_passes" },
+  /** The signed-in member. Their card as a signed `.pkpass` (`application/vnd.apple.pkpass`), not JSON. */
+  "passes.apple": { method: "GET", path: "/me/passes/apple", module: "passes", access: "member", status: 200, flag: "wallet_passes" },
+  /** The signed-in member. The «Save to Google Wallet» link for their card. */
+  "passes.google": { method: "GET", path: "/me/passes/google", module: "passes", access: "member", status: 200, flag: "wallet_passes" },
+  /** Apple Wallet on a device (`ApplePass` token of the pass). Registers the device for update pushes. */
+  "passes.appleRegister": { method: "POST", path: "/passes/apple/v1/devices/:deviceId/registrations/:passTypeId/:serial", module: "passes", access: "public", status: 201, duringMaintenance: true },
+  /** Apple Wallet on a device (`ApplePass` token). The pass was removed from that device. */
+  "passes.appleUnregister": { method: "DELETE", path: "/passes/apple/v1/devices/:deviceId/registrations/:passTypeId/:serial", module: "passes", access: "public", status: 200, duringMaintenance: true },
+  /** Apple Wallet on a device. The serials of that device's passes changed since `passesUpdatedSince` (204 when none). */
+  "passes.appleSerials": { method: "GET", path: "/passes/apple/v1/devices/:deviceId/registrations/:passTypeId", module: "passes", access: "public", status: 200 },
+  /** Apple Wallet (`ApplePass` token). The pass as it stands now, as a `.pkpass`. */
+  "passes.appleLatest": { method: "GET", path: "/passes/apple/v1/passes/:passTypeId/:serial", module: "passes", access: "public", status: 200 },
+  /** Apple Wallet. Log lines from the device (kept short, never with member data). */
+  "passes.appleLog": { method: "POST", path: "/passes/apple/v1/log", module: "passes", access: "public", status: 200, duringMaintenance: true },
   /**
    * The signed-in member. Saves, declines or erases the optional gender and birth year. No route
    * flag, so erasing always works; saving needs `profile_details` (checked in the handler).
@@ -2581,6 +2897,20 @@ export const ROUTES = {
     roles: LEADS,
     store: true,
     status: 200,
+  },
+  /**
+   * Lead or admin only, at their store (schema 11). Identity verified in person with the physical
+   * cédula: verification level 2, without biometrics. Same flag as the provider's path.
+   */
+  "counter.identityInPerson": {
+    method: "POST",
+    path: "/counter/members/identity-in-person",
+    module: "counter",
+    access: "staff",
+    roles: LEADS,
+    store: true,
+    status: 200,
+    flag: "identity_verification",
   },
   /** Cashier, lead or admin, at their store. Registers a receipt; the server computes cerezas and the stamp. */
   "counter.registerPurchase": {
@@ -3090,7 +3420,8 @@ export interface Endpoints {
   "me.get": { params: None; query: None; body: None; response: MemberSessionResponse };
   "me.update": { params: None; query: None; body: UpdateMeRequest; response: MemberSessionResponse };
   "me.setConsent": {
-    params: { purpose: OptionalConsentPurpose };
+    /** Schema 11: also `biometrics`, to withdraw it (it is granted only by `identity.start`). */
+    params: { purpose: OptionalConsentPurpose | IdentityConsentPurpose };
     query: None;
     body: SetConsentRequest;
     response: MemberSessionResponse;
@@ -3111,6 +3442,25 @@ export interface Endpoints {
   "me.setTasteAnswers": { params: None; query: None; body: SetTasteAnswersRequest; response: TasteAnswersResponse };
   "me.export": { params: None; query: None; body: None; response: MemberExport };
   "me.usuals": { params: None; query: None; body: None; response: UsualsResponse };
+  "wallet.get": { params: None; query: None; body: None; response: WalletResponse };
+  "wallet.pseBanks": { params: None; query: None; body: None; response: PseBanksResponse };
+  "wallet.createTopup": { params: None; query: None; body: CreateTopupRequest; response: CreateTopupResponse };
+  "wallet.topup": { params: IdParam; query: None; body: None; response: TopupResponse };
+  "wallet.sandboxDecide": { params: IdParam; query: None; body: SandboxDecisionRequest; response: TopupResponse };
+  "wallet.webhook": { params: { provider: string }; query: None; body: unknown; response: PaymentWebhookResponse };
+  "identity.get": { params: None; query: None; body: None; response: IdentityResponse };
+  "identity.start": { params: None; query: None; body: StartIdentityRequest; response: StartIdentityResponse };
+  "identity.session": { params: IdParam; query: None; body: None; response: IdentitySessionResponse };
+  "identity.sandboxDecide": { params: IdParam; query: None; body: IdentitySandboxRequest; response: IdentitySessionResponse };
+  "identity.webhook": { params: { provider: string }; query: None; body: unknown; response: IdentityWebhookResponse };
+  "passes.get": { params: None; query: None; body: None; response: PassesResponse };
+  "passes.apple": { params: None; query: None; body: None; response: unknown };
+  "passes.google": { params: None; query: None; body: None; response: GoogleSaveResponse };
+  "passes.appleRegister": { params: ApplePassDeviceParams; query: None; body: ApplePassRegistrationRequest; response: None };
+  "passes.appleUnregister": { params: ApplePassDeviceParams; query: None; body: None; response: None };
+  "passes.appleSerials": { params: { deviceId: string; passTypeId: string }; query: { passesUpdatedSince?: string }; body: None; response: ApplePassSerialsResponse };
+  "passes.appleLatest": { params: { passTypeId: string; serial: string }; query: None; body: None; response: unknown };
+  "passes.appleLog": { params: None; query: None; body: ApplePassLogRequest; response: None };
   "me.setProfileDetails": { params: None; query: None; body: SetProfileDetailsRequest; response: MemberSessionResponse };
   "events.ingest": { params: None; query: None; body: EventsRequest; response: EventsResponse };
 
@@ -3122,6 +3472,7 @@ export interface Endpoints {
 
   "counter.resolve": { params: None; query: None; body: ResolveMemberRequest; response: ResolveMemberResponse };
   "counter.idSeen": { params: None; query: None; body: IdSeenRequest; response: CounterMemberResponse };
+  "counter.identityInPerson": { params: None; query: None; body: IdentityInPersonRequest; response: CounterMemberResponse };
   "counter.registerPurchase": {
     params: None;
     query: None;

@@ -144,6 +144,8 @@ export type Account = {
   createdAt: string;
   /** The member's own house; the first one of the list until they choose. */
   storeId: string;
+  /** False until the member chooses a house: `storeId` is then only the default, and Home says «Elige tu casa». */
+  storeChosen?: boolean;
   contacts: ContactView[];
   consents: Record<ConsentPurpose, ConsentState>;
   canRedeem: boolean;
@@ -322,6 +324,7 @@ export function accountFrom(home: HomeDocument, local: LocalParts, text: Text = 
     lastPurchaseAt: member.lastPurchaseAt,
     createdAt: member.createdAt,
     storeId: member.homeStoreId ?? INITIAL_STORE,
+    storeChosen: member.homeStoreId !== null && member.homeStoreId !== undefined,
     contacts: member.contacts,
     consents: member.consents,
     canRedeem: member.canRedeem,

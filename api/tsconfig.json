@@ -25,6 +25,7 @@
     "../src/data/taste.ts",
     "../src/contract/api.ts",
     "../src/contract/errors.ts",
-    "../src/contract/flags.ts"
+    "../src/contract/flags.ts",
+    "../src/i18n/strings.ts"
   ]
 }

@@ -30,6 +30,9 @@ test folder, and nowhere else.** Everything a module needs from outside is alrea
 | `feedback` (schema 6) | `feedback.*` (4 routes: «¿Cómo estuvo?» and the store's alerts) | `api/src/modules/feedback/**`, `api/test/feedback/**` | AI layer |
 | `insights` (schema 6) | `insights.*` (4 routes: Insights, the admin's alerts, «Recalcular ahora») | `api/src/modules/insights/**`, `api/test/insights/**` | AI layer |
 | `tiers` (schema 7) | `tiers.*` (4 routes: «Tu tarjeta», Gestión → Tarjetas, the lists of Clientes) | `api/src/modules/tiers/**`, `api/test/tiers/**` | cards |
+| `wallet` (schema 9) | `wallet.*` (6 routes: the balance in pesos, PSE banks, top-ups, the sandbox decision, the provider's webhook) | `api/src/modules/wallet/**`, `api/src/payments/**`, `api/test/wallet/**` | wallet |
+| `passes` (schema 10) | `passes.*` (8 routes: which wallets, the `.pkpass`, the Google save link, Apple's pass web service) | `api/src/modules/passes/**`, `api/src/passes/**`, `api/test/passes/**` | Wallet cards |
+| `identity` (schema 11) | `identity.*` (5 routes: the identity page, starting a check with the biometric consent, one session, the sandbox decision, the provider's webhook). Level 2 in person is `counter.identityInPerson` | `api/src/modules/identity/**`, `api/src/identity/**`, `api/test/identity/**` | identity |
 
 - A route is `routes.handle(id, schemas, handler)` in the module's `index.ts`, with as many files
   beside it as you like (`schemas.ts`, `signup.ts`…). A NEW route starts in the contract
@@ -141,6 +144,17 @@ again and never posted twice.
 | A reversal (0003: `debt_delta` = the shortfall, even with `delta` 0) | `reversal` | `purchase` | the purchase id | `reversePurchase` |
 | A credit paying a debt (0003) | `debt_repayment` | `ledger` | the id of the credit row | `postLedger`, right after that credit |
 | An adjustment | `adjustment` | `adjustment` | the request's `Idempotency-Key` | `admin`, with `postLedgerOnce` |
+
+**The wallet (schema 9)** has its own book, `wallet_ledger`, in pesos, written only by
+`postWallet` (`domain/wallet.ts`) under `withMemberLock`. A top-up credit is `kind: topup`,
+`sourceType: topup`, `sourceId` = the top-up id, written only by `settleTopup`
+(`modules/wallet/settle.ts`). Spending the balance at the counter (`kind: spend`, `sourceType:
+purchase`) is not written yet.
+
+**The Wallet card (schema 10)** writes no book. Triggers of `0010_wallet_passes.sql` on
+`cereza_ledger`, `stamps`, `member_tiers` and `members` raise `wallet_passes.change_seq` inside the
+same transaction; `src/passes/updater.ts` sends the Apple push and the Google PATCH after commit.
+A new way to move what a pass shows needs no code here, as long as it goes through those tables.
 
 Every row a purchase causes carries `purchaseId`: that is how a reversal knows what to take back
 (the ticket rows by `purchaseId`; a stamp's bonus by `stampId`, because since 0003 a stamp can

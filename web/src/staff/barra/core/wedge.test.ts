@@ -46,6 +46,12 @@ describe("the USB scanner without a field", () => {
     expect(type(`x${TOKEN}`).codes).toEqual([TOKEN]);
   });
 
+  it("reads the card code of a Wallet pass too", () => {
+    const card = `BRJ1.${"C".repeat(16)}.12.${"4".repeat(16)}`;
+    expect(type(card).codes).toEqual([card]);
+    expect(type(`zz${card}`).codes).toEqual([card]);
+  });
+
   it("an Enter after part of a code posts nothing", () => {
     const partial = type("LBT1.ABC");
     expect(feedWedge(partial.state, "Enter", partial.now).code).toBeNull();

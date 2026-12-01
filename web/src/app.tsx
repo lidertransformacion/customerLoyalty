@@ -11,6 +11,8 @@ import { useCopy } from "./i18n";
 import { Celebrate } from "./motion/celebrate";
 import { Home } from "./screens/home";
 import { HistoryScreen, MyBrujulaScreen, RewardsScreen, UsualsScreen } from "./screens/home-pages";
+import { TopupResultScreen, TopupSandboxScreen, TopupScreen } from "./screens/topup";
+import { IdentityResultScreen, IdentitySandboxScreen, IdentityScreen } from "./screens/identity";
 import { ItemScreen } from "./screens/item";
 import { Landing } from "./screens/landing";
 import { LoginScreen } from "./screens/login";
@@ -22,7 +24,6 @@ import { SettingsScreen } from "./screens/settings";
 import { SignupScreen } from "./screens/signup";
 import { TasteQuizScreen } from "./screens/taste-quiz";
 import { TierPreviewScreen, TierScreen } from "./screens/tier";
-import { WalletScreen } from "./screens/wallet";
 import { AccountProvider, useAccount } from "./state/account";
 import { CatalogProvider } from "./state/catalog";
 import { ConfigProvider, useConfig, useFlag } from "./state/config";
@@ -272,12 +273,19 @@ function MemberApp() {
           <Route path="/home/premios" element={<RequireAccount><RewardsScreen /></RequireAccount>} />
           <Route path="/home/historial" element={<RequireAccount><HistoryScreen /></RequireAccount>} />
           <Route path="/home/lo-de-siempre" element={<RequireAccount><UsualsScreen /></RequireAccount>} />
+          <Route path="/home/recargar" element={<RequireAccount><TopupScreen /></RequireAccount>} />
+          <Route path="/home/recargar/sandbox" element={<RequireAccount><TopupSandboxScreen /></RequireAccount>} />
+          <Route path="/home/recargar/:id" element={<RequireAccount><TopupResultScreen /></RequireAccount>} />
+          <Route path="/home/verificar" element={<RequireAccount><IdentityScreen /></RequireAccount>} />
+          <Route path="/home/verificar/sandbox" element={<RequireAccount><IdentitySandboxScreen /></RequireAccount>} />
+          <Route path="/home/verificar/:id" element={<RequireAccount><IdentityResultScreen /></RequireAccount>} />
           <Route path="/menu" element={<MenuScreen />} />
           <Route path="/item/:id" element={<ItemScreen />} />
           <Route path="/table" element={<OrderScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/gustos" element={<RequireFlag flag="taste_questions"><RequireAccount><TasteQuizScreen /></RequireAccount></RequireFlag>} />
-          <Route path="/wallet" element={<RequireFlag flag="wallet"><RequireAccount><WalletScreen /></RequireAccount></RequireFlag>} />
+          {/* the old demo screen of the balance: the real top-up lives under Home */}
+          <Route path="/wallet" element={<Navigate to="/home/recargar" replace />} />
           <Route path="/tarjeta" element={<RequireAccount><TierScreen /></RequireAccount>} />
           {/* development only: the four cards side by side, for the owner to look at */}
           {import.meta.env.DEV ? <Route path="/dev/tarjetas" element={<TierPreviewScreen />} /> : null}
