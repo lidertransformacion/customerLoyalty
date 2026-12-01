@@ -547,6 +547,18 @@ export const en: CopyOverride = {
     sectionsLabel: "Sections of the house",
     tabs: { forYou: "For you", card: "My Brújula", now: "Now", coffees: "Coffees", rewards: "Rewards", history: "History" },
     levels: "Levels",
+    usuals: {
+      ask: "The usual?",
+      title: "The usual",
+      note: "What you order most from the app and look at most on the menu.",
+      ordered: (times: number) => (times === 1 ? "You ordered it once" : `You ordered it ${times} times`),
+      looked: "You looked at it on the menu",
+      emptyTitle: "No «usual» yet",
+      emptyBody: "Once you order from the menu, what you like most will be here, ready to order again.",
+      failed: "We could not bring your usual. Try again.",
+      retry: "Try again",
+      add: (name: string) => `Add ${name} to your order`,
+    },
     moments: { breakfast: "Breakfast", midMorning: "Mid-morning", lunch: "Lunch", midAfternoon: "Mid-afternoon", evening: "Evening" },
     momentTitles: {
       breakfast: "To start the day",

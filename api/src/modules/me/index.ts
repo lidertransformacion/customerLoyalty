@@ -7,6 +7,7 @@ import { counterToken, home, ledger } from "./home";
 import { changePassword } from "./password";
 import { exportMe, getMe, setConsent, setProfileDetails, setTasteAnswers, updateMe } from "./profile";
 import { cancelRedemption, createRedemption } from "./redemptions";
+import { usuals } from "./usuals";
 import {
   addContactBody,
   changePasswordBody,
@@ -34,6 +35,7 @@ import {
  * - `contacts.ts`: a phone or an email, stored unverified, masked in every view.
  * - `home.ts`: `GET /me/home` (settles a stale hold first, then asks `selectCampaignForMember`
  *   of the campaigns module for the one message to show), the ledger pages and the counter QR.
+ * - `usuals.ts`: `GET /me/usuals`, «¿Lo de siempre?»: what the member orders and looks at most.
  * - `redemptions.ts`: `holdRedemption` and `releaseRedemption` (`domain/redemptions.ts`) inside
  *   `withMemberLock`.
  */
@@ -54,6 +56,7 @@ export const meModule: FastifyPluginAsync = async (app) => {
   routes.handle("me.setTasteAnswers", { body: tasteAnswersBody }, setTasteAnswers); // PUT /me/taste-answers
   routes.handle("me.export", {}, exportMe); // GET /me/export
   routes.handle("me.setProfileDetails", { body: profileDetailsBody }, setProfileDetails); // PUT /me/profile-details
+  routes.handle("me.usuals", {}, usuals); // GET /me/usuals
 };
 
 export default meModule;

@@ -10,7 +10,7 @@ import { menuOnly } from "./core/mode";
 import { useCopy } from "./i18n";
 import { Celebrate } from "./motion/celebrate";
 import { Home } from "./screens/home";
-import { HistoryScreen, MyBrujulaScreen, RewardsScreen } from "./screens/home-pages";
+import { HistoryScreen, MyBrujulaScreen, RewardsScreen, UsualsScreen } from "./screens/home-pages";
 import { ItemScreen } from "./screens/item";
 import { Landing } from "./screens/landing";
 import { LoginScreen } from "./screens/login";
@@ -271,6 +271,7 @@ function MemberApp() {
           <Route path="/home/brujula" element={<RequireAccount><MyBrujulaScreen /></RequireAccount>} />
           <Route path="/home/premios" element={<RequireAccount><RewardsScreen /></RequireAccount>} />
           <Route path="/home/historial" element={<RequireAccount><HistoryScreen /></RequireAccount>} />
+          <Route path="/home/lo-de-siempre" element={<RequireAccount><UsualsScreen /></RequireAccount>} />
           <Route path="/menu" element={<MenuScreen />} />
           <Route path="/item/:id" element={<ItemScreen />} />
           <Route path="/table" element={<OrderScreen />} />

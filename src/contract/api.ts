@@ -799,6 +799,28 @@ export type SetTasteAnswersRequest = { answers: TasteAnswerInput[] };
 
 export type TasteAnswersResponse = { answers: TasteAnswerView[] };
 
+/* ---------- «¿Lo de siempre?» ---------- */
+
+/**
+ * One item of the member's usuals: how many units they ordered from the app (cancelled orders
+ * left out) and how often they looked at it, tapped it or added it to an order. Ranked by the
+ * server, orders weighing most; ids exactly as the app sent them (an item of the menu, maybe with
+ * its size).
+ */
+export type UsualItemView = {
+  itemId: string;
+  /** Units ordered from the app, the last 365 days. */
+  ordered: number;
+  /** Views, taps on a pick and adds to an order, the last 90 days (stored only with `personalisation`). */
+  looked: number;
+  lastOrderedAt: IsoDateTime | null;
+};
+
+/** At most `USUALS_MAX`, best first; empty when there is nothing yet. */
+export type UsualsResponse = { items: UsualItemView[] };
+
+export const USUALS_MAX = 12;
+
 /* ---------- events ---------- */
 
 export const MEMBER_EVENT_TYPES = [
@@ -2480,6 +2502,8 @@ export const ROUTES = {
   },
   /** The signed-in member. Everything the house holds about them, as JSON. */
   "me.export": { method: "GET", path: "/me/export", module: "me", access: "member", status: 200 },
+  /** The signed-in member. «¿Lo de siempre?»: what they order most from the app and what they look at most. */
+  "me.usuals": { method: "GET", path: "/me/usuals", module: "me", access: "member", status: 200 },
   /**
    * The signed-in member. Saves, declines or erases the optional gender and birth year. No route
    * flag, so erasing always works; saving needs `profile_details` (checked in the handler).
@@ -3086,6 +3110,7 @@ export interface Endpoints {
   "me.cancelRedemption": { params: IdParam; query: None; body: None; response: CreateRedemptionResponse };
   "me.setTasteAnswers": { params: None; query: None; body: SetTasteAnswersRequest; response: TasteAnswersResponse };
   "me.export": { params: None; query: None; body: None; response: MemberExport };
+  "me.usuals": { params: None; query: None; body: None; response: UsualsResponse };
   "me.setProfileDetails": { params: None; query: None; body: SetProfileDetailsRequest; response: MemberSessionResponse };
   "events.ingest": { params: None; query: None; body: EventsRequest; response: EventsResponse };
 

@@ -1,18 +1,21 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
-import type { RedemptionView, RewardView } from "@/src/contract/api";
+import type { RedemptionView, RewardView, UsualItemView } from "@/src/contract/api";
 import { pointsStillNeeded } from "@/src/data/program";
 
 import { clockTime } from "../core/account";
 import { haptics } from "../core/haptics";
 import { sealCollection } from "../core/seals";
+import { resolveUsuals, type Usual } from "../core/usuals";
+import { visualFor } from "../core/visuals";
 import { multiplierTimes, progressLine } from "../core/tier";
 import { useCopy, useLocale } from "../i18n";
 import { Roast } from "../motion/roast";
 import { useAccount } from "../state/account";
-import { useFlag } from "../state/config";
+import { useCatalog } from "../state/catalog";
+import { api, useFlag } from "../state/config";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Ring } from "../ui/ring";
@@ -293,6 +296,100 @@ export function HistoryScreen() {
   return (
     <HomePage testId="history-page" title={copy.homeSections.historyTitle} note={copy.homeSections.historyNote}>
       <HistorySection account={account} loadOlder={loadOlderMovements} heading={false} />
+    </HomePage>
+  );
+}
+
+/* ---------- «Lo de siempre» ---------- */
+
+type UsualsLoad = { status: "loading" } | { status: "ready"; items: UsualItemView[] } | { status: "error" };
+
+/** The member's usuals from the house (`GET /me/usuals`), on the menu of the city. `attempt` asks again. */
+export function useUsuals(memberId: string | null, attempt = 0): { load: UsualsLoad; usuals: Usual[] } {
+  const catalog = useCatalog();
+  const [load, setLoad] = useState<UsualsLoad>({ status: "loading" });
+  useEffect(() => {
+    if (!memberId) return;
+    const controller = new AbortController();
+    setLoad((current) => (current.status === "ready" ? current : { status: "loading" }));
+    void api.call("me.usuals", { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      setLoad(result.ok ? { status: "ready", items: result.data.items } : { status: "error" });
+    });
+    return () => controller.abort();
+  }, [memberId, attempt]);
+  const usuals = useMemo(() => (load.status === "ready" ? resolveUsuals(load.items, catalog.items) : []), [load, catalog]);
+  return { load, usuals };
+}
+
+/** What the member orders most from the app and looks at most: each one a tap from the order. */
+export function UsualsScreen() {
+  const copy = useCopy();
+  const { money } = useLocale();
+  const navigate = useNavigate();
+  const { account, dispatch, track } = useAccount();
+  const [attempt, setAttempt] = useState(0);
+  const { load, usuals } = useUsuals(account?.id ?? null, attempt);
+  if (!account) return null;
+  const u = copy.homeSections.usuals;
+
+  return (
+    <HomePage testId="usuals-page" title={u.title} note={u.note}>
+      {load.status === "loading" ? (
+        <p style={{ color: "var(--smoke)", fontSize: 14 }} data-testid="usuals-loading">…</p>
+      ) : load.status === "error" ? (
+        <Glass flat style={{ padding: 16 }} data-testid="usuals-error">
+          <div style={{ fontSize: 14 }}>{u.failed}</div>
+          <Press className="ghost-button" style={{ marginTop: 12 }} onClick={() => setAttempt((n) => n + 1)} data-testid="usuals-retry">{u.retry}</Press>
+        </Glass>
+      ) : usuals.length === 0 ? (
+        <Glass flat style={{ padding: 18 }} data-testid="usuals-empty">
+          <div className="serif" style={{ fontSize: 21 }}>{u.emptyTitle}</div>
+          <div style={{ fontSize: 13, color: "var(--smoke)", marginTop: 6, lineHeight: 1.45 }}>{u.emptyBody}</div>
+          <Press className="ink-button" style={{ marginTop: 14 }} onClick={() => navigate("/menu")} data-testid="usuals-menu">{copy.casa.openMenu}</Press>
+        </Glass>
+      ) : (
+        <div className="usuals" data-testid="usuals">
+          {usuals.map(({ item, ordered }) => {
+            const visual = visualFor(item);
+            const inOrder = account.order.find((line) => line.itemId === item.id)?.quantity ?? 0;
+            return (
+              <div key={item.id} className="usual-row" data-testid={`usual-${item.id}`}>
+                <Press
+                  quiet
+                  className="usual-open"
+                  onClick={() => {
+                    track({ type: "pick_tap", itemId: item.id, surface: "/home/lo-de-siempre", section: "usuals" });
+                    navigate(`/item/${item.id}`);
+                  }}
+                  data-testid={`usual-open-${item.id}`}
+                >
+                  <span className="usual-thumb" aria-hidden="true">
+                    <img src={visual.kind === "photo" ? visual.photo.src : visual.src} alt="" loading="lazy" />
+                  </span>
+                  <span className="grow" style={{ minWidth: 0 }}>
+                    <span className="serif usual-name">{item.name}</span>
+                    <span className="usual-meta">{ordered > 0 ? u.ordered(ordered) : u.looked}</span>
+                    <span className="usual-price">{item.price > 0 ? money(item.price) : copy.menu.askAtBar}</span>
+                  </span>
+                </Press>
+                <motion.button
+                  className={inOrder ? "usual-add on" : "usual-add"}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => {
+                    haptics.select();
+                    dispatch({ type: "addToTable", itemId: item.id });
+                  }}
+                  aria-label={u.add(item.name)}
+                  data-testid={`usual-add-${item.id}`}
+                >
+                  {inOrder ? inOrder : "+"}
+                </motion.button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </HomePage>
   );
 }

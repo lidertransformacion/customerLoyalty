@@ -34,7 +34,7 @@ import { Sheet } from "../ui/sheet";
 import { ContactSheet } from "./contact-sheet";
 import { CounterSheet } from "./counter-sheet";
 import { FeedbackSheet } from "./feedback-sheet";
-import { HeldReward, RoastFlash } from "./home-pages";
+import { HeldReward, RoastFlash, useUsuals } from "./home-pages";
 import { OpenOrderCard } from "./order-status";
 import { ProfileDetailsSheet } from "./profile-details";
 import { RedeemedSheet } from "./redeemed-sheet";
@@ -114,6 +114,8 @@ export function Home() {
   const [whyOpen, setWhyOpen] = useState(false);
   const [tasteSheetOpen, setTasteSheetOpen] = useState(false);
   const taste = useTastePrompt(account?.id ?? null);
+  // «¿Lo de siempre?»: the line shows once the member has ordered or looked at something
+  const { usuals } = useUsuals(account?.id ?? null);
   const [storesOpen, setStoresOpen] = useState(false);
   const [counterOpen, setCounterOpen] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
@@ -474,6 +476,21 @@ export function Home() {
 
         {/* «Para ti»: the start page itself */}
         <div className="pad home-section" data-testid="home-for-you">
+          {usuals.length > 0 ? (
+            <Press quiet className="home-usual" onClick={() => navigate("/home/lo-de-siempre")} data-testid="home-usuals">
+              <span className="home-usual-thumbs" aria-hidden="true">
+                {usuals.slice(0, 3).map(({ item }) => {
+                  const visual = visualFor(item);
+                  return <img key={item.id} src={visual.kind === "photo" ? visual.photo.src : visual.src} alt="" />;
+                })}
+              </span>
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="home-usual-ask">{copy.homeSections.usuals.ask}</span>
+                <span className="home-usual-names">{usuals.slice(0, 3).map(({ item }) => item.name).join(" · ")}</span>
+              </span>
+              <span className="home-usual-go" aria-hidden="true">›</span>
+            </Press>
+          ) : null}
           {nudgeSlot}
           {forYouBody}
         </div>

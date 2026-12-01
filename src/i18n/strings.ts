@@ -947,6 +947,19 @@ export const copy = {
     },
     /** «Mi tarjeta»: the third action under the card, to «Tu tarjeta» (the levels and what each gives). */
     levels: "Niveles",
+    /** «¿Lo de siempre?»: what the member orders and looks at most. */
+    usuals: {
+      ask: "¿Lo de siempre?",
+      title: "Lo de siempre",
+      note: "Lo que más pides desde la app y lo que más miras en la carta.",
+      ordered: (times: number) => (times === 1 ? "Lo pediste 1 vez" : `Lo pediste ${times} veces`),
+      looked: "Lo has mirado en la carta",
+      emptyTitle: "Todavía no hay un «lo de siempre»",
+      emptyBody: "Cuando pidas desde la carta, aquí estará lo que más te gusta, listo para pedirlo otra vez.",
+      failed: "No pudimos traer lo de siempre. Intenta de nuevo.",
+      retry: "Intentar de nuevo",
+      add: (name: string) => `Agregar ${name} a tu pedido`,
+    },
     moments: {
       breakfast: "Desayuno",
       midMorning: "Media mañana",
