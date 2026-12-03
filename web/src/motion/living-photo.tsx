@@ -187,7 +187,7 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
       ref={tilt.ref}
       className={className}
       data-testid={testId}
-      style={{ position: "relative", overflow: photo.cutout ? "visible" : "hidden", borderRadius: photo.cutout ? 0 : radius, transformPerspective: 1000, rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformStyle: "preserve-3d", background: photo.cutout ? "transparent" : "#1b1612", ...style }}
+      style={{ position: "relative", overflow: photo.cutout ? "visible" : "hidden", borderRadius: photo.cutout ? 0 : radius, transformPerspective: 1000, rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformStyle: "preserve-3d", background: photo.cutout ? "transparent" : "#f6f2ec", ...style }}
     >
       {(photo.flow || photo.liquid || photo.steam?.length) && effects && !reduced ? <FlowFilters /> : null}
       <motion.div style={{ position: "absolute", inset: 0, x: shiftX, y: shiftY }}>
