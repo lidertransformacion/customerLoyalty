@@ -18,10 +18,12 @@ import "./core/cities";
 import "./core/chile";
 import "./core/colombia";
 import { LocaleProvider } from "./i18n";
+import { installImageFallback } from "./ui/img-fallback";
 import { AccountProvider } from "./state/account";
 import { CatalogProvider } from "./state/catalog";
 import { PresenceProvider } from "./state/presence";
 
+installImageFallback();
 registerSW({ immediate: true });
 document.documentElement.classList.toggle("menu-only", menuOnly);
 
