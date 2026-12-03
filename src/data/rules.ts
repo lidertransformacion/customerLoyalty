@@ -56,21 +56,42 @@ export const LEAL_POINTS_PER_CAPPUCCINO = 910;
 /** The Expo app still draws the eight-cup card. The web app runs the logbook. */
 export const CUPS_FOR_FILTER = 8;
 
-export type RewardId = "cappuccino" | "invite" | "bagPaz";
+export type RewardId = "welcome" | "cappuccino" | "invite" | "bagPaz";
 
-export const REWARD_IDS: readonly RewardId[] = ["cappuccino", "invite", "bagPaz"];
+export const REWARD_IDS: readonly RewardId[] = ["welcome", "cappuccino", "invite", "bagPaz"];
 
 export type Reward = {
   id: RewardId;
   points: number;
+  /**
+   * Schema 12: the member takes it once in their life. A delivered one that was not voided closes it
+   * (`409 reward_already_claimed`); a void opens it again, the way it gives cerezas back.
+   */
+  oncePerMember?: boolean;
 };
+
+/**
+ * Schema 12: «Tu primera experiencia de café premium», a very select coffee only for members.
+ * Free (0 cerezas), once per member, no verification asked, handed over at the counter like any
+ * other reward (the app's rotating QR, never the Wallet card).
+ */
+export const WELCOME_REWARD_ID: "welcome" = "welcome";
 
 /** 300 is a cappuccino. 150 invites one for somebody else: the only way to pay less for the same coffee. */
 export const REWARDS: readonly Reward[] = [
+  { id: WELCOME_REWARD_ID, points: 0, oncePerMember: true },
   { id: "cappuccino", points: 300 },
   { id: "invite", points: 150 },
   { id: "bagPaz", points: 1000 },
 ];
+
+/** The rewards bought with cerezas: the ones every per-cereza rate and balance band is cut at. */
+export const PAID_REWARDS: readonly Reward[] = REWARDS.filter((reward) => reward.points > 0);
+
+/** True for a reward a member takes once in their life (the welcome experience). */
+export function isOncePerMember(reward: Pick<Reward, "oncePerMember">): boolean {
+  return reward.oncePerMember === true;
+}
 
 export const CAPPUCCINO_POINTS = 300;
 
@@ -440,8 +461,9 @@ export function canRedeemAt(verificationLevel: number): boolean {
 /** Rewards that cost more than this wait for identity verification with a provider (level 2). */
 export const LARGE_REDEMPTION_POINTS = 300;
 
-/** The verification level a reward asks for: 1 up to 300 cerezas, 2 above. */
-export function requiredLevelForReward(reward: Reward): 1 | 2 {
+/** The verification level a reward asks for: none for a free one (the welcome), 1 up to 300 cerezas, 2 above. */
+export function requiredLevelForReward(reward: Reward): 0 | 1 | 2 {
+  if (reward.points === 0) return 0;
   return reward.points > LARGE_REDEMPTION_POINTS ? 2 : 1;
 }
 
@@ -521,6 +543,9 @@ export const ORDER_MAX_QUANTITY = 20;
 export const ORDER_MAX_TABLE = 999;
 /** A short note on a line ("sin azúcar", "leche de avena"). */
 export const ORDER_NOTE_MAX_LENGTH = 80;
+/** «Pide y recoge» (`togo`): when the member will be at the counter, in minutes from sending. 10 is «as soon as possible». */
+export const ORDER_PICKUP_MINUTES = [10, 20, 30, 45, 60] as const;
+export type OrderPickupMinutes = (typeof ORDER_PICKUP_MINUTES)[number];
 /** The name of a line as the menu shows it, and its size or blend. */
 export const ORDER_ITEM_NAME_MAX_LENGTH = 80;
 export const ORDER_ITEM_SIZE_MAX_LENGTH = 40;

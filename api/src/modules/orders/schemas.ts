@@ -17,6 +17,7 @@ import {
   ORDER_MAX_QUANTITY,
   ORDER_MAX_TABLE,
   ORDER_NOTE_MAX_LENGTH,
+  ORDER_PICKUP_MINUTES,
   ORDER_UNIT_PRICE_MAX_COP,
 } from "@/src/data/rules";
 
@@ -61,6 +62,13 @@ export const createOrderBody: z.ZodType<CreateOrderRequest> = z.strictObject({
   storeId: zStoreId,
   mode: z.enum(ORDER_MODES),
   table: z.number().int().min(1).max(ORDER_MAX_TABLE).nullable().optional(),
+  // one of the offered times or `invalid`; whether the mode wants it is the handler's (`required`, `not_allowed`)
+  pickupInMinutes: z
+    .number()
+    .int()
+    .refine((value) => (ORDER_PICKUP_MINUTES as readonly number[]).includes(value), { message: "invalid" })
+    .nullable()
+    .optional(),
   lines: z.array(zLine).min(1).max(ORDER_MAX_LINES),
 });
 

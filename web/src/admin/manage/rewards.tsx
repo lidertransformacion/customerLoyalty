@@ -55,7 +55,11 @@ export function RewardsScreen() {
                       </div>
                     </div>
                   </div>
-                  <div className="manage-card-sub">{t.perCereza(pesos(Math.round(pesosPerCereza(row) * 10) / 10))}</div>
+                  {row.points > 0 ? (
+                    <div className="manage-card-sub">{t.perCereza(pesos(Math.round(pesosPerCereza(row) * 10) / 10))}</div>
+                  ) : (
+                    <div className="manage-card-sub">{t.welcomeNote}</div>
+                  )}
                   {row.rewardId === "bagPaz" ? <div className="manage-card-sub">{t.bagNote}</div> : null}
                   <div className="manage-card-sub">{row.provisional ? t.provisionalHint : copy.common.changed(formatDayTime(row.updatedAt), row.updatedBy?.name ?? null)}</div>
                   <div className="manage-actions">

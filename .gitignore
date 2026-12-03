@@ -54,3 +54,7 @@ api/dist/
 api/.env
 api/.env.*
 !api/.env.example
+
+# Cloudflare MVP (cloudflare/): local build output and wrangler state
+cloudflare/build/
+cloudflare/.wrangler/

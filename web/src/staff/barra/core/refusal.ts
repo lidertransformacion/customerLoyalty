@@ -106,6 +106,8 @@ export function refusalText(action: CounterAction, error: Failure, context: Refu
       return text.alreadyActive;
     case "redemption_daily_limit":
       return text.dailyLimit;
+    case "reward_already_claimed":
+      return text.alreadyClaimed;
     case "self_redemption_blocked":
       if (action === "idSeen") return text.selfIdSeen;
       if (action === "reset") return text.selfReset;

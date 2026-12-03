@@ -292,7 +292,7 @@ describe("shared rules, as the API reads them", () => {
     expect(MEMBER_DAILY_PURCHASES).toBe(3);
     expect(canRedeemAt(0)).toBe(false);
     expect(canRedeemAt(1)).toBe(true);
-    expect(Object.fromEntries(REWARDS.map((reward) => [reward.id, requiredLevelForReward(reward)]))).toEqual({ cappuccino: 1, invite: 1, bagPaz: 2 });
+    expect(Object.fromEntries(REWARDS.map((reward) => [reward.id, requiredLevelForReward(reward)]))).toEqual({ welcome: 0, cappuccino: 1, invite: 1, bagPaz: 2 });
   });
 });
 

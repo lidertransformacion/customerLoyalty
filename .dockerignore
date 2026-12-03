@@ -13,6 +13,9 @@
 !api/src/passes/apple-model/**
 !web/dist
 !web/dist/**
+# Cloudflare MVP image (cloudflare/Dockerfile): the database CA pinned by cloudflare/bootstrap-db.ts (public, not a key)
+!cloudflare/build
+!cloudflare/build/db-ca.crt
 
 # Belt and braces: even inside the whitelisted folders, never these.
 **/.env

@@ -436,7 +436,7 @@ export const admin = {
     other: "Otro motivo",
   } satisfies Record<ReversalReason, string>,
 
-  rewards: { cappuccino: "Cappuccino", invite: "Invitación a un café", bagPaz: "Bolsa PAZ 340 g" } satisfies Record<RewardId, string>,
+  rewards: { welcome: "Experiencia de bienvenida", cappuccino: "Cappuccino", invite: "Invitación a un café", bagPaz: "Bolsa PAZ 340 g" } satisfies Record<RewardId, string>,
 
   /* ---------- Fidelidad ---------- */
   loyalty: {
@@ -515,6 +515,7 @@ export const admin = {
       share: "Parte de los canjes",
     },
     bagPazNote: "Se podrá canjear cuando exista la verificación de identidad.",
+    welcomeNote: "Gratis, una sola vez por cliente.",
     noCost: "falta el costo",
     balances: "Saldos de los clientes",
     band: (from: string, to: string | null) => (to === null ? `${from} o más` : `${from} a ${to}`),

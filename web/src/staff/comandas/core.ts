@@ -11,9 +11,35 @@ import type { TicketLine } from "../../print/epos";
 
 export const ZONE = "America/Bogota";
 
-/** The new ones, oldest first: the one that has waited longest is the first to make. */
+/**
+ * Minutes the bar needs for a «Pide y recoge» (`togo`) order before its pickup time. The same as the
+ * shortest time the member can choose (`ORDER_PICKUP_MINUTES[0]`, «as soon as possible»), so such an
+ * order takes its place in the line exactly like an order made in the store at that moment.
+ */
+export const TOGO_LEAD_MINUTES = 10;
+
+/**
+ * When an open order should be started, in ms: its arrival for `pickup` and `table` (they are wanted
+ * now), and `pickupAt` minus `TOGO_LEAD_MINUTES` for `togo`. An unreadable time falls back to the arrival.
+ */
+export function makeByOf(order: Pick<BoardOrderView, "mode" | "createdAt" | "pickupAt">): number {
+  const created = Date.parse(order.createdAt);
+  if (order.mode !== "togo" || !order.pickupAt) return created;
+  const pickup = Date.parse(order.pickupAt);
+  return Number.isNaN(pickup) ? created : pickup - TOGO_LEAD_MINUTES * 60_000;
+}
+
+/**
+ * The new ones, in the order to make them: by `makeByOf`, earliest first, then by arrival.
+ * For `pickup` and `table` that is the old rule (oldest first: the one that has waited longest is
+ * the first to make), since their make-by time is their arrival. A `togo` order sits among them at
+ * its pickup time minus the lead: one due soonest comes first among the togo ones, and one collected
+ * in an hour lets the orders of the people already in the store go ahead until its time comes.
+ */
 export function pendingOrders(orders: readonly BoardOrderView[]): BoardOrderView[] {
-  return orders.filter((order) => order.status === "received").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return orders
+    .filter((order) => order.status === "received")
+    .sort((a, b) => makeByOf(a) - makeByOf(b) || a.createdAt.localeCompare(b.createdAt) || a.code.localeCompare(b.code));
 }
 
 /** The handed-over ones, the latest first. */
@@ -105,17 +131,42 @@ export function momentOf(iso: string | null, zone = ZONE): string {
   return new Intl.DateTimeFormat("es-CO", { timeZone: zone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(date);
 }
 
+/** A ticket is late after 10 minutes of waiting; a `togo` one, once its pickup time has come. */
+export function isLate(order: Pick<BoardOrderView, "mode" | "createdAt" | "pickupAt">, now: Date): boolean {
+  if (order.mode === "togo" && order.pickupAt) {
+    const pickup = Date.parse(order.pickupAt);
+    if (!Number.isNaN(pickup)) return now.getTime() >= pickup;
+  }
+  return minutesWaiting(order, now) >= 10;
+}
+
+export type WhereLabels = { table: (table: number) => string; pickup: string; togo: string };
+
+/** Where the order goes: «Mesa 4», «Para recoger» or «PARA LLEVAR». */
+export function whereText(order: Pick<BoardOrderView, "mode" | "table">, labels: WhereLabels): string {
+  if (order.mode === "table" && order.table !== null) return labels.table(order.table);
+  if (order.mode === "togo") return labels.togo;
+  return labels.pickup;
+}
+
+/** «Recoge 4:35 p. m.» for a `togo` order, in the bar's clock; empty for the other modes. */
+export function pickupText(order: Pick<BoardOrderView, "mode" | "pickupAt">, label: (hour: string) => string, zone = ZONE): string {
+  if (order.mode !== "togo") return "";
+  const hour = hourOf(order.pickupAt, zone);
+  return hour ? label(hour) : "";
+}
+
 /** «2 × Latte · 12 oz». */
 export function lineText(line: BoardOrderView["lines"][number]): string {
   return `${line.quantity} × ${line.name}${line.size ? ` · ${line.size}` : ""}`;
 }
 
-export type TicketLabels = {
+export type TicketLabels = WhereLabels & {
   house: string;
   store: string;
   fromApp: string;
-  table: (table: number) => string;
-  pickup: string;
+  /** «Recoge 4:35 p. m.» */
+  pickupAt: (hour: string) => string;
   total: string;
   payAtTill: string;
   reprint: string;
@@ -129,10 +180,14 @@ export function ticketLines(order: BoardOrderView, labels: TicketLabels, copy = 
     { text: labels.store, size: "small", align: "center" },
     { text: "", size: "small", rule: true, gap: 10 },
     { text: order.code, size: "huge", bold: true, align: "center", gap: 6 },
-    { text: order.mode === "table" && order.table !== null ? labels.table(order.table) : labels.pickup, size: "big", bold: true, align: "center", gap: 4 },
+    { text: whereText(order, labels), size: "big", bold: true, align: "center", gap: 4 },
+  ];
+  const pickup = pickupText(order, labels.pickupAt);
+  if (pickup) lines.push({ text: pickup, size: "big", bold: true, align: "center", gap: 4 });
+  lines.push(
     { text: [hourOf(order.createdAt), labels.fromApp].filter(Boolean).join(" · "), size: "small", align: "center", gap: 4 },
     { text: "", size: "small", rule: true, gap: 10 },
-  ];
+  );
   if (order.memberFirstName) {
     lines.push({ text: order.memberFirstName, size: "big", bold: true });
     lines.push({ text: "", size: "small", rule: true, gap: 10 });
@@ -160,6 +215,7 @@ export function sampleOrder(now: Date, name: string): BoardOrderView {
     businessDate: dayOf(now.toISOString()),
     mode: "pickup",
     table: null,
+    pickupAt: null,
     status: "received",
     lines: [{ itemId: "test", name, size: null, quantity: 1, unitPriceCop: 0, note: null }],
     totalCop: 0,

@@ -18,7 +18,7 @@ import { requestOrigin } from "../../http/auth";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
 import { apiError, invalidField } from "../../lib/errors";
-import { addHours, businessDate } from "../../lib/time";
+import { addHours, addMinutes, businessDate } from "../../lib/time";
 import { linesOf, toMemberOrderView } from "./views";
 
 /**
@@ -29,7 +29,10 @@ import { linesOf, toMemberOrderView } from "./views";
  *   1. the store exists and is active (`400 validation_failed { storeId: "unknown" }`);
  *   2. the same `Idempotency-Key` gives back the order it made (another body: `409 idempotency_key_reused`);
  *   3. the store is in the pilot (`403 store_not_pilot`);
- *   4. a table order names its table (`400 validation_failed { table: "required" }`);
+ *   4. a table order names its table (`400 validation_failed { table: "required" }`); a `togo` order
+ *      («Pide y recoge») says when it is collected (`{ pickupInMinutes: "required" }`), and only it
+ *      may say so (`{ pickupInMinutes: "not_allowed" }` for `table` and `pickup`). Its `pickup_at`
+ *      is this server's clock plus those minutes, never a time the phone computed;
  *   5. at most `ORDER_MAX_OPEN_PER_MEMBER` open orders (`409 conflict`, `details.orderLimit: "open_orders"`);
  *   6. at most `ORDER_MAX_PER_MEMBER_PER_HOUR` in a rolling hour (`429 rate_limited`, `details.orderLimit: "hourly"`);
  *   7. the code of the day: the store's counter, bumped with one upsert (concurrent orders at one store
@@ -47,6 +50,8 @@ function requestHash(body: CreateOrderRequest, table: number | null): Buffer {
     storeId: body.storeId,
     mode: body.mode,
     table,
+    // schema 13; left out when absent so the hash of a 0004-era body did not change
+    ...(body.pickupInMinutes != null ? { pickupInMinutes: body.pickupInMinutes } : {}),
     lines: body.lines.map((line) => [line.itemId, line.name, line.size ?? null, line.quantity, line.unitPriceCop, line.note ?? null]),
   };
   return createHash("sha256").update(JSON.stringify(canonical)).digest();
@@ -79,6 +84,9 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
 
     if (!store.pilot) throw apiError("store_not_pilot", { message: "Orders are taken only at a store in the pilot." });
     if (body.mode === "table" && table === null) throw invalidField("table", "required");
+    if (body.mode === "togo" && body.pickupInMinutes == null) throw invalidField("pickupInMinutes", "required");
+    if (body.mode !== "togo" && body.pickupInMinutes != null) throw invalidField("pickupInMinutes", "not_allowed");
+    const pickupAt = body.mode === "togo" ? addMinutes(now, body.pickupInMinutes!) : null;
 
     const open = await trx
       .selectFrom("orders")
@@ -125,6 +133,7 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
         code: orderCode(seq),
         mode: body.mode,
         table_number: table,
+        pickup_at: pickupAt,
         total_cop: orderTotalCop(body.lines),
         idempotency_key: idempotencyKey,
         request_hash: hash,
@@ -159,7 +168,7 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
       storeId: store.id,
       ...requestOrigin(request),
       at: now,
-      details: { orderCode: order.code, mode: order.mode, lineCount: body.lines.length, itemCount: items, totalCop: order.total_cop },
+      details: { orderCode: order.code, mode: order.mode, ...(body.pickupInMinutes != null ? { pickupInMinutes: body.pickupInMinutes } : {}), lineCount: body.lines.length, itemCount: items, totalCop: order.total_cop },
     });
 
     return { order: toMemberOrderView(order, (await linesOf(trx, [order.id])).get(order.id) ?? [], store.name) };

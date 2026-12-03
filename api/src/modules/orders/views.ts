@@ -31,6 +31,7 @@ export function toMemberOrderView(order: OrderRow, lines: OrderLineView[], store
     businessDate: order.business_date,
     mode: order.mode,
     table: order.table_number,
+    pickupAt: iso(order.pickup_at),
     status: order.status,
     lines,
     totalCop: order.total_cop,

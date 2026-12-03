@@ -1,6 +1,15 @@
 import type { RedemptionVoidReason, ScanInput, StaffRole } from "@/src/contract/api";
 import type { RewardId } from "@/src/data/rules";
-import { MEMBER_DAILY_REDEMPTIONS, REDEMPTION_HOLD_MINUTES, RULE_VERSION, requiredLevelForReward, rewardById } from "@/src/data/rules";
+import {
+  MEMBER_DAILY_REDEMPTIONS,
+  REDEMPTION_HOLD_MINUTES,
+  RULE_VERSION,
+  WELCOME_REWARD_ID,
+  isOncePerMember,
+  requiredLevelForReward,
+  rewardById,
+  type Reward,
+} from "@/src/data/rules";
 
 import type { Db } from "../db/client";
 import { withMemberLock, withSavepoint, type Queryable, type Trx } from "../db/tx";
@@ -62,6 +71,8 @@ async function closeHold(trx: Trx, hold: RedemptionRow, status: "released" | "ex
     .returningAll()
     .executeTakeFirst();
   if (!closed) throw apiError("redemption_not_active");
+  // a free reward (the welcome) took nothing, so nothing goes back: the ledger has no zero rows
+  if (hold.cost === 0) return closed;
   await postLedger(trx, hold.member_id, {
     kind: "redemption_release",
     delta: hold.cost,
@@ -128,6 +139,7 @@ export type HeldRedemption = { redemption: RedemptionRow; replayed: boolean };
  *   `403 verification_required`    below the level the reward asks for (`details.requiredLevel`)
  *   `403 redemptions_frozen`       inside the 24 hours after a counter reset (`details.until`)
  *   `409 redemption_already_active`
+ *   `409 reward_already_claimed`   a once-per-member reward (the welcome) already delivered (schema 12)
  *   `429 redemption_daily_limit`   the day's allowance delivered in Bogotá (`retryAfter` to local midnight)
  *   `409 insufficient_cerezas`     (`details.missing`)
  * The same Idempotency-Key again returns the first hold (`replayed: true`) and takes nothing;
@@ -159,6 +171,7 @@ export async function holdRedemption(
 
   await expireStaleRedemptions(trx, member.id, now);
   if (await activeRedemption(trx, member.id, now)) throw apiError("redemption_already_active");
+  await assertNotClaimed(trx, member.id, reward);
   // the member is at no store: the day is Bogotá's, like every business date of the pilot
   await assertDailyRedemptionsLeft(trx, member.id, BUSINESS_TZ, now);
 
@@ -184,10 +197,12 @@ export async function holdRedemption(
     );
   } catch (error) {
     if (isUniqueViolation(error, "redemptions_one_held")) throw apiError("redemption_already_active");
+    if (isUniqueViolation(error, "redemptions_once_per_member")) throw apiError("reward_already_claimed");
     throw error;
   }
-  // the balance is checked here: too few cerezas throws and the whole transaction, hold included, is undone
-  await postLedger(trx, member.id, {
+  // the balance is checked here: too few cerezas throws and the whole transaction, hold included, is undone.
+  // A free reward (the welcome) moves no cerezas and writes no ledger row.
+  if (reward.points > 0) await postLedger(trx, member.id, {
     kind: "redemption",
     delta: -reward.points,
     sourceType: "redemption",
@@ -231,13 +246,21 @@ export async function consumeRedemption(
     if (owner && sameCedula(by.staffCedulaHmac, owner.cedula_hmac)) throw apiError("self_redemption_blocked");
   }
   const hold = await ownHold(trx, memberId, redemptionId, by.now);
-  const consumed = await trx
-    .updateTable("redemptions")
-    .set({ status: "consumed", consumed_at: by.now, consumed_by: by.staffId, consumed_store_id: by.storeId })
-    .where("id", "=", hold.id)
-    .where("status", "=", "held")
-    .returningAll()
-    .executeTakeFirst();
+  const reward = rewardById(hold.reward_id);
+  if (reward) await assertNotClaimed(trx, memberId, reward);
+  let consumed: RedemptionRow | undefined;
+  try {
+    consumed = await trx
+      .updateTable("redemptions")
+      .set({ status: "consumed", consumed_at: by.now, consumed_by: by.staffId, consumed_store_id: by.storeId })
+      .where("id", "=", hold.id)
+      .where("status", "=", "held")
+      .returningAll()
+      .executeTakeFirst();
+  } catch (error) {
+    if (isUniqueViolation(error, "redemptions_once_per_member")) throw apiError("reward_already_claimed");
+    throw error;
+  }
   if (!consumed) throw apiError("redemption_not_active");
   return consumed;
 }
@@ -261,6 +284,34 @@ export async function releaseAllHolds(trx: Trx, memberId: string, actor: LedgerA
 
 function sameCedula(staffCedulaHmac: Buffer | null | undefined, memberCedulaHmac: Buffer): boolean {
   return !!staffCedulaHmac && staffCedulaHmac.length === memberCedulaHmac.length && staffCedulaHmac.equals(memberCedulaHmac);
+}
+
+/**
+ * Schema 12: whether the member already received a once-per-member reward (the welcome): a
+ * delivered row of it that was not voided. A hold of it waiting does not count (it can still be
+ * released or run out); the unique index `redemptions_once_per_member` backs this up.
+ */
+export async function rewardClaimed(db: Queryable, memberId: string, rewardId: string): Promise<boolean> {
+  const row = await db
+    .selectFrom("redemptions")
+    .select("id")
+    .where("member_id", "=", memberId)
+    .where("reward_id", "=", rewardId as RewardId)
+    .where("status", "=", "consumed")
+    .where("voided_at", "is", null)
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/** Schema 12: true while the member has not received the welcome experience (`MemberView.welcomeAvailable`). */
+export async function welcomeAvailable(db: Queryable, memberId: string): Promise<boolean> {
+  return !(await rewardClaimed(db, memberId, WELCOME_REWARD_ID));
+}
+
+/** `409 reward_already_claimed` for a once-per-member reward the member already received. */
+async function assertNotClaimed(db: Queryable, memberId: string, reward: Reward): Promise<void> {
+  if (isOncePerMember(reward) && (await rewardClaimed(db, memberId, reward.id))) throw apiError("reward_already_claimed");
 }
 
 /**
@@ -314,6 +365,7 @@ export type CounterRedemptionInput = {
  *   `403 verification_required`    (`details.requiredLevel`, `details.currentLevel`)
  *   `403 redemptions_frozen`       (`details.until`)
  *   `409 redemption_already_active` a hold from the app is waiting: hand that one over
+ *   `409 reward_already_claimed`   a once-per-member reward (the welcome) already delivered (schema 12)
  *   `429 redemption_daily_limit`   (`retryAfter` to local midnight, store time zone)
  *   `409 presence_used`            that code already paid for a redemption
  *   `409 idempotency_key_reused`   the key belongs to another member's redemption
@@ -337,6 +389,7 @@ export async function redeemAtCounter(trx: Trx, member: MemberRow, input: Counte
   }
   await expireStaleRedemptions(trx, member.id, now);
   if (await activeRedemption(trx, member.id, now)) throw apiError("redemption_already_active");
+  await assertNotClaimed(trx, member.id, reward);
   await assertDailyRedemptionsLeft(trx, member.id, store.timezone, now);
 
   const value = await rewardValueNow(trx, reward.id);
@@ -369,10 +422,12 @@ export async function redeemAtCounter(trx: Trx, member: MemberRow, input: Counte
   } catch (error) {
     if (isUniqueViolation(error, "redemptions_presence_uq")) throw apiError("presence_used");
     if (isUniqueViolation(error, "redemptions_idempotency_key_key")) throw apiError("idempotency_key_reused");
+    if (isUniqueViolation(error, "redemptions_once_per_member")) throw apiError("reward_already_claimed");
     throw error;
   }
-  // the balance is checked here: too few cerezas throws and the whole transaction, row included, is undone
-  await postLedger(trx, member.id, {
+  // the balance is checked here: too few cerezas throws and the whole transaction, row included, is undone.
+  // A free reward (the welcome) moves no cerezas and writes no ledger row.
+  if (reward.points > 0) await postLedger(trx, member.id, {
     kind: "redemption",
     delta: -reward.points,
     sourceType: "redemption",
@@ -443,6 +498,8 @@ export async function voidRedemption(
     .returningAll()
     .executeTakeFirst();
   if (!voided) throw apiError("already_voided");
+  // a free reward (the welcome) gave no cerezas away: the void only opens it again
+  if (voided.cost === 0) return voided;
   await postLedger(trx, member.id, {
     kind: "redemption_release",
     delta: voided.cost,

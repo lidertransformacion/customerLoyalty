@@ -37,6 +37,10 @@ type Api = {
   courtesy: Courtesy | null;
   live: boolean;
   ask: () => void;
+  /** The opening question is due: nothing decided yet on this phone, not put off in this visit. */
+  promptDue: boolean;
+  /** «Ahora no» (or the question was answered): not again in this visit. */
+  skipPrompt: () => void;
   simulate: (storeId: StoreId | null) => void;
   claim: () => void;
   dismiss: () => void;
@@ -46,6 +50,15 @@ const PresenceContext = createContext<Api | null>(null);
 
 const PERMISSION_KEY = "libertario-presence-v1";
 const COURTESY_KEY = "libertario-courtesy-v1";
+const PROMPT_SKIP_KEY = "brujula.location-ask";
+
+function promptSkipped(): boolean {
+  try {
+    return window.sessionStorage.getItem(PROMPT_SKIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 type StoredPermission = { permission: "granted" | "denied" };
 
@@ -88,6 +101,9 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<StoredCourtesy>(
     () => readJson(COURTESY_KEY, isStoredCourtesy) ?? { current: null, seen: [] },
   );
+  const [skipped, setSkipped] = useState(promptSkipped);
+  // what the browser itself says (Permissions API), before anything is asked; "unknown" where it cannot tell
+  const [browserState, setBrowserState] = useState<PermissionState | "unknown" | "checking">("checking");
   const watchId = useRef<number | null>(null);
   const storedRef = useRef(stored);
   storedRef.current = stored;
@@ -125,7 +141,28 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     const stored = readJson(PERMISSION_KEY, isStoredPermission);
     if (stored?.permission === "granted") startWatch();
     else if (stored?.permission === "denied") setPermission("denied");
+    // the browser may already know: granted elsewhere (start quietly), or blocked (asking would do nothing)
+    let cancelled = false;
+    if (navigator.permissions?.query) {
+      navigator.permissions.query({ name: "geolocation" }).then(
+        (status) => {
+          if (cancelled) return;
+          setBrowserState(status.state);
+          if (status.state === "granted") startWatch();
+          status.onchange = () => {
+            setBrowserState(status.state);
+            if (status.state === "granted") startWatch();
+          };
+        },
+        () => {
+          if (!cancelled) setBrowserState("unknown");
+        },
+      );
+    } else {
+      setBrowserState("unknown");
+    }
     return () => {
+      cancelled = true;
       if (watchId.current !== null && "geolocation" in navigator) {
         navigator.geolocation.clearWatch(watchId.current);
       }
@@ -137,16 +174,26 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       setPermission("unsupported");
       return;
     }
+    // only the location: one question at a time (notifications, when they come, ask on their own)
     setPermission("asking");
-    try {
-      if (typeof Notification !== "undefined" && Notification.permission === "default") {
-        void Notification.requestPermission();
-      }
-    } catch {
-      /* optional */
-    }
     startWatch();
   }, [startWatch]);
+
+  const skipPrompt = useCallback(() => {
+    setSkipped(true);
+    try {
+      window.sessionStorage.setItem(PROMPT_SKIP_KEY, "1");
+    } catch {
+      /* private mode: it may be asked again, never an error */
+    }
+  }, []);
+
+  const promptDue =
+    permission === "idle" &&
+    !skipped &&
+    typeof navigator !== "undefined" &&
+    "geolocation" in navigator &&
+    (browserState === "prompt" || browserState === "unknown");
 
   const effective = useMemo<LatLng | null>(() => {
     if (simulated) {
@@ -195,8 +242,8 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<Api>(
-    () => ({ permission, position, nearest, simulated, courtesy, live, ask, simulate, claim, dismiss }),
-    [permission, position, nearest, simulated, courtesy, live, ask, simulate, claim, dismiss],
+    () => ({ permission, position, nearest, simulated, courtesy, live, ask, promptDue, skipPrompt, simulate, claim, dismiss }),
+    [permission, position, nearest, simulated, courtesy, live, ask, promptDue, skipPrompt, simulate, claim, dismiss],
   );
 
   return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;

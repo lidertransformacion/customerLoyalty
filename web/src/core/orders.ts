@@ -9,7 +9,7 @@
 
 import type { CreateOrderRequest, MemberOrderView, OrderLineInput, OrderMode, OrderStatus, StoreView } from "@/src/contract/api";
 import { itemById } from "@/src/data/menu";
-import { ORDER_MAX_LINES, ORDER_MAX_QUANTITY, ORDER_MAX_TABLE, ORDER_NOTE_MAX_LENGTH } from "@/src/data/rules";
+import { ORDER_MAX_LINES, ORDER_MAX_QUANTITY, ORDER_MAX_TABLE, ORDER_NOTE_MAX_LENGTH, ORDER_PICKUP_MINUTES, type OrderPickupMinutes } from "@/src/data/rules";
 
 export type DraftLine = { itemId: string; quantity: number };
 
@@ -47,10 +47,15 @@ export function orderStore(pilot: readonly StoreView[], picks: { chosen?: string
   return pilot[0]?.id ?? null;
 }
 
-export type BuiltOrder = { ok: true; request: CreateOrderRequest } | { ok: false; reason: "empty" | "table" | "store" | "too_many" };
+export type BuiltOrder = { ok: true; request: CreateOrderRequest } | { ok: false; reason: "empty" | "table" | "store" | "too_many" | "pickup_time" };
+
+/** «Pide y recoge»: a pickup time the server takes (`ORDER_PICKUP_MINUTES`), else none. */
+export function pickupMinutes(value: number | null | undefined): OrderPickupMinutes | null {
+  return (ORDER_PICKUP_MINUTES as readonly number[]).includes(value ?? -1) ? (value as OrderPickupMinutes) : null;
+}
 
 /** What the phone sends for the lines on it. Lines whose item the menu no longer has are left out. */
-export function buildOrder(input: { storeId: string | null; mode: OrderMode; table: string; lines: readonly DraftLine[]; notes: Readonly<Record<string, string>> }): BuiltOrder {
+export function buildOrder(input: { storeId: string | null; mode: OrderMode; table: string; lines: readonly DraftLine[]; notes: Readonly<Record<string, string>>; pickupInMinutes?: number | null }): BuiltOrder {
   if (!input.storeId) return { ok: false, reason: "store" };
   const lines: OrderLineInput[] = [];
   for (const line of input.lines) {
@@ -70,7 +75,10 @@ export function buildOrder(input: { storeId: string | null; mode: OrderMode; tab
   if (lines.length > ORDER_MAX_LINES) return { ok: false, reason: "too_many" };
   const table = input.mode === "table" ? tableNumber(input.table) : null;
   if (input.mode === "table" && table === null) return { ok: false, reason: "table" };
-  return { ok: true, request: { storeId: input.storeId, mode: input.mode, table, lines } };
+  if (input.mode !== "togo") return { ok: true, request: { storeId: input.storeId, mode: input.mode, table, lines } };
+  const minutes = pickupMinutes(input.pickupInMinutes);
+  if (minutes === null) return { ok: false, reason: "pickup_time" };
+  return { ok: true, request: { storeId: input.storeId, mode: "togo", table: null, pickupInMinutes: minutes, lines } };
 }
 
 /** The steps the receipt draws: Recibido, then Entregado or Anulado. */

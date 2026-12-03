@@ -16,6 +16,7 @@ import { useCatalog, useCity } from "../state/catalog";
 import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
 import { useConfig, useFlag } from "../state/config";
+import { useAlert } from "../ui/alert";
 import { PasswordField } from "../ui/field";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
@@ -60,6 +61,7 @@ export function SettingsScreen() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [choice, setChoice] = useState<"lang" | "market" | "city" | null>(null);
   const navigate = useNavigate();
+  const ask = useAlert();
   const [leal, setLeal] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
   const [contactKind, setContactKind] = useState<ContactKind | null>(null);
@@ -91,6 +93,7 @@ export function SettingsScreen() {
 
   const change = async (purpose: OptionalConsentPurpose, granted: boolean) => {
     if (saving) return;
+    if (!granted && !(await ask({ title: copy.alerts.consentOffTitle, message: copy.alerts.consentOffBody, confirm: copy.alerts.turnOff, cancel: copy.alerts.cancel, testId: "alert-consent-off" }))) return;
     setSaving(purpose);
     await setConsent(purpose, granted);
     setSaving(null);
@@ -98,6 +101,7 @@ export function SettingsScreen() {
 
   const onRemoveContact = async (id: string) => {
     if (saving) return;
+    if (!(await ask({ title: copy.alerts.removeContactTitle, message: copy.alerts.removeContactBody, confirm: copy.alerts.remove, cancel: copy.alerts.cancel, destructive: true, testId: "alert-remove-contact" }))) return;
     setSaving(id);
     await removeContact(id).finally(() => setSaving(null));
   };
@@ -113,6 +117,7 @@ export function SettingsScreen() {
 
   const onProfile = async (what: "erase" | "decline") => {
     if (working) return;
+    if (what === "erase" && !(await ask({ title: copy.alerts.eraseProfileTitle, message: copy.alerts.eraseProfileBody, confirm: copy.alerts.erase, cancel: copy.alerts.cancel, destructive: true, testId: "alert-erase-profile" }))) return;
     setWorking(what);
     await setProfileDetails(what === "erase" ? ERASE : DECLINE);
     setWorking(null);
@@ -121,6 +126,7 @@ export function SettingsScreen() {
   const tasteAnswered = (account?.tasteAnswers.length ?? 0) > 0;
   const onEraseTastes = async () => {
     if (working) return;
+    if (!(await ask({ title: copy.alerts.eraseTastesTitle, message: copy.alerts.eraseTastesBody, confirm: copy.alerts.erase, cancel: copy.alerts.cancel, destructive: true, testId: "alert-erase-tastes" }))) return;
     setWorking("taste-erase");
     await setTasteAnswers([]);
     setWorking(null);
@@ -128,6 +134,7 @@ export function SettingsScreen() {
 
   const onSignOut = async () => {
     if (working) return;
+    if (!(await ask({ title: copy.alerts.signOutTitle, message: copy.alerts.signOutBody, confirm: copy.alerts.signOutConfirm, cancel: copy.alerts.cancel, destructive: true, testId: "alert-sign-out" }))) return;
     setWorking("signout");
     const left = await signOut();
     setWorking(null);

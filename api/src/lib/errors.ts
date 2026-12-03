@@ -74,6 +74,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   presence_mismatch: "The code belongs to another member.",
   redemption_daily_limit: "The daily redemption limit for this member was reached.",
   identity_already_verified: "The member's identity is already verified (level 2).",
+  reward_already_claimed: "This member already received that reward; it is given once per member.",
   identity_attempts_exhausted: "No identity checks left today for this member.",
   internal: "Something went wrong.",
   not_implemented: "Not implemented yet.",

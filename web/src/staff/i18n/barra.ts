@@ -39,6 +39,7 @@ export const barra = {
   },
 
   rewards: {
+    welcome: { name: "Experiencia de bienvenida", one: "la experiencia de bienvenida" },
     cappuccino: { name: "Cappuccino", one: "un Cappuccino" },
     invite: { name: "Cappuccino de invitación", one: "un Cappuccino de invitación" },
     bagPaz: { name: "Bolsa PAZ 340 g", one: "una Bolsa PAZ 340 g" },
@@ -103,7 +104,7 @@ export const barra = {
     waiting: "Pidió un canje desde su app",
     deliverHeld: (reward: string) => `Entregar ${reward}`,
     rewardsTitle: "Canjear",
-    reward: (name: string, points: number) => `${name} · ${n(points)}`,
+    reward: (name: string, points: number) => (points === 0 ? `${name} · gratis` : `${name} · ${n(points)}`),
     readToRedeem: "Leer código para canjear",
     readToRedeemHint: "La cédula sirve para sumar cerezas. Para canjear hace falta el código del cliente en su celular.",
     blocked: {
@@ -128,7 +129,8 @@ export const barra = {
   confirm: {
     kicker: "Canje",
     title: "¿Entregar?",
-    line: (reward: string, name: string, cost: number) => `Entregar ${reward} a ${name} · se descuentan ${n(cost)} cerezas.`,
+    line: (reward: string, name: string, cost: number) =>
+      cost === 0 ? `Entregar ${reward} a ${name} · es gratis, una por persona.` : `Entregar ${reward} a ${name} · se descuentan ${n(cost)} cerezas.`,
     deliver: "Entregar",
     cancel: "Cancelar",
     confirming: "Confirmando… no entregues todavía.",
@@ -327,6 +329,7 @@ export const barra = {
     insufficient: (missing: number) => `Le faltan ${n(missing)} cerezas para este premio.`,
     alreadyActive: "El cliente ya pidió un canje desde su app. Entrégale ese.",
     dailyLimit: "Este cliente ya canjeó hoy. Es el tope del día.",
+    alreadyClaimed: "Este cliente ya recibió su experiencia de bienvenida. Es una por persona.",
     selfRedemption: "No puedes canjear, entregar ni anular en tu propia cuenta. Pídele a un compañero.",
     selfIdSeen: "No puedes marcar tu propia cédula como vista. Pídeselo a otro encargado.",
     selfReset: "No puedes generar un código para tu propia cuenta. Pídeselo a otro encargado o al administrador.",

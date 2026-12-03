@@ -73,8 +73,9 @@ describe("GET /me/home", () => {
     expect(home.stamps).toHaveLength(1);
     expect(home.stamps[0]).toMatchObject({ family: "place", key: "place:calle-93", storeId: "calle-93" });
 
-    // level 0: every reward waits for the cedula to be seen
+    // level 0: every reward waits for the cedula to be seen, but the welcome (0012) asks for nothing
     expect(home.rewards).toEqual([
+      { id: "welcome", cost: 0, requiredLevel: 0, available: true, blockedBy: null },
       { id: "cappuccino", cost: 300, requiredLevel: 1, available: false, blockedBy: "verification_required" },
       { id: "invite", cost: 150, requiredLevel: 1, available: false, blockedBy: "verification_required" },
       { id: "bagPaz", cost: 1000, requiredLevel: 2, available: false, blockedBy: "verification_required" },
@@ -93,21 +94,21 @@ describe("GET /me/home", () => {
     const browser = await memberClient(t, member.row.id);
     const blocks = async () => Object.fromEntries((await browser.get<HomeDocument>("/me/home")).body.rewards.map((reward) => [reward.id, reward.blockedBy]));
 
-    expect(await blocks()).toEqual({ cappuccino: null, invite: null, bagPaz: "verification_required" });
+    expect(await blocks()).toEqual({ welcome: null, cappuccino: null, invite: null, bagPaz: "verification_required" });
 
     const hold = await makeHeldRedemption(t, member.row.id, { rewardId: "invite" });
     const holding = await browser.get<HomeDocument>("/me/home");
     expect(holding.body.activeRedemption).toMatchObject({ id: hold.id, rewardId: "invite", cost: 150, status: "held" });
     expect(holding.body.member).toMatchObject({ cerezas: 170, activeRedemptionId: hold.id });
-    expect(await blocks()).toEqual({ cappuccino: "hold_active", invite: "hold_active", bagPaz: "verification_required" });
+    expect(await blocks()).toEqual({ welcome: "hold_active", cappuccino: "hold_active", invite: "hold_active", bagPaz: "verification_required" });
 
     await browser.delete(`/me/redemptions/${hold.id}`);
     await t.db.updateTable("members").set({ redemptions_frozen_until: new Date(t.clock.now().getTime() + 3_600_000) }).where("id", "=", member.row.id).execute();
-    expect(await blocks()).toEqual({ cappuccino: "redemptions_frozen", invite: "redemptions_frozen", bagPaz: "verification_required" });
+    expect(await blocks()).toEqual({ welcome: "redemptions_frozen", cappuccino: "redemptions_frozen", invite: "redemptions_frozen", bagPaz: "verification_required" });
     await t.db.updateTable("members").set({ redemptions_frozen_until: null }).where("id", "=", member.row.id).execute();
 
     await setFlag(t, "redeem", false);
-    expect(await blocks()).toEqual({ cappuccino: "feature_off", invite: "feature_off", bagPaz: "feature_off" });
+    expect(await blocks()).toEqual({ welcome: "feature_off", cappuccino: "feature_off", invite: "feature_off", bagPaz: "feature_off" });
     await setFlag(t, "redeem", true);
 
     const poor = await memberClient(t, (await makeMember(t, { verificationLevel: 1, cerezas: 200 })).row.id);

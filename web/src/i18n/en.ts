@@ -89,6 +89,7 @@ export const en: CopyOverride = {
   },
 
   rewards: {
+    welcome: { name: "Welcome experience", short: "Welcome", note: "A COMPETITION 90+ filter coffee in an Origami, only for Brújula. One per person." },
     cappuccino: { name: "Cappuccino", short: "Cappuccino", note: "Blend or single origin, at the bar." },
     invite: { name: "Treat someone to a coffee", short: "Treat", note: "A cappuccino for anyone you like. Goes twice as far." },
     bagPaz: { name: "PAZ 340 g bag", short: "PAZ bag", note: "The house beans, for your kitchen." },
@@ -395,6 +396,7 @@ export const en: CopyOverride = {
   },
 
   landing: {
+    premium: "And as a member you get our premium experiences and order to go from the app, no queue. The first experience is waiting when you create your account.",
     kicker: "Welcome to the house",
     lead: "Cerezas for every coffee and a stamp for every first time.",
     google: "Continue with Google",
@@ -473,6 +475,19 @@ export const en: CopyOverride = {
   },
 
   orderLive: {
+    togo: "To go",
+    togoHint: "Order from wherever you are and pick it up at the store you choose, no queue.",
+    togoBadge: "Brújula perk",
+    togoWhere: "Where you pick it up",
+    togoWhen: "When you'll come by",
+    togoSoon: "As soon as possible",
+    togoIn: (minutes: number) => `In ${minutes} min`,
+    togoAt: (time: string) => `around ${time}`,
+    togoSend: "Order to pick up",
+    togoLine: (time: string) => `To go · pick up ${time}`,
+    togoReady: (time: string, store: string, code: string) => `Come by around ${time} at ${store}. We hand it over at the counter with code ${code}.`,
+    togoHomeTitle: "Order and pick up",
+    togoHomeBody: "Order to go and skip the queue",
     where: "Where",
     fromTable: (store: string, table: string) => `You are at table ${table} in ${store}.`,
     noStore: "No house takes orders from the app yet. Order at the counter.",
@@ -551,6 +566,7 @@ export const en: CopyOverride = {
   },
 
   homeSections: {
+    readyBadge: (count: number) => (count === 1 ? "1 reward ready to redeem" : `${count} rewards ready to redeem`),
     actions: "Your Brújula actions",
     showQr: "Show QR",
     showBalance: "See balance",
@@ -579,6 +595,7 @@ export const en: CopyOverride = {
       ready: "Ready to redeem",
       reached: "Reached",
       cost: (points: number) => `${points.toLocaleString("en-US")} cerezas`,
+      free: "Free, for joining",
       percent: (value: number) => `${value}%`,
       howTitle: "How it works",
       howBuy: "You buy at the counter",
@@ -781,6 +798,7 @@ export const en: CopyOverride = {
     why: "Your account is kept by the house, not on this phone: if you change phones, your cerezas are still there. Your ID number is not stored in full.",
     closed: "We are not opening new accounts for now. Come back soon.",
     policyLoading: "We are still loading the data policy. Try again in a moment.",
+    policyMissing: "Sign-up is not open yet. Ask at the counter or try again later.",
     haveAccount: "I already have an account",
     createAccount: "Create my account",
     loginTitle: "Sign in",
@@ -845,6 +863,7 @@ export const en: CopyOverride = {
   counterRedeemed: {
     kicker: "At the counter",
     titles: {
+      welcome: "You received your welcome experience",
       cappuccino: "You redeemed a Cappuccino",
       invite: "You redeemed a coffee to treat someone",
       bagPaz: "You redeemed a PAZ 340 g bag",
@@ -856,6 +875,7 @@ export const en: CopyOverride = {
     notYou: "Did not ask for it? Say so today at the counter and we will undo it.",
     done: "Done",
     voidedTitles: {
+      welcome: "Your welcome experience was undone",
       cappuccino: "Your Cappuccino reward was undone",
       invite: "Your coffee to treat someone was undone",
       bagPaz: "Your PAZ 340 g bag reward was undone",
@@ -1082,6 +1102,62 @@ export const en: CopyOverride = {
     later: "Not now",
   },
 
+  alerts: {
+    cancel: "Cancel",
+    signOutTitle: "Sign out?",
+    signOutBody: "Your cerezas and stamps stay in your account. Sign back in with your ID number and password.",
+    signOutConfirm: "Sign out",
+    removeContactTitle: "Remove this?",
+    removeContactBody: "Without it, helping you recover your account is harder.",
+    remove: "Remove",
+    consentOffTitle: "Turn this off?",
+    consentOffBody: "You can turn it back on whenever you like.",
+    turnOff: "Turn off",
+    eraseTastesTitle: "Erase your tastes?",
+    eraseTastesBody: "We will stop recommending from what you told us.",
+    eraseProfileTitle: "Erase what you told us about you?",
+    eraseProfileBody: "It is removed from your account. You can tell us again any time.",
+    erase: "Erase",
+  },
+  nudges: {
+    tasteTitle: "Tell us what you like",
+    tasteBody: "Three questions and we recommend better",
+    identityTitle: "Verify your identity",
+    identityBody: "Unlock top-ups and bigger benefits",
+  },
+  welcomeSheet: {
+    kicker: "Welcome to Brújula",
+    title: (name: string) => `${name}, your first premium experience is waiting`,
+    body: "For joining you get a COMPETITION 90+ filter coffee brewed in an Origami, only for Brújula. Ask for it at the counter showing your app's QR.",
+    claim: "See my experience",
+    knowYou: "Let us get to know you and you get many more benefits.",
+    taste: "Tell us what you like",
+    tasteHint: "Three questions, twenty seconds",
+    identity: "Verify your identity",
+    identityHint: "Top-ups, bigger rewards and exclusive benefits",
+    later: "Not now",
+  },
+  locationAsk: {
+    kicker: "Your location",
+    title: "May we know where you are?",
+    body: "So we can show you the nearest Libertario, your city's menu and what we have for you when you arrive. Your location never leaves your phone.",
+    allow: "Turn on location",
+    later: "Not now",
+    deniedTitle: "Location is off",
+    deniedBody: "To turn it on: on iPhone, Settings › Privacy › Location Services (and Safari or Chrome set to «While Using»); on Android, tap the lock next to the address › Permissions › Location.",
+    deniedOk: "Got it",
+  },
+  guestFlyer: {
+    kicker: "Only for Brújula",
+    title: "Your first premium coffee experience",
+    body: "Create your free account and get a very select coffee, only for members. And you earn cerezas with every coffee.",
+    create: "Create my account",
+    later: "Keep looking at the menu",
+  },
+  loading: {
+    signingIn: "Opening your Brújula",
+    creating: "Getting your account ready",
+  },
   errors: {
     generic: "Something went wrong. Try again in a moment.",
     network: "No connection. Check your internet and try again.",
@@ -1112,6 +1188,7 @@ export const en: CopyOverride = {
     redemptionAlreadyActive: "You already have a reward waiting at the counter.",
     redemptionNotActive: "That reward is no longer active.",
     redemptionDailyLimit: "You have already redeemed today. You can redeem again tomorrow.",
+    rewardAlreadyClaimed: "You already received your welcome experience. It is one per person.",
     identityAlreadyVerified: "Your identity is already verified.",
     identityAttemptsExhausted: "You have used today's verification attempts. Try again tomorrow.",
     password: {

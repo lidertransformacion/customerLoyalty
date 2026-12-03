@@ -34,6 +34,7 @@ describe("what a reward is worth", () => {
     const res = await admin.get<{ items: RewardValueRow[] }>("/admin/rewards");
     expect(res.status).toBe(200);
     expect(res.body.items.map((row) => [row.rewardId, row.points, row.menuPriceCop, row.costCop, row.provisional, row.updatedBy])).toEqual([
+      ["welcome", 0, 16_000, null, true, null],
       ["cappuccino", 300, 12_500, null, true, null],
       ["invite", 150, 12_500, null, true, null],
       ["bagPaz", 1000, 44_100, null, true, null],

@@ -1,3 +1,4 @@
+import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
@@ -12,6 +13,7 @@ import { useConfig } from "../state/config";
 import { Check } from "../ui/check";
 import { Field, PasswordField } from "../ui/field";
 import { Press } from "../ui/press";
+import { BrandLoader } from "../ui/brand-loader";
 import { Screen } from "../ui/screen";
 import { problemText } from "./form-text";
 
@@ -63,7 +65,9 @@ export function SignupScreen() {
       return;
     }
     if (!policy) {
-      say(copy.auth.policyLoading, "warn");
+      // Loaded and still no policy: none is published on the server, and asking again will not
+      // change that. Saying «loading» here kept people waiting for nothing (2-Dec, Cloudflare MVP).
+      say(config.status === "ready" ? copy.auth.policyMissing : copy.auth.policyLoading, "warn");
       void config.refresh();
       return;
     }
@@ -203,6 +207,8 @@ export function SignupScreen() {
           </div>
         </>
       )}
+      {/* the house is answering: the logo, not a frozen form */}
+      <AnimatePresence>{sending ? <BrandLoader label={copy.loading.creating} /> : null}</AnimatePresence>
     </Screen>
   );
 }

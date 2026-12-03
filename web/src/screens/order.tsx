@@ -5,13 +5,14 @@ import { useNavigate, useSearchParams } from "react-router";
 import type { MemberOrderView, OrderMode } from "@/src/contract/api";
 import { pointsForItem } from "@/src/data/menu";
 import { storeName } from "@/src/data/program";
-import { ORDER_NOTE_MAX_LENGTH } from "@/src/data/rules";
+import { ORDER_NOTE_MAX_LENGTH, ORDER_PICKUP_MINUTES } from "@/src/data/rules";
 
-import { orderTotal } from "../core/account";
+import { clockTime, orderTotal } from "../core/account";
 import { errorText } from "../core/api";
 import { haptics } from "../core/haptics";
 import { buildOrder, orderStore } from "../core/orders";
 import { photoSpec } from "../core/photos";
+import { distanceMeters, geoById } from "../core/stores";
 import { useCopy, useLocale } from "../i18n";
 import { LivingPhoto } from "../motion/living-photo";
 import { useAccount } from "../state/account";
@@ -37,7 +38,7 @@ import { OrderReceipt } from "./order-status";
  */
 export function OrderScreen() {
   const copy = useCopy();
-  const { money } = useLocale();
+  const { money, market } = useLocale();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { account, status, dispatch, say } = useAccount();
@@ -47,7 +48,9 @@ export function OrderScreen() {
   const sendOn = useFlag("table_order") && status === "member";
   const [counterOpen, setCounterOpen] = useState(false);
   const visit = useMemo(() => currentVisit(), []);
-  const [mode, setMode] = useState<OrderMode>(visit.table || account?.table ? "table" : "pickup");
+  // at a table, the table; in a store, the counter; anywhere else, «Pide y recoge» (to go)
+  const [mode, setMode] = useState<OrderMode>(visit.table || account?.table ? "table" : visit.storeId || presence.nearest?.inside ? "pickup" : "togo");
+  const [pickupIn, setPickupIn] = useState<number>(ORDER_PICKUP_MINUTES[0]);
   const [chosenStore, setChosenStore] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [tableError, setTableError] = useState(false);
@@ -63,7 +66,20 @@ export function OrderScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendOn, visit.table, account?.id]);
 
-  const pilot = useMemo(() => stores.filter((store) => store.pilot), [stores]);
+  // to go: the closest stores first, when the phone knows where it is
+  const position = presence.position;
+  const pilot = useMemo(() => {
+    const open = stores.filter((store) => store.pilot);
+    if (!position) return open;
+    const far = (id: string) => {
+      try {
+        return distanceMeters(position, geoById(id));
+      } catch {
+        return Number.POSITIVE_INFINITY;
+      }
+    };
+    return [...open].sort((a, b) => far(a.id) - far(b.id));
+  }, [stores, position]);
   const storeId = orderStore(pilot, {
     chosen: chosenStore,
     visit: visit.storeId,
@@ -105,11 +121,11 @@ export function OrderScreen() {
   const total = orderTotal(account.order);
 
   const send = async () => {
-    const built = buildOrder({ storeId, mode, table: account.table, lines: account.order, notes });
+    const built = buildOrder({ storeId, mode, table: account.table, lines: account.order, notes, pickupInMinutes: mode === "togo" ? pickupIn : null });
     if (!built.ok) {
       haptics.warn();
       if (built.reason === "table") setTableError(true);
-      else say(built.reason === "store" ? copy.orderLive.noStore : copy.orderLive.empty, "warn");
+      else say(built.reason === "store" ? copy.orderLive.noStore : built.reason === "pickup_time" ? copy.orderLive.togoWhen : copy.orderLive.empty, "warn");
       return;
     }
     setSending(true);
@@ -211,7 +227,7 @@ export function OrderScreen() {
               <>
                 {/* where it goes: the table's QR, else the house chosen here */}
                 <div className="pad" style={{ marginTop: 6 }}>
-                  <div className="kicker">{copy.orderLive.where}</div>
+                  <div className="kicker">{mode === "togo" ? copy.orderLive.togoWhere : copy.orderLive.where}</div>
                   {pilot.length === 0 ? (
                     <div style={{ fontSize: 14, color: "var(--smoke)", marginTop: 8 }} data-testid="order-no-store">{copy.orderLive.noStore}</div>
                   ) : (
@@ -233,13 +249,28 @@ export function OrderScreen() {
                       ))}
                     </div>
                   )}
-                  {visit.table && visit.storeId && visit.storeId === storeId ? (
+                  {mode !== "togo" && visit.table && visit.storeId && visit.storeId === storeId ? (
                     <div style={{ fontSize: 13, color: "var(--roast)", marginTop: 8 }} data-testid="order-from-table">{copy.orderLive.fromTable(storeName(visit.storeId), visit.table)}</div>
                   ) : null}
                 </div>
 
                 <div className="pad" style={{ marginTop: 16 }}>
                   <div className="kicker">{copy.order.how}</div>
+                  {/* «Pide y recoge»: the members' benefit, first and full width */}
+                  <Press quiet onClick={() => { haptics.select(); setMode("togo"); }} data-testid="mode-togo" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 10 }}>
+                    <Glass flat style={{ padding: 14, background: mode === "togo" ? "rgba(30,45,84,0.1)" : "var(--cream)", outline: mode === "togo" ? "1.5px solid var(--brujula-blue)" : "none", display: "flex", gap: 12, alignItems: "center" }}>
+                      <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 20, flexShrink: 0, display: "grid", placeItems: "center", background: "var(--brujula-blue)", color: "#fff" }}>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8h12l-1.2 12.2a1 1 0 0 1-1 .8H8.2a1 1 0 0 1-1-.8z" /><path d="M5 8h14M9 8V6.5A3 3 0 0 1 15 6.5V8" /></svg>
+                      </span>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: 500, fontSize: 15 }}>{copy.orderLive.togo}</span>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: "#fff", background: "var(--brujula-blue)", borderRadius: 999, padding: "2px 8px" }}>{copy.orderLive.togoBadge}</span>
+                        </span>
+                        <span style={{ display: "block", fontSize: 12, color: "var(--smoke)", marginTop: 4, lineHeight: 1.35 }}>{copy.orderLive.togoHint}</span>
+                      </span>
+                    </Glass>
+                  </Press>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
                     {(["pickup", "table"] as const).map((option) => {
                       const selected = mode === option;
@@ -256,6 +287,31 @@ export function OrderScreen() {
                     })}
                   </div>
                   <AnimatePresence>
+                    {mode === "togo" ? (
+                      <motion.div key="when" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ overflow: "hidden" }}>
+                        <div className="kicker" style={{ marginTop: 16 }}>{copy.orderLive.togoWhen}</div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }} role="radiogroup" data-testid="order-pickup-times">
+                          {ORDER_PICKUP_MINUTES.map((minutes) => (
+                            <button
+                              key={minutes}
+                              role="radio"
+                              aria-checked={pickupIn === minutes}
+                              className={`chip${pickupIn === minutes ? " active" : ""}`}
+                              onClick={() => {
+                                haptics.select();
+                                setPickupIn(minutes);
+                              }}
+                              data-testid={`order-pickup-${minutes}`}
+                            >
+                              {minutes === ORDER_PICKUP_MINUTES[0] ? copy.orderLive.togoSoon : copy.orderLive.togoIn(minutes)}
+                            </button>
+                          ))}
+                        </div>
+                        <div style={{ fontSize: 13, color: "var(--roast)", marginTop: 8 }} data-testid="order-pickup-at">
+                          {storeId ? `${storeName(storeId)} · ` : ""}{copy.orderLive.togoAt(clockTime(new Date(Date.now() + pickupIn * 60_000).toISOString(), market.locale))}
+                        </div>
+                      </motion.div>
+                    ) : null}
                     {mode === "table" ? (
                       <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ overflow: "hidden" }}>
                         <Glass flat className="glass-field" style={{ marginTop: 10, borderRadius: 18, background: "rgba(246,241,234,0.7)", outline: tableError ? "1.5px solid var(--roast)" : "none" }}>
@@ -291,7 +347,7 @@ export function OrderScreen() {
         <div className="dock" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(var(--tabbar) + var(--sab))", padding: "10px 20px 8px", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 45%)", zIndex: 10 }}>
           {sendOn ? (
             <Press className="ink-button" onClick={() => void send()} disabled={sending || !storeId} data-testid="order-send">
-              {sending ? copy.orderLive.sending : copy.orderLive.send}
+              {sending ? copy.orderLive.sending : mode === "togo" ? copy.orderLive.togoSend : copy.orderLive.send}
             </Press>
           ) : (
             <Press className="ink-button" onClick={() => setCounterOpen(true)} data-testid="order-show-counter">

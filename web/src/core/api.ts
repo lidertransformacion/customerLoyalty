@@ -420,6 +420,8 @@ const CUSTOMER_TEXT: Record<ApiFailureCode, ErrorTextKey> = {
   reset_limit: "rateLimited",
   // 0002: the member meets only the daily cap; the rest are the till's and the panel's
   redemption_daily_limit: "redemptionDailyLimit",
+  // schema 12: the welcome experience, once per member
+  reward_already_claimed: "rewardAlreadyClaimed",
   // schema 11: identity verification
   identity_already_verified: "identityAlreadyVerified",
   identity_attempts_exhausted: "identityAttemptsExhausted",

@@ -18,12 +18,13 @@ import type {
 } from "@/src/contract/api";
 import { CONSENT_PURPOSES } from "@/src/contract/api";
 import type { Flags } from "@/src/contract/flags";
-import { REWARDS, canRedeemAt, levelFor, levelHeld, requiredLevelForReward } from "@/src/data/rules";
+import { REWARDS, canRedeemAt, isOncePerMember, levelFor, levelHeld, requiredLevelForReward } from "@/src/data/rules";
 
 import type { Queryable } from "../db/tx";
 import type { ConsentRow, ContactRow, LedgerRow, MemberRow, PolicyRow, RedemptionRow, StampRow, StoreRow } from "../db/types";
 import { maskCedula } from "../lib/cedula";
 import { apiError } from "../lib/errors";
+import { welcomeAvailable } from "./redemptions";
 import { liveStamps } from "./stamps";
 import { memberTierView } from "./tiers";
 
@@ -226,7 +227,7 @@ export type MemberViewOptions = { now: Date; flags: Flags };
 export async function buildMemberView(db: Queryable, memberId: string, options: MemberViewOptions): Promise<MemberView> {
   const member = await db.selectFrom("members").selectAll().where("id", "=", memberId).executeTakeFirst();
   if (!member || member.status === "deleted") throw apiError("unauthenticated");
-  const [stamps, contacts, consents, lastLedger, tasteCount, held, demographics, tier] = await Promise.all([
+  const [stamps, contacts, consents, lastLedger, tasteCount, held, demographics, tier, welcome] = await Promise.all([
     liveStamps(db, memberId),
     db.selectFrom("member_contacts").selectAll().where("member_id", "=", memberId).where("removed_at", "is", null).orderBy("kind", "desc").orderBy("created_at").execute(), // phone, then email
     currentConsents(db, memberId),
@@ -236,6 +237,7 @@ export async function buildMemberView(db: Queryable, memberId: string, options: 
     db.selectFrom("redemptions").select("id").where("member_id", "=", memberId).where("status", "=", "held").where("expires_at", ">", options.now).executeTakeFirst(),
     demographicsConsent(db, memberId),
     memberTierView(db, member, options.now),
+    welcomeAvailable(db, memberId),
   ]);
   return memberViewFrom(
     member,
@@ -246,6 +248,7 @@ export async function buildMemberView(db: Queryable, memberId: string, options: 
       lastLedgerId: lastLedger?.id ?? null,
       tasteAnswers: Number(tasteCount?.n ?? 0),
       activeRedemptionId: held?.id ?? null,
+      welcomeAvailable: welcome,
       demographicsConsent: demographics,
       tier,
     },
@@ -261,6 +264,8 @@ export type MemberViewParts = {
   tasteAnswers: number;
   /** The held redemption that has not run out, if any. */
   activeRedemptionId: string | null;
+  /** Schema 12: the member has not received the welcome experience (`welcomeAvailable()`). */
+  welcomeAvailable: boolean;
   /**
    * The `demographics` consent in force (`demographicsConsent`). Left out, `profileDetails.consent`
    * reads as never answered: a caller that builds the parts itself (`GET /me/home`) passes it.
@@ -303,6 +308,7 @@ export function memberViewFrom(member: MemberRow, parts: MemberViewParts, option
         : null,
     lastLedgerId: parts.lastLedgerId,
     activeRedemptionId: parts.activeRedemptionId,
+    welcomeAvailable: parts.welcomeAvailable,
     nudges,
     profileDetails: profileDetailsView(member, parts.demographicsConsent),
     debt: member.debt,
@@ -310,12 +316,16 @@ export function memberViewFrom(member: MemberRow, parts: MemberViewParts, option
   };
 }
 
-/** The reward list of Home, each with the one reason it cannot be taken right now (if any). */
+/**
+ * The reward list of Home, each with the one reason it cannot be taken right now (if any).
+ * Schema 12: a once-per-member reward (the welcome) is left out once the member received it
+ * (`welcomeAvailable` false, from `welcomeAvailable()` in `domain/redemptions.ts`).
+ */
 export function rewardViews(
   member: Pick<MemberRow, "cerezas" | "verification_level" | "redemptions_frozen_until" | "status">,
-  options: { now: Date; flags: Flags; hasActiveRedemption: boolean },
+  options: { now: Date; flags: Flags; hasActiveRedemption: boolean; welcomeAvailable: boolean },
 ): RewardView[] {
-  return REWARDS.map((reward) => {
+  return REWARDS.filter((reward) => options.welcomeAvailable || !isOncePerMember(reward)).map((reward) => {
     const requiredLevel: VerificationLevel = requiredLevelForReward(reward);
     let blockedBy: RewardBlock | null = null;
     if (!options.flags.redeem) blockedBy = "feature_off";

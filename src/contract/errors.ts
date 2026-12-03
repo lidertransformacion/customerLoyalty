@@ -101,6 +101,11 @@ export const ERROR_STATUS = {
   already_voided: 409,
   /** Schema 11: the member is already at verification level 2; there is nothing to verify. */
   identity_already_verified: 409,
+  /**
+   * Schema 12: a once-per-member reward (`welcome`, the first premium coffee) was already delivered
+   * to this member and not voided. Holding it, or redeeming it at the till, again is refused.
+   */
+  reward_already_claimed: 409,
 
   /* 410: it was valid once */
   /** The counter QR is older than two minutes. The app refreshes it. */

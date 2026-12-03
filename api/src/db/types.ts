@@ -494,6 +494,8 @@ export interface OrdersTable {
   code: string;
   mode: OrderMode;
   table_number: number | null;
+  /** 0013. When a `togo` order is collected; null for the other modes. Set once, by the server. */
+  pickup_at: ColumnType<Date | null, Date | null | undefined, never>;
   total_cop: number;
   status: Generated<OrderStatus>;
   idempotency_key: string;

@@ -64,6 +64,7 @@ export const copy = {
     why: "Tu cuenta se guarda en la casa, no en este teléfono: si cambias de celular, tus cerezas siguen ahí. Tu cédula no se guarda completa.",
     closed: "Por ahora no estamos abriendo cuentas nuevas. Vuelve pronto.",
     policyLoading: "Todavía estamos cargando la política de datos. Intenta de nuevo en un momento.",
+    policyMissing: "El registro todavía no está abierto. Pregunta en la barra o intenta más tarde.",
     haveAccount: "Ya tengo cuenta",
     createAccount: "Crear mi cuenta",
     loginTitle: "Entra a tu cuenta",
@@ -176,6 +177,7 @@ export const copy = {
   counterRedeemed: {
     kicker: "En la barra",
     titles: {
+      welcome: "Recibiste tu experiencia de bienvenida",
       cappuccino: "Canjeaste un Cappuccino",
       invite: "Canjeaste un café para invitar",
       bagPaz: "Canjeaste una bolsa PAZ 340 g",
@@ -187,6 +189,7 @@ export const copy = {
     notYou: "¿No lo pediste? Dilo hoy en la barra y lo anulamos.",
     done: "Listo",
     voidedTitles: {
+      welcome: "Se anuló tu experiencia de bienvenida",
       cappuccino: "Se anuló tu canje de Cappuccino",
       invite: "Se anuló tu canje del café para invitar",
       bagPaz: "Se anuló tu canje de la bolsa PAZ 340 g",
@@ -430,6 +433,12 @@ export const copy = {
   },
 
   rewards: {
+    /** Schema 12: the welcome experience, free and once per member. */
+    welcome: {
+      name: "Experiencia de bienvenida",
+      short: "Bienvenida",
+      note: "Un filtrado COMPETITION 90+ en Origami, solo para Brújula. Uno por persona.",
+    },
     cappuccino: {
       name: "Cappuccino",
       short: "Cappuccino",
@@ -755,6 +764,7 @@ export const copy = {
   landing: {
     kicker: "Bienvenido a la casa",
     lead: "Cerezas por cada café y un sello por cada primera vez.",
+    premium: "Y por estar en el programa, accedes a nuestras experiencias premium y pides para llevar desde la app, sin hacer fila. La primera experiencia te espera al crear tu cuenta.",
     google: "Continuar con Google",
     email: "Crear mi cuenta",
     viewMenu: "Ver la carta",
@@ -833,6 +843,20 @@ export const copy = {
 
   /** Schema 4: the order sent from the menu to the bar of a house, and how it goes. */
   orderLive: {
+    /** «Pide y recoge» (`togo`, schema 13): a member's benefit, sent from wherever they are. */
+    togo: "Para llevar",
+    togoHint: "Pídelo desde donde estés y recógelo en la tienda que elijas, sin hacer fila.",
+    togoBadge: "Beneficio Brújula",
+    togoWhere: "Dónde lo recoges",
+    togoWhen: "Cuándo pasas",
+    togoSoon: "Lo antes posible",
+    togoIn: (minutes: number) => `En ${minutes} min`,
+    togoAt: (time: string) => `hacia las ${time}`,
+    togoSend: "Pedir para recoger",
+    togoLine: (time: string) => `Para llevar · recoge ${time}`,
+    togoReady: (time: string, store: string, code: string) => `Pasa por él hacia las ${time} en ${store}. Te lo entregamos en la barra con el código ${code}.`,
+    togoHomeTitle: "Pide y recoge",
+    togoHomeBody: "Pide para llevar y pasa por él sin hacer fila",
     where: "Dónde",
     fromTable: (store: string, table: string) => `Estás en la mesa ${table} de ${store}.`,
     noStore: "Por ahora ninguna casa recibe pedidos desde la app. Pídelo en la barra.",
@@ -977,7 +1001,76 @@ export const copy = {
   },
 
   /** Home by sections, like a bank app: the card first, three actions under it, then one section at a time. */
+  /** Native-style «¿seguro?» before what is hard to undo (ui/alert.tsx). */
+  alerts: {
+    cancel: "Cancelar",
+    signOutTitle: "¿Cerrar sesión?",
+    signOutBody: "Tus cerezas y tus sellos quedan guardados. Vuelves a entrar con tu cédula y tu contraseña.",
+    signOutConfirm: "Cerrar sesión",
+    removeContactTitle: "¿Quitar este dato?",
+    removeContactBody: "Sin él será más difícil ayudarte a recuperar tu cuenta.",
+    remove: "Quitar",
+    consentOffTitle: "¿Apagar este permiso?",
+    consentOffBody: "Puedes volver a encenderlo cuando quieras.",
+    turnOff: "Apagar",
+    eraseTastesTitle: "¿Borrar tus gustos?",
+    eraseTastesBody: "Dejaremos de recomendarte según lo que nos contaste.",
+    eraseProfileTitle: "¿Borrar lo que nos contaste de ti?",
+    eraseProfileBody: "Se borra de tu cuenta. Puedes volver a contarlo cuando quieras.",
+    erase: "Borrar",
+  },
+
+  /** Home's quiet asks, one at a time, in the manner of «¿Lo de siempre?». */
+  nudges: {
+    tasteTitle: "Dinos qué te gusta",
+    tasteBody: "Tres preguntas y te recomendamos mejor",
+    identityTitle: "Valida tu identidad",
+    identityBody: "Desbloquea recargas y beneficios más altos",
+  },
+
+  /** Said once to a new member, on their first Home. */
+  welcomeSheet: {
+    kicker: "Bienvenido a Brújula",
+    title: (name: string) => `${name}, tu primera experiencia premium te espera`,
+    body: "Por unirte al programa tienes un filtrado COMPETITION 90+ preparado en Origami, solo para Brújula. Pídelo en la barra mostrando el QR de tu app.",
+    claim: "Ver mi experiencia",
+    knowYou: "Si nos dejas conocerte mejor, tienes muchos más beneficios.",
+    taste: "Cuéntanos qué te gusta",
+    tasteHint: "Tres preguntas, veinte segundos",
+    identity: "Valida tu identidad",
+    identityHint: "Recargas, premios grandes y beneficios exclusivos",
+    later: "Ahora no",
+  },
+
+  /** The flyer for a guest who only came to look at the menu. */
+  /** Asked on opening the app, to guests and members alike, before the phone's own question. */
+  locationAsk: {
+    kicker: "Tu ubicación",
+    title: "¿Nos dejas saber dónde estás?",
+    body: "Así te mostramos la casa Libertario más cerca, la carta de tu ciudad y lo que tenemos para ti cuando llegas. La ubicación no sale de tu teléfono.",
+    allow: "Activar ubicación",
+    later: "Ahora no",
+    deniedTitle: "La ubicación quedó apagada",
+    deniedBody: "Para activarla: en iPhone, Ajustes › Privacidad › Localización (y que Safari o Chrome tengan «Al usar la app»); en Android, toca el candado junto a la dirección › Permisos › Ubicación.",
+    deniedOk: "Entendido",
+  },
+  guestFlyer: {
+    kicker: "Solo para Brújula",
+    title: "Tu primera experiencia de café premium",
+    body: "Crea tu cuenta gratis y recibe un café muy selecto, solo para los miembros del programa. Además sumas cerezas con cada café.",
+    create: "Crear mi cuenta",
+    later: "Seguir viendo la carta",
+  },
+
+  /** While the house answers. */
+  loading: {
+    signingIn: "Abriendo tu Brújula",
+    creating: "Preparando tu cuenta",
+  },
+
   homeSections: {
+    /** The dot on «Premios»: how many rewards are ready to redeem. */
+    readyBadge: (count: number) => (count === 1 ? "1 premio listo para canjear" : `${count} premios listos para canjear`),
     actions: "Acciones de tu Brújula",
     showQr: "Mostrar QR",
     showBalance: "Ver saldo",
@@ -1015,6 +1108,7 @@ export const copy = {
       ready: "Listo para canjear",
       reached: "Alcanzado",
       cost: (points: number) => `${formatPoints(points)} cerezas`,
+      free: "Gratis, por unirte",
       percent: (value: number) => `${value} %`,
       howTitle: "Cómo funciona",
       howBuy: "Compras en la barra",
@@ -1344,6 +1438,7 @@ export const copy = {
     redemptionAlreadyActive: "Ya tienes un canje esperando en la barra.",
     redemptionNotActive: "Ese canje ya no está activo.",
     redemptionDailyLimit: "Hoy ya canjeaste. Mañana puedes canjear de nuevo.",
+    rewardAlreadyClaimed: "Ya recibiste tu experiencia de bienvenida. Es una por persona.",
     identityAlreadyVerified: "Tu identidad ya está verificada.",
     identityAttemptsExhausted: "Ya usaste los intentos de verificación de hoy. Vuelve a intentarlo mañana.",
     password: {

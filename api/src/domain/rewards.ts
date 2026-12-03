@@ -1,5 +1,5 @@
 import type { PointsExposure } from "@/src/contract/api";
-import { OBSERVED_VALUE_MIN_REDEMPTIONS, REWARDS, type RewardId } from "@/src/data/rules";
+import { OBSERVED_VALUE_MIN_REDEMPTIONS, PAID_REWARDS, type RewardId } from "@/src/data/rules";
 
 import type { Queryable } from "../db/tx";
 
@@ -62,7 +62,8 @@ export function exposureOf(
   let everyCost = true;
   let provisional = false;
 
-  for (const reward of REWARDS) {
+  // a free reward (the welcome) is not bought with cerezas: it has no rate per cereza
+  for (const reward of PAID_REWARDS) {
     const value = values.get(reward.id);
     if (!value) {
       provisional = true;

@@ -41,6 +41,7 @@ import { ProfileDetailsSheet } from "./profile-details";
 import { RedeemedSheet } from "./redeemed-sheet";
 import { StorePicker } from "./store-picker";
 import { TasteBanner, TasteSheet, WhySheet } from "./taste-home";
+import { AskRow, isNewMember, markWelcomeSeen, welcomeSeen, WelcomeSheet } from "./welcome-sheet";
 import { reasonText } from "./taste-parts";
 import "./taste.css";
 import "./home.css";
@@ -158,11 +159,34 @@ export function Home() {
   }, [celebration, feedback.refresh]);
 
   const offered = account?.campaign && !campaignsClosed.has(account.campaign.id) ? account.campaign : null;
+  // A new member hears the welcome first (their premium experience, why letting us know them
+  // pays), then the offer to leave a contact. Once per member on this phone.
+  const identityOn = useFlag("identity_verification");
+  const orderOn = useFlag("table_order");
+  const [welcomeDone, setWelcomeDone] = useState(() => (account ? welcomeSeen(account.id) : true));
+  // only while the house still holds the welcome experience for them (it leaves the list once handed over)
+  // the dot on «Premios»: rewards the server says can be asked for right now
+  const readyRewards = account?.rewards.filter((reward) => reward.available).length ?? 0;
+  const welcomeHeld = !!account?.rewards.some((reward) => reward.id === "welcome");
+  const welcomeDue = !!account && welcomeHeld && !welcomeDone && (justJoined || isNewMember(account.createdAt, new Date()));
+  const [welcomeReady, setWelcomeReady] = useState(false);
+  useEffect(() => {
+    if (!welcomeDue) return;
+    const timer = window.setTimeout(() => setWelcomeReady(true), 900);
+    return () => window.clearTimeout(timer);
+  }, [welcomeDue]);
+  // the opening question about location goes first; the rest wait for it
+  const welcomeOpen = welcomeDue && welcomeReady && !presence.promptDue;
+  const closeWelcome = (then?: string) => {
+    if (account) markWelcomeSeen(account.id);
+    setWelcomeDone(true);
+    if (then) navigate(then);
+  };
   const contactDue = justJoined && !!account?.nudges.includes("add_contact");
-  const contactOpen = contactDue && greeted;
+  const contactOpen = contactDue && greeted && !welcomeDue && !presence.promptDue;
   const courtesyLive = presence.live && !!presence.courtesy;
   const campaignCard = offered && offered.surface === "home_card" && !courtesyLive ? offered : null;
-  const popupDue = offered && offered.surface === "sheet" && !contactDue && !counterOpen && !receipt ? offered : null;
+  const popupDue = offered && offered.surface === "sheet" && !contactDue && !welcomeDue && !presence.promptDue && !counterOpen && !receipt ? offered : null;
   // the pop-up opens two seconds after the app does, once per opening (it comes back on the next one)
   const [popReady, setPopReady] = useState<string | null>(null);
   useEffect(() => {
@@ -192,7 +216,7 @@ export function Home() {
       justJoined,
       now: Date.now(),
     });
-  const tasteSheetDue = !!tasteInput && !tasteBanner && !otherSheet && !justJoined && !courtesyLive && sheetDue(tasteInput);
+  const tasteSheetDue = !!tasteInput && !tasteBanner && !otherSheet && !justJoined && !welcomeDue && !presence.promptDue && !courtesyLive && sheetDue(tasteInput);
   const profileCard = atFirst && showProfileCard({
     flagOn: profileOn,
     nudged: !!account?.nudges.includes("profile_details"),
@@ -460,6 +484,11 @@ export function Home() {
                   <ShortcutIcon kind={shortcut.key} />
                 </span>
                 <span className="quick-action-label">{copy.homeSections.tabs[shortcut.key]}</span>
+                {shortcut.key === "rewards" && readyRewards > 0 ? (
+                  <motion.span key={readyRewards} className="quick-action-badge" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 520, damping: 22 }} aria-label={copy.homeSections.readyBadge(readyRewards)} data-testid="home-rewards-badge">
+                    {readyRewards}
+                  </motion.span>
+                ) : null}
               </Press>
             ))}
           </nav>
@@ -531,6 +560,16 @@ export function Home() {
               <span className="home-usual-go" aria-hidden="true">›</span>
             </Press>
           ) : null}
+          {/* one quiet ask at a time, under «¿Lo de siempre?»: first their tastes, then their identity */}
+          {tasteOn && (account?.tasteAnswers.length ?? 0) === 0 && !tasteBanner ? (
+            <AskRow icon="sparkle" title={copy.nudges.tasteTitle} body={copy.nudges.tasteBody} onClick={() => navigate("/gustos")} testId="home-ask-taste" />
+          ) : identityOn && account && account.verificationLevel < 2 ? (
+            <AskRow icon="shield" title={copy.nudges.identityTitle} body={copy.nudges.identityBody} onClick={() => navigate("/home/verificar")} testId="home-ask-identity" />
+          ) : null}
+          {/* «Pide y recoge»: the members' benefit, one tap from Home while ordering is on */}
+          {orderOn ? (
+            <AskRow icon="cup" title={copy.orderLive.togoHomeTitle} body={copy.orderLive.togoHomeBody} onClick={() => navigate("/table")} testId="home-ask-togo" />
+          ) : null}
           {nudgeSlot}
           {forYouBody}
         </div>
@@ -558,6 +597,20 @@ export function Home() {
         onStart={() => { setTasteSheetOpen(false); navigate("/gustos"); }}
         onNotNow={() => { setTasteSheetOpen(false); taste.update((memory) => tasteNotNow(memory, today, "sheet")); }}
         onClose={() => setTasteSheetOpen(false)}
+      />
+
+      {/* once, to a new member: the premium experience that comes with the account */}
+      <WelcomeSheet
+        open={welcomeOpen}
+        firstName={account ? firstNameOf(account.name) : ""}
+        tasteOn={tasteOn}
+        tasteAnswered={(account?.tasteAnswers.length ?? 0) > 0}
+        identityOn={identityOn}
+        verified={(account?.verificationLevel ?? 0) >= 2}
+        onClaim={() => closeWelcome("/home/premios")}
+        onTaste={() => closeWelcome("/gustos")}
+        onIdentity={() => closeWelcome("/home/verificar")}
+        onClose={() => closeWelcome()}
       />
 
       {/* once, right after the account is created: a way to get it back */}

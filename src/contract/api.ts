@@ -255,6 +255,14 @@ export type MemberView = {
    * polling app learns it from this going back to null (then it asks for `/me/home`).
    */
   activeRedemptionId: Uuid | null;
+  /**
+   * Schema 12: true while the member has not received the welcome experience (reward `welcome`,
+   * 0 cerezas, once per member): it is held with `POST /me/redemptions { rewardId: "welcome" }` and
+   * handed over at the counter like any other reward. A hold of it waiting keeps this true; a
+   * delivered one makes it false (a void makes it true again). While false, `rewards` leaves the
+   * welcome out. Always sent by a server on schema 12.
+   */
+  welcomeAvailable?: boolean;
   nudges: MemberNudge[];
   /**
    * Gender and birth year, if the member gave them, and the `demographics` consent. Always sent by
@@ -684,6 +692,7 @@ export type HomeDocument = {
   ledgerCursor: string | null;
   /** Live stamps (not revoked), newest first. */
   stamps: StampView[];
+  /** Schema 12: the welcome experience (`welcome`) is listed only while `member.welcomeAvailable` is true. */
   rewards: RewardView[];
   /** The reward waiting at the counter, if any. */
   activeRedemption: RedemptionView | null;
@@ -1273,8 +1282,14 @@ export type CounterMemberView = {
   redemptionsFrozenUntil: IsoDateTime | null;
   /** The reward the member is holding, to hand over with `POST /counter/redemptions/consume`. */
   activeRedemption: RedemptionView | null;
-  /** The rewards, each with why it cannot be taken now (if so). Sent by a server on schema 0002. */
+  /**
+   * The rewards, each with why it cannot be taken now (if so). Sent by a server on schema 0002.
+   * Schema 12: the welcome experience (`welcome`, 0 cerezas) is listed only while
+   * `welcomeAvailable` is true.
+   */
   rewards?: RewardView[];
+  /** Schema 12: the member has not received the welcome experience yet (see `MemberView.welcomeAvailable`). */
+  welcomeAvailable?: boolean;
   /** Delivered redemptions today, voided ones included, against `MEMBER_DAILY_REDEMPTIONS`. */
   redeemedToday?: number;
   /** Schema 3. Cerezas the member owes (see `MemberView.debt`); the next purchase pays it first. */
@@ -2337,8 +2352,12 @@ export type SetRewardValueRequest = { menuPriceCop: Cop; costCop: Cop | null; re
  * `/barra` once it is paid. Names and prices travel as the menu showed them; they are information.
  */
 
-/** `pickup`: called by name at the counter. `table`: taken to the table. */
-export const ORDER_MODES = ["pickup", "table"] as const;
+/**
+ * `pickup`: the member is in the store, called by name at the counter. `table`: taken to the table.
+ * `togo` (schema 13, «Pide y recoge»): a member's benefit, sent from wherever they are to the store
+ * they choose, in to-go cups, ready at `pickupAt`; they collect it at the counter by name and code.
+ */
+export const ORDER_MODES = ["pickup", "table", "togo"] as const;
 export type OrderMode = (typeof ORDER_MODES)[number];
 
 /** `received` until the bar hands it over (`delivered`) or calls it off (`cancelled`). A delivered order can go back to `received`. */
@@ -2368,8 +2387,15 @@ export type CreateOrderRequest = {
   /** A store active in the pilot (`StoreView.pilot`), else `403 store_not_pilot`. */
   storeId: string;
   mode: OrderMode;
-  /** Required with `mode: "table"` (1 to `ORDER_MAX_TABLE`), absent or null for `pickup`. */
+  /** Required with `mode: "table"` (1 to `ORDER_MAX_TABLE`), absent or null otherwise. */
   table?: number | null;
+  /**
+   * Schema 13: required with `mode: "togo"`, one of `ORDER_PICKUP_MINUTES` (minutes from now when
+   * the member will be at the counter); absent or null otherwise. The server sets `pickupAt` from
+   * its own clock. Refusals (`400 validation_failed`): `fields.pickupInMinutes` is `required` (togo
+   * without it), `invalid` (not one of the offered times) or `not_allowed` (sent with table or pickup).
+   */
+  pickupInMinutes?: number | null;
   lines: OrderLineInput[];
 };
 
@@ -2393,6 +2419,8 @@ export type MemberOrderView = {
   businessDate: IsoDate;
   mode: OrderMode;
   table: number | null;
+  /** Schema 13: when a `togo` order should be ready at the counter; null for the other modes. */
+  pickupAt: IsoDateTime | null;
   status: OrderStatus;
   lines: OrderLineView[];
   /** At menu price, informative. */
@@ -2735,7 +2763,11 @@ export const ROUTES = {
   "me.home": { method: "GET", path: "/me/home", module: "me", access: "member", status: 200 },
   /** The signed-in member. Older ledger rows, paged. */
   "me.ledger": { method: "GET", path: "/me/ledger", module: "me", access: "member", status: 200 },
-  /** The signed-in member at verification level 1 or more. Holds the cerezas for a reward for ten minutes. */
+  /**
+   * The signed-in member at the level the reward asks for (`requiredLevelForReward`: 0 for the
+   * welcome, 1 up to 300 cerezas, 2 above). Holds the cerezas for a reward for ten minutes.
+   * Schema 12: `welcome` a second time is `409 reward_already_claimed`.
+   */
   "me.createRedemption": {
     method: "POST",
     path: "/me/redemptions",

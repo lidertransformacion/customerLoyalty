@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 
 import type { MemberOrderView } from "@/src/contract/api";
 
+import { clockTime } from "../core/account";
 import { openOrders, statusSteps } from "../core/orders";
 import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
@@ -13,8 +14,9 @@ import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Qr } from "../ui/qr";
 
-/** «Mesa 4» or «Para recoger». */
-export function whereOf(order: Pick<MemberOrderView, "mode" | "table">, copy: ReturnType<typeof useCopy>): string {
+/** «Mesa 4», «Para recoger» or «Para llevar · recoge 4:35 p. m». */
+export function whereOf(order: Pick<MemberOrderView, "mode" | "table" | "pickupAt">, copy: ReturnType<typeof useCopy>, locale = "es-CO"): string {
+  if (order.mode === "togo") return order.pickupAt ? copy.orderLive.togoLine(clockTime(order.pickupAt, locale)) : copy.orderLive.togo;
   return order.mode === "table" && order.table !== null ? copy.orderLive.table(order.table) : copy.orderLive.pickup;
 }
 
@@ -65,17 +67,21 @@ export function OpenOrderCard({ onClosed }: { /** An open order was handed over 
 /** The receipt of an order sent from the menu: its code, the steps Recibido → Entregado (or Anulado), what was asked for. */
 export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderView; onAgain: () => void; onDone: () => void }) {
   const copy = useCopy();
-  const { money } = useLocale();
+  const { money, market } = useLocale();
   const steps = statusSteps(order.status);
   return (
     <div className="scroll with-tabs pad pad-top" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }} data-testid="receipt">
-      <div className="kicker">{order.storeName} · {whereOf(order, copy)}</div>
+      <div className="kicker">{order.storeName} · {whereOf(order, copy, market.locale)}</div>
       <motion.h1 key={order.status} className="serif" style={{ fontSize: 34, margin: "4px 0 0", lineHeight: 1.05 }} data-testid="receipt-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
         {copy.orderLive.title[order.status]}
       </motion.h1>
       {order.status === "received" ? (
         <div className="serif-italic" style={{ fontSize: 17, color: "var(--smoke)", marginTop: 8 }}>
-          {order.mode === "table" && order.table !== null ? copy.orderLive.toTable(order.table) : copy.orderLive.callOut(order.code)}
+          {order.mode === "togo" && order.pickupAt
+            ? copy.orderLive.togoReady(clockTime(order.pickupAt, market.locale), order.storeName, order.code)
+            : order.mode === "table" && order.table !== null
+              ? copy.orderLive.toTable(order.table)
+              : copy.orderLive.callOut(order.code)}
         </div>
       ) : null}
 

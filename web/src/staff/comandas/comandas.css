@@ -1009,3 +1009,24 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ===== «Pide y recoge»: a togo order wears its tag and the time it is collected ===== */
+.cm-person em.togo {
+  background: var(--cm-fresh);
+  color: #fff;
+  letter-spacing: 0.06em;
+}
+.cm-pickup {
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: #fdf0d9;
+  color: #9a5b06;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cm-pickup.due {
+  background: var(--cm-fresh);
+  color: #fff;
+}

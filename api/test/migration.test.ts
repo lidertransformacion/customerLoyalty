@@ -104,7 +104,7 @@ describe("migration runner", () => {
   it("applied every migration in order and recorded each with a checksum", async () => {
     const rows = await database.db.selectFrom("schema_migrations").selectAll().orderBy("version").execute();
     expect(rows).toHaveLength(readMigrations(MIGRATIONS_DIR).length);
-    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(rows[0]).toMatchObject({ version: 1, name: "init" });
     expect(rows[1]).toMatchObject({ version: 2, name: "dashboard_counter_profile" });
     expect(rows[2]).toMatchObject({ version: 3, name: "debt_receipts_roles" });
@@ -720,7 +720,7 @@ describe("0002: dashboard, counter redemption, profile details", () => {
         VALUES (${memberId}, 'cappuccino', 300, ${crypto.randomUUID()}, now() + interval '10 minutes', 1)
       `.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], current: 11 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], current: 13 });
       const redemption = await old.db.selectFrom("redemptions").selectAll().where("member_id", "=", memberId).executeTakeFirstOrThrow();
       expect(redemption).toMatchObject({ initiated_by: "member", value_cop: 12_500, cost_cop: null, presence_proof: null, voided_at: null });
       const row = await old.db.selectFrom("members").select(["name_folded", "gender", "birth_year", "demographics_asked_at"]).where("id", "=", memberId).executeTakeFirstOrThrow();
@@ -777,6 +777,8 @@ describe("0002: dashboard, counter redemption, profile details", () => {
       ["bagPaz", 44_100, null, null],
       ["cappuccino", 12_500, null, null],
       ["invite", 12_500, null, null],
+      // 0012: the welcome experience, a placeholder price nobody confirmed
+      ["welcome", 16_000, null, null],
     ]);
     expect(await failure(sql`UPDATE reward_values SET menu_price_cop = 1`.execute(database.db))).toMatchObject({ code: "23001" });
     expect(await failure(sql`DELETE FROM reward_values`.execute(database.db))).toMatchObject({ code: "23001" });
@@ -885,7 +887,7 @@ describe("0003: debt, receipts, the service role", () => {
       await purchase("367250330119", "posted", null); //   the standing one stays, nothing is burnt
       await purchase("367250330120", "reversed", 0);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11], current: 11 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], current: 13 });
       const rows = await old.db.selectFrom("purchases").select(["receipt_ref", "status", "receipt_burnt"]).orderBy("receipt_ref").orderBy("status").execute();
       expect(rows).toEqual([
         { receipt_ref: "367250330118", status: "reversed", receipt_burnt: true },
@@ -948,7 +950,7 @@ describe("0007: the cards", () => {
       `.execute(old.db);
       const memberId = member.rows[0]?.id ?? "";
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11], current: 11 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13], current: 13 });
       expect(await old.db.selectFrom("member_tiers").select(["tier", "grace_until", "evaluated_on"]).where("member_id", "=", memberId).executeTakeFirstOrThrow()).toEqual({
         tier: "cafe",
         grace_until: null,

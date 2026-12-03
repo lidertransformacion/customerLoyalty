@@ -56,6 +56,17 @@ describe("what the phone sends", () => {
     const pickup = buildOrder({ storeId: "calle-93", mode: "pickup", table: "7", lines, notes: {} });
     expect(pickup.ok && pickup.request.table).toBeNull();
   });
+
+  it("«Pide y recoge»: to go needs a pickup time the server takes, and sends no table", () => {
+    const lines = [{ itemId: "co-croissant", quantity: 1 }];
+    expect(buildOrder({ storeId: "calle-93", mode: "togo", table: "4", lines, notes: {} })).toEqual({ ok: false, reason: "pickup_time" });
+    expect(buildOrder({ storeId: "calle-93", mode: "togo", table: "", lines, notes: {}, pickupInMinutes: 25 })).toEqual({ ok: false, reason: "pickup_time" });
+    const togo = buildOrder({ storeId: "calle-93", mode: "togo", table: "4", lines, notes: {}, pickupInMinutes: 30 });
+    expect(togo.ok && togo.request).toMatchObject({ mode: "togo", table: null, pickupInMinutes: 30 });
+    // the other modes never carry a pickup time
+    const table = buildOrder({ storeId: "calle-93", mode: "table", table: "4", lines, notes: {}, pickupInMinutes: 30 });
+    expect(table.ok && "pickupInMinutes" in table.request).toBe(false);
+  });
 });
 
 describe("the store", () => {
@@ -76,7 +87,7 @@ describe("the status", () => {
   });
 
   it("lists the open ones, oldest first", () => {
-    const base = { storeId: "calle-93", storeName: "Calle 93", businessDate: "2026-11-30", mode: "pickup" as const, table: null, lines: [], totalCop: 0, deliveredAt: null, cancelledAt: null };
+    const base = { storeId: "calle-93", storeName: "Calle 93", businessDate: "2026-11-30", mode: "pickup" as const, table: null, pickupAt: null, lines: [], totalCop: 0, deliveredAt: null, cancelledAt: null };
     const orders = [
       { ...base, id: "b", code: "A-2", status: "received" as const, createdAt: "2026-11-30T15:02:00.000Z" },
       { ...base, id: "a", code: "A-1", status: "received" as const, createdAt: "2026-11-30T15:01:00.000Z" },

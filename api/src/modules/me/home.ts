@@ -6,7 +6,7 @@ import type { Queryable } from "../../db/tx";
 import type { LedgerRow, StampRow } from "../../db/types";
 import { findMemberById } from "../../domain/members";
 import { homePicks } from "../../domain/picks";
-import { activeRedemption, settleRedemptions } from "../../domain/redemptions";
+import { activeRedemption, settleRedemptions, welcomeAvailable } from "../../domain/redemptions";
 import { liveStamps } from "../../domain/stamps";
 import { memberTierView } from "../../domain/tiers";
 import { currentConsents, demographicsConsent, memberViewFrom, rewardViews, storeNames, toLedgerEntryView, toRedemptionView, toStampView } from "../../domain/views";
@@ -136,7 +136,7 @@ export const home: Handler<"me.home"> = async ({ member, query, ctx, now }) => {
   const row = await findMemberById(db, member.id);
   if (!row) throw apiError("unauthenticated");
 
-  const [stamps, contacts, consents, ledger, held, tasteAnswers, campaign, demographics, names, tier] = await Promise.all([
+  const [stamps, contacts, consents, ledger, held, tasteAnswers, campaign, demographics, names, tier, welcome] = await Promise.all([
     liveStamps(db, member.id),
     // phone, then email: the order of `buildMemberView`
     db.selectFrom("member_contacts").selectAll().where("member_id", "=", member.id).where("removed_at", "is", null).orderBy("kind", "desc").orderBy("created_at").execute(),
@@ -150,6 +150,7 @@ export const home: Handler<"me.home"> = async ({ member, query, ctx, now }) => {
     demographicsConsent(db, member.id),
     storeNames(db),
     memberTierView(db, row, now),
+    welcomeAvailable(db, member.id),
   ]);
   const news = query.since === undefined ? null : await newsSince(db, member.id, query.since, stamps);
   // schema 5: the member's own picks, from their answers and the hour, when they allowed it;
@@ -166,6 +167,7 @@ export const home: Handler<"me.home"> = async ({ member, query, ctx, now }) => {
         lastLedgerId: ledger.rows[0]?.id ?? null,
         tasteAnswers: tasteAnswers.length,
         activeRedemptionId: held?.id ?? null,
+        welcomeAvailable: welcome,
         demographicsConsent: demographics,
         tier,
       },
@@ -174,7 +176,7 @@ export const home: Handler<"me.home"> = async ({ member, query, ctx, now }) => {
     ledger: ledger.rows.map((entry) => toLedgerEntryView(entry, names)),
     ledgerCursor: ledger.nextCursor,
     stamps: stamps.map(toStampView),
-    rewards: rewardViews(row, { now, flags, hasActiveRedemption: held !== null }),
+    rewards: rewardViews(row, { now, flags, hasActiveRedemption: held !== null, welcomeAvailable: welcome }),
     activeRedemption: held ? toRedemptionView(held) : null,
     sections: sectionsFor(flags),
     // without personal picks the app falls back to its own house picks; roasts and greeting are the app's

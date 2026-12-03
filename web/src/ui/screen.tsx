@@ -35,8 +35,12 @@ export function Screen({ children, dark, style, direction = "fade", testId, clas
       style={{ background: dark ? "var(--ink)" : "var(--white)", ...style }}
       initial={first ? false : reduced ? { opacity: 0 } : enter}
       animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.99, transition: { duration: 0.18 } }}
-      transition={{ type: "spring", stiffness: 260, damping: 30, mass: 0.8 }}
+      exit={reduced ? { opacity: 0, transition: { duration: 0.12 } } : { opacity: 0, scale: 0.99, transition: { duration: 0.14, ease: "easeOut" } }}
+      // the movement on the compositor (transform, opacity) and short: a slow phone must not look stuck
+      transition={{
+        opacity: { duration: 0.18, ease: "easeOut" },
+        default: { type: "spring", stiffness: 420, damping: 38, mass: 0.7 },
+      }}
     >
       {children}
     </motion.div>

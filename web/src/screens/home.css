@@ -229,6 +229,29 @@
   color: var(--ink);
 }
 
+.quick-action {
+  position: relative;
+}
+
+/* «Premios»: how many rewards are ready, in a Libertario-blue dot like a phone's notification */
+.quick-action-badge {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--brujula-blue);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px #fff, 0 4px 10px rgba(30, 45, 84, 0.35);
+}
+
 .quick-action-icon {
   width: 40px;
   height: 40px;
@@ -831,6 +854,16 @@
   object-fit: cover;
 }
 
+/* a studio photograph on white (the welcome's COMPETITION and Origami): closer, so it fills the frame */
+.rw-pic-studio {
+  background: #fff;
+}
+
+.rw-pic-studio img {
+  transform: scale(1.32);
+  object-position: 50% 52%;
+}
+
 .rw-pic-two img {
   position: absolute;
   width: 72%;
@@ -1428,4 +1461,130 @@
   flex-direction: column;
   gap: 10px;
   margin-top: 18px;
+}
+
+/* ---------- welcome of a new member and the guest's flyer (screens/welcome-sheet.tsx) ---------- */
+.welcome-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 30px 70px -24px rgba(20, 24, 40, 0.6);
+  max-height: calc(100dvh - var(--sat) - var(--sab) - 48px);
+  overflow: hidden auto;
+  isolation: isolate;
+}
+
+.welcome-badge {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(30, 45, 84, 0.78);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.welcome-know {
+  margin-top: 18px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.welcome-asks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.welcome-ask {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--cream);
+  text-align: left;
+  color: var(--ink);
+}
+
+.welcome-ask-icon,
+.home-ask-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--brujula-blue);
+}
+
+.welcome-ask-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.welcome-ask-hint {
+  display: block;
+  margin-top: 1px;
+  font-size: 12.5px;
+  color: var(--smoke);
+}
+
+.welcome-later {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  min-height: 40px;
+  font-size: 14.5px;
+  color: var(--smoke);
+}
+
+.home-usual + .home-ask {
+  margin-top: -18px;
+}
+
+/* The opening question about location: the logo and a pin that breathes, then why and the button. */
+.location-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 18px;
+  padding: 28px 0 8px;
+}
+
+.location-logo {
+  height: 34px;
+  width: auto;
+}
+
+.location-pin {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  display: grid;
+  place-items: center;
+  background: var(--brujula-blue);
+  box-shadow: 0 10px 24px rgba(30, 45, 84, 0.35);
+}
+
+.location-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 32px;
+  background: var(--brujula-blue);
+  z-index: -1;
 }

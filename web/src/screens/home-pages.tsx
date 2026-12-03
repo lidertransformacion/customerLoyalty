@@ -400,6 +400,8 @@ function Logbook({ stamps, log }: { stamps: number; log: readonly Stamp[] }) {
 /** The picture of each reward: the cup of the house (two of them for an invitation), the bag of PAZ. */
 function rewardPicture(id: RewardView["id"], items: readonly MenuItem[]): string {
   if (id === "bagPaz") return PRODUCT_IMAGES.PAZ!;
+  // the welcome: the COMPETITION 90+ in an Origami, the house's studio photograph
+  if (id === "welcome") return "/menu/co/co-p-filtrado-competition-v2.webp";
   const cup = items.find((item) => item.id === "co-cappuccino");
   const visual = cup ? visualFor(cup) : null;
   return visual ? (visual.kind === "photo" ? visual.photo.src : visual.src) : PRODUCT_IMAGES.PAZ!;
@@ -424,14 +426,16 @@ export function RewardsScreen() {
   const play = copy.homeSections.rewardsPlay;
 
   const balance = account.points;
-  const byCost = [...account.rewards].sort((a, b) => a.cost - b.cost);
+  // the welcome (free, once) is a gift, not a stop on the road of cerezas: it goes first
+  const welcome = account.rewards.find((reward) => reward.cost === 0) ?? null;
+  const byCost = account.rewards.filter((reward) => reward.cost > 0).sort((a, b) => a.cost - b.cost);
   const next = byCost.find((reward) => reward.cost > balance);
   const reachable = byCost.filter((reward) => reward.cost <= balance);
   const best = reachable[reachable.length - 1];
   const fill = roadFill(balance, byCost.map((reward) => reward.cost));
   const needsId = account.nudges.includes("show_cedula_at_counter");
   // the ready ones first (the dearest on top), then the rest from the closest
-  const cards = [...reachable].reverse().concat(byCost.filter((reward) => reward.cost > balance));
+  const cards = [...(welcome ? [welcome] : []), ...[...reachable].reverse(), ...byCost.filter((reward) => reward.cost > balance)];
   const held = account.activeRedemption;
   const frozenAt = account.redemptionsFrozenUntil;
   const frozenUntil = frozenAt && Date.parse(frozenAt) > Date.now() ? `${date(frozenAt)}, ${clockTime(frozenAt, market.locale)}` : null;
@@ -706,7 +710,7 @@ function RewardCard({ reward, points, picture, busy, frozenUntil, needsId, onRed
   const play = copy.homeSections.rewardsPlay;
   const missing = pointsStillNeeded(points, reward.cost);
   const short = missing > 0;
-  const progress = Math.min(1, points / reward.cost);
+  const progress = reward.cost > 0 ? Math.min(1, points / reward.cost) : 1;
   const why =
     reward.available || short || reward.blockedBy === null || reward.blockedBy === "insufficient"
       ? null
@@ -725,7 +729,7 @@ function RewardCard({ reward, points, picture, busy, frozenUntil, needsId, onRed
             : copy.redeem.off;
   return (
     <div className="rw-card" data-state={short ? "later" : reward.available ? "ready" : "blocked"} data-testid={`reward-${reward.id}`}>
-      <span className={reward.id === "invite" ? "rw-pic rw-pic-two" : "rw-pic"} aria-hidden="true">
+      <span className={reward.id === "invite" ? "rw-pic rw-pic-two" : reward.id === "welcome" ? "rw-pic rw-pic-studio" : "rw-pic"} aria-hidden="true">
         <img src={picture} alt="" loading="lazy" />
         {reward.id === "invite" ? <img className="rw-pic-second" src={picture} alt="" loading="lazy" /> : null}
       </span>
@@ -733,7 +737,7 @@ function RewardCard({ reward, points, picture, busy, frozenUntil, needsId, onRed
         {!short ? <span className="rw-badge">{reward.available ? play.ready : play.reached}</span> : null}
         <div className="serif rw-name">{copy.rewards[reward.id].name}</div>
         <div className="rw-meta">
-          {play.cost(reward.cost)} · {copy.rewards[reward.id].note}
+          {reward.cost > 0 ? play.cost(reward.cost) : play.free} · {copy.rewards[reward.id].note}
         </div>
         {short ? (
           <div className="rw-progress" data-testid={`reward-${reward.id}-progress`}>

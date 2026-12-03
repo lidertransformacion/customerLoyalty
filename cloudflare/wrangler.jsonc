@@ -1,0 +1,54 @@
+// Brújula MVP on Cloudflare (tests only, from 2026-12-02).
+//
+// One Worker in front of one container. The container is the same image as AWS: the Fastify
+// API and the built PWA on one origin. The database is Railway Postgres, reached through its
+// public TCP proxy (DATABASE_SSL=verify-ca with a pinned CA). Steps: cloudflare/README.md.
+//
+// The name is `brujula-mvp`: a Worker called `brujula` already exists in this account and is
+// not ours to replace.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "brujula-mvp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+
+  // The PWA from Cloudflare's edge, near the phone: only /api/* goes to the container (each hop
+  // to the container costs 0.3-0.4 s). deploy.sh copies web/dist here without the Pages files of
+  // the menu build and adds _headers. Client routes (/home, /barra) fall back to index.html.
+  "assets": {
+    "directory": "./build/web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "containers": [
+    {
+      "class_name": "BrujulaApi",
+      // COPY-only Dockerfile: it builds for linux/amd64 on this Mac without emulation.
+      "image": "./Dockerfile",
+      "image_build_context": "..",
+      // 1/4 vCPU, 1 GiB: the same memory as the ECS task.
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [{ "name": "API", "class_name": "BrujulaApi" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BrujulaApi"] }],
+
+  // Keeps the one instance awake (the passes updater and the AI jobs live inside it) and the
+  // first visit of the morning fast.
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  // Plain values. Secrets go with `wrangler secret put` (cloudflare/setup-secrets.mjs).
+  "vars": {
+    "PUBLIC_ORIGIN": "https://brujula-mvp.libertario.workers.dev",
+    "RELEASE_ID": "dev"
+  }
+}

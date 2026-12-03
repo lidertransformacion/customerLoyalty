@@ -1207,7 +1207,7 @@ describe("0002: the factories of this round", () => {
 describe("0002: what a reward is worth (last: it writes a new price)", () => {
   it("the seed is in force and provisional; the exposure takes the best pesos per cereza", async () => {
     const values = await currentRewardValues(t.db);
-    expect([...values.keys()].sort()).toEqual(["bagPaz", "cappuccino", "invite"]);
+    expect([...values.keys()].sort()).toEqual(["bagPaz", "cappuccino", "invite", "welcome"]);
     expect(values.get("cappuccino")).toMatchObject({ menuPriceCop: 12_500, costCop: null, setBy: null });
     expect(values.get("bagPaz")).toMatchObject({ menuPriceCop: 44_100, costCop: null, setBy: null });
 

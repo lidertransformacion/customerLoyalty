@@ -275,15 +275,23 @@ describe("the member view", () => {
     expect(JSON.stringify(view)).not.toContain("3001234567");
 
     const row = await t.db.selectFrom("members").selectAll().where("id", "=", member.row.id).executeTakeFirstOrThrow();
-    expect(rewardViews(row, { now, flags, hasActiveRedemption: false })).toEqual([
+    expect(rewardViews(row, { now, flags, hasActiveRedemption: false, welcomeAvailable: false })).toEqual([
       { id: "cappuccino", cost: 300, requiredLevel: 1, available: true, blockedBy: null },
       { id: "invite", cost: 150, requiredLevel: 1, available: true, blockedBy: null },
       { id: "bagPaz", cost: 1000, requiredLevel: 2, available: false, blockedBy: "verification_required" },
     ]);
-    expect(rewardViews(row, { now, flags, hasActiveRedemption: true })[0]?.blockedBy).toBe("hold_active");
-    expect(rewardViews({ ...row, cerezas: 149 }, { now, flags, hasActiveRedemption: false }).map((reward) => reward.blockedBy)).toEqual(["insufficient", "insufficient", "verification_required"]);
-    expect(rewardViews({ ...row, verification_level: 0 }, { now, flags, hasActiveRedemption: false })[1]?.blockedBy).toBe("verification_required");
-    expect(rewardViews(row, { now, flags: { ...flags, redeem: false }, hasActiveRedemption: false })[1]?.blockedBy).toBe("feature_off");
+    // schema 12: the welcome leads the list while the member has not received it; free, level 0
+    expect(rewardViews({ ...row, verification_level: 0, cerezas: 0 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: true })[0]).toEqual({
+      id: "welcome",
+      cost: 0,
+      requiredLevel: 0,
+      available: true,
+      blockedBy: null,
+    });
+    expect(rewardViews(row, { now, flags, hasActiveRedemption: true, welcomeAvailable: false })[0]?.blockedBy).toBe("hold_active");
+    expect(rewardViews({ ...row, cerezas: 149 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: false }).map((reward) => reward.blockedBy)).toEqual(["insufficient", "insufficient", "verification_required"]);
+    expect(rewardViews({ ...row, verification_level: 0 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: false })[1]?.blockedBy).toBe("verification_required");
+    expect(rewardViews(row, { now, flags: { ...flags, redeem: false }, hasActiveRedemption: false, welcomeAvailable: false })[1]?.blockedBy).toBe("feature_off");
 
     const frozenUntil = new Date(now.getTime() + 24 * 3_600_000);
     await t.db.updateTable("members").set({ redemptions_frozen_until: frozenUntil }).where("id", "=", member.row.id).execute();
@@ -291,7 +299,7 @@ describe("the member view", () => {
     expect(frozen.canRedeem).toBe(false);
     expect(frozen.redemptionsFrozenUntil).toBe(frozenUntil.toISOString());
     expect(memberCanRedeem({ ...row, redemptions_frozen_until: frozenUntil }, new Date(frozenUntil.getTime() + 1))).toBe(true);
-    expect(rewardViews({ ...row, redemptions_frozen_until: frozenUntil }, { now, flags, hasActiveRedemption: false })[1]?.blockedBy).toBe("redemptions_frozen");
+    expect(rewardViews({ ...row, redemptions_frozen_until: frozenUntil }, { now, flags, hasActiveRedemption: false, welcomeAvailable: false })[1]?.blockedBy).toBe("redemptions_frozen");
   });
 
   it("the level comes from the stamps, and rests one step after 90 days without a purchase", async () => {

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ensureBootstrapAdmin } from "../src/db/bootstrap";
+import { sslConfig } from "../src/db/client";
 import { DEV_ONLY_PREFIX, EnvError, loadEnv, splitDatabaseUrl } from "../src/env";
 import { createTestApp, type TestApp } from "./helpers/app";
 import { TEST_SOURCE, testEnv } from "./helpers/env";
@@ -106,10 +107,24 @@ describe("configuration fails closed", () => {
   it("refuses plain http and an unverified database connection in production", () => {
     expect(problemsOf({ ...production, PUBLIC_ORIGIN: "http://brujula.libertariocoffee.com" })).toContain("PUBLIC_ORIGIN must be https in production");
     expect(problemsOf({ ...production, ALLOWED_ORIGINS: "http://localhost:5173" })).toContain('ALLOWED_ORIGINS must be https in production: "http://localhost:5173"');
-    expect(problemsOf({ ...production, DATABASE_SSL: "disable" })).toContain("DATABASE_SSL must be verify-full in production (RDS runs with rds.force_ssl)");
+    expect(problemsOf({ ...production, DATABASE_SSL: "disable" })).toContain("DATABASE_SSL must be verify-full or verify-ca in production");
     const { DATABASE_CA_FILE: _ca, ...noCa } = production;
-    expect(problemsOf(noCa)).toContain("DATABASE_CA_FILE is missing (path of the RDS CA bundle)");
+    expect(problemsOf(noCa)).toContain("DATABASE_CA_FILE is missing (path of the database's CA bundle)");
     expect(problemsOf({ ...production, DATABASE_CA_FILE: "/nope/rds.pem" })).toContain("DATABASE_CA_FILE does not exist: /nope/rds.pem");
+    expect(problemsOf({ ...production, DATABASE_SSL: "require" })).toContain('DATABASE_SSL must be "disable", "verify-ca" or "verify-full"');
+  });
+
+  it("verify-ca: a pinned CA, accepted in production, still needs its file", () => {
+    expect(loadEnv({ ...production, DATABASE_SSL: "verify-ca" }).databaseSsl).toBe("verify-ca");
+    const { DATABASE_CA_FILE: _ca, ...noCa } = production;
+    expect(problemsOf({ ...noCa, DATABASE_SSL: "verify-ca" })).toContain("DATABASE_CA_FILE is missing (path of the database's CA bundle)");
+    const caFile = production.DATABASE_CA_FILE ?? null;
+    const pinned = sslConfig({ databaseSsl: "verify-ca", databaseCaFile: caFile }) as { rejectUnauthorized: boolean; checkServerIdentity?: () => unknown };
+    expect(pinned.rejectUnauthorized).toBe(true);
+    expect(pinned.checkServerIdentity?.()).toBeUndefined();
+    const full = sslConfig({ databaseSsl: "verify-full", databaseCaFile: caFile }) as { rejectUnauthorized: boolean; checkServerIdentity?: unknown };
+    expect(full.rejectUnauthorized).toBe(true);
+    expect(full.checkServerIdentity).toBeUndefined();
   });
 
   it("an https origin on a real host means production rules, whatever NODE_ENV says or does not say", () => {
@@ -124,7 +139,7 @@ describe("configuration fails closed", () => {
     };
     for (const nodeEnv of [undefined, "development"]) {
       const problems = problemsOf({ ...forgotten, NODE_ENV: nodeEnv });
-      expect(problems, String(nodeEnv)).toContain("DATABASE_SSL must be verify-full in production (RDS runs with rds.force_ssl)");
+      expect(problems, String(nodeEnv)).toContain("DATABASE_SSL must be verify-full or verify-ca in production");
       expect(problems).toContain("PASSWORD_PEPPER still holds the local development value");
       expect(problems).toContain("CEDULA_HMAC_KEY still holds the local development value");
       expect(problems).toContain("COUNTER_TOKEN_KEY still holds the local development value");

@@ -28,11 +28,14 @@ import { AccountProvider, useAccount } from "./state/account";
 import { CatalogProvider } from "./state/catalog";
 import { ConfigProvider, useConfig, useFlag } from "./state/config";
 import { PresenceProvider } from "./state/presence";
+import { AlertProvider } from "./ui/alert";
+import { BrandLoader } from "./ui/brand-loader";
 import { LensFilter } from "./ui/glass";
 import { Press } from "./ui/press";
 import { Screen } from "./ui/screen";
 import { TabBar } from "./ui/tabbar";
 import { Toast } from "./ui/toast";
+import { LocationAsk } from "./screens/location-ask";
 
 /*
  * Three trees, chosen here:
@@ -173,7 +176,8 @@ function OfflineNotice() {
 function RequireAccount({ children }: { children: React.ReactElement }) {
   const { ready, status, account, hadSession } = useAccount();
   const location = useLocation();
-  if (!ready) return null;
+  // never a white page while the session is checked: the logo, breathing
+  if (!ready) return <BrandLoader />;
   if (status === "unreachable") return <OfflineNotice />;
   if (!account) {
     return <Navigate to={hadSession ? "/login" : "/welcome"} replace state={{ from: `${location.pathname}${location.search}` }} />;
@@ -258,10 +262,10 @@ function MemberApp() {
   }
 
   return (
-    <>
+    <AlertProvider>
       <LensFilter />
       <ScreenViews />
-      <AnimatePresence mode="wait">
+      <AnimatePresence initial={false}>
         <Routes location={location} key={location.pathname.split("/")[1] ?? ""}>
           <Route path="/" element={<Opening />} />
           <Route path="/welcome" element={<Landing />} />
@@ -295,7 +299,8 @@ function MemberApp() {
       {tabbed ? <TabBar /> : null}
       <Toast note={note} onDismiss={dismissNote} />
       <Celebrate trigger={celebration} />
-    </>
+      <LocationAsk />
+    </AlertProvider>
   );
 }
 

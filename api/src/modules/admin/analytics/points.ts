@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 
 import type { AdminPointsResponse, IssuedKind, LedgerKind, RewardStat } from "@/src/contract/api";
-import { RATIO_MIN_BASE, REDEMPTION_RATE_MIN_DAYS, REWARDS } from "@/src/data/rules";
+import { PAID_REWARDS, RATIO_MIN_BASE, REDEMPTION_RATE_MIN_DAYS, REWARDS } from "@/src/data/rules";
 
 import type { Queryable } from "../../../db/tx";
 import { addDaysToDate, programStart, resolveRange } from "../../../domain/analytics";
@@ -60,7 +60,8 @@ const ISSUED_KIND: Record<LedgerKind, IssuedKind | null> = {
 
 /** Balance bands cut at the reward prices, `to` inclusive: 0–149, 150–299, 300–999, 1.000 and above. */
 function bandCuts(): number[] {
-  return [...new Set(REWARDS.map((reward) => reward.points))].sort((a, b) => a - b);
+  // the welcome (0 cerezas) cuts nothing
+  return [...new Set(PAID_REWARDS.map((reward) => reward.points))].sort((a, b) => a - b);
 }
 
 async function ledgerByDayAndKind(db: Queryable, from: string, to: string, storeId: string | null) {

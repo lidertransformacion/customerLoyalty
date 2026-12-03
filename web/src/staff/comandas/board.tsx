@@ -15,7 +15,7 @@ import { Sheet } from "../../ui/sheet";
 import { useStaffCopy } from "../i18n/es";
 import { useStaff } from "../session";
 import { StaffStoreOptions } from "../sign-in";
-import { cancelledOrders, dayOf, deliveredOrders, hourOf, isFresh, lineText, minutesWaiting, momentOf, pendingOrders, searchOrders } from "./core";
+import { cancelledOrders, dayOf, deliveredOrders, hourOf, isFresh, isLate, lineText, minutesWaiting, momentOf, pendingOrders, pickupText, searchOrders, whereText } from "./core";
 import { useComandas, type Board } from "./state";
 
 import "./comandas.css";
@@ -59,6 +59,8 @@ export function ComandasBoard() {
       fromApp: copy.ticketFromApp,
       table: copy.table,
       pickup: copy.pickup,
+      togo: copy.togo,
+      pickupAt: copy.pickupAt,
       total: copy.total,
       payAtTill: copy.payAtTill,
       reprint: copy.ticketReprint,
@@ -218,7 +220,11 @@ function Lines({ order }: { order: BoardOrderView }) {
 
 function Where({ order }: { order: BoardOrderView }) {
   const copy = useStaffCopy().comandas;
-  return <em className={order.mode === "table" ? "table" : ""}>{order.mode === "table" && order.table !== null ? copy.table(order.table) : copy.pickup}</em>;
+  return (
+    <em className={order.mode === "table" ? "table" : order.mode === "togo" ? "togo" : ""} data-testid={`comandas-where-${order.code}`}>
+      {whereText(order, copy)}
+    </em>
+  );
 }
 
 function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView; now: Date; board: Board; failed: PrintProblem | undefined; onCancel: () => void }) {
@@ -227,6 +233,9 @@ function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView
   const minutes = minutesWaiting(order, now);
   // a ticket is «new» for its first minute on the board
   const fresh = isFresh(order, now);
+  // a togo order is late once its pickup time has come, not after ten minutes on the board
+  const late = isLate(order, now);
+  const pickup = pickupText(order, copy.pickupAt);
   const busy = board.busy[order.id];
   return (
     <motion.article
@@ -242,7 +251,7 @@ function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView
         {fresh ? <span className="cm-fresh" data-testid={`comandas-fresh-${order.code}`}>{copy.fresh}</span> : null}
         <header>
           <span className="cm-number" data-testid={`comandas-code-${order.code}`}>{order.code}</span>
-          <span className={`cm-wait${minutes >= 10 ? " late" : ""}`}>
+          <span className={`cm-wait${late ? " late" : ""}`}>
             {hourOf(order.createdAt)}
             <small>{copy.waiting(minutes)}</small>
           </span>
@@ -251,6 +260,11 @@ function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView
           <strong data-testid={`comandas-name-${order.code}`}>{order.memberFirstName || "—"}</strong>
           <Where order={order} />
         </div>
+        {pickup ? (
+          <p className={`cm-pickup${late ? " due" : ""}`} data-testid={`comandas-pickup-${order.code}`}>
+            {pickup}
+          </p>
+        ) : null}
         <Lines order={order} />
         <div className="cm-total">
           <span>{copy.total}</span>
@@ -308,7 +322,7 @@ function History({ orders, board, cancelled }: { orders: BoardOrderView[]; board
           </span>
           <span className="cm-row-person">
             <strong>{order.memberFirstName || "—"}</strong>
-            <small>{order.mode === "table" && order.table !== null ? copy.table(order.table) : copy.pickup}</small>
+            <small>{[whereText(order, copy), pickupText(order, copy.pickupAt)].filter(Boolean).join(" · ")}</small>
           </span>
           <span className="cm-row-products">{order.lines.map((line) => `${lineText(line)}${line.note ? ` (${line.note})` : ""}`).join(" · ")}</span>
           <span className="cm-row-actions">

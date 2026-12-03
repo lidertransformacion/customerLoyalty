@@ -24,7 +24,8 @@ export type IconName =
   | "info"
   | "leaf"
   | "trash"
-  | "card";
+  | "card"
+  | "cup";
 
 const PATHS: Record<IconName, ReactNode> = {
   phone: (
@@ -49,6 +50,13 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="8.5" r="3.5" />
       <path d="M5 20c.9-3.5 3.6-5.5 7-5.5s6.1 2 7 5.5" />
+    </>
+  ),
+  /** A to-go cup with its lid: «Pide y recoge». */
+  cup: (
+    <>
+      <path d="M6.5 8.5h11l-1.3 11.1a1.2 1.2 0 0 1-1.2 1H9a1.2 1.2 0 0 1-1.2-1z" />
+      <path d="M5.5 8.5h13M8 8.5l.6-3h6.8l.6 3M8.2 13h7.6" />
     </>
   ),
   sparkle: (

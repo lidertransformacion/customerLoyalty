@@ -396,6 +396,7 @@ export const manage = {
     lead: "Lo que vale cada premio en pesos: el precio de carta, con impuesto, y el costo de la receta. Cada cambio queda con su motivo y los canjes ya hechos conservan el valor que tenían.",
     empty: "Todavía no hay valores de premios.",
     names: {
+      welcome: "Experiencia de bienvenida",
       cappuccino: "Cappuccino",
       invite: "Café para invitar",
       bagPaz: "Bolsa PAZ 340 g",
@@ -408,6 +409,7 @@ export const manage = {
     provisionalHint: "Es el valor inicial. Guárdalo, aunque no cambie, para confirmarlo.",
     perCereza: (value: string) => `${value} por cereza a precio de carta`,
     bagNote: "Se podrá canjear cuando exista la verificación de identidad.",
+    welcomeNote: "Gratis y una sola vez por cliente: no se compra con cerezas. El precio sirve para valorar lo entregado.",
     change: "Cambiar valor",
     confirmValue: "Confirmar valor",
     form: {

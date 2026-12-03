@@ -72,6 +72,7 @@ export const errors = {
     card_code_not_for_redeem:
       "La tarjeta del Wallet sirve para identificar y sumar, no para canjear. Pídele al cliente que abra el QR de la app.",
     redemption_daily_limit: "Este cliente ya canjeó hoy. Es el tope del día.",
+    reward_already_claimed: "Este cliente ya recibió su experiencia de bienvenida. Es una por persona.",
     identity_already_verified: "La identidad de este cliente ya está verificada.",
     identity_attempts_exhausted: "El cliente ya usó los intentos de verificación de hoy.",
     internal: "Algo falló de nuestro lado. Intenta de nuevo; si sigue, avísale a quien administra el equipo.",

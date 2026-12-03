@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router";
 
 import type { AdminPointsResponse, IssuedKind, RewardStat } from "@/src/contract/api";
-import { REWARDS } from "@/src/data/rules";
+import { PAID_REWARDS } from "@/src/data/rules";
 
 import { useStaff } from "../../staff/session";
 import { useStaffCopy } from "../../staff/i18n/es";
@@ -84,7 +84,8 @@ function PointsBody({ data, year }: { data: AdminPointsResponse; year: number })
   const labels = buckets.map((b) => (gran === "month" ? monthLabel(b.key, copy.months) : dayLabel(b.from, copy.months, year)));
   const longLabel = (i: number) => (gran === "week" ? copy.summary.charts.weekOf(labels[i] ?? "") : (labels[i] ?? ""));
   const bandLabel = (b: AdminPointsResponse["balanceBands"][number]) => pc.band(count(b.from), b.to === null ? null : count(b.to));
-  const rewardsByPoints = [...REWARDS].sort((a, b) => a.points - b.points);
+  // the welcome is free: "ya pueden canjear" only counts what cerezas buy
+  const rewardsByPoints = [...PAID_REWARDS].sort((a, b) => a.points - b.points);
   const canRedeem = rewardsByPoints.map((r) => ({
     reward: r,
     members: data.balanceBands.filter((b) => b.from >= r.points).reduce((s, b) => s + b.members, 0),
@@ -174,6 +175,7 @@ function PointsBody({ data, year }: { data: AdminPointsResponse; year: number })
                   <strong>{copy.rewards[r.rewardId]}</strong>
                   <span className="adm-note"> · {count(r.points)}</span>
                   {r.rewardId === "bagPaz" ? <div className="adm-note">{pc.bagPazNote}</div> : null}
+                  {r.points === 0 ? <div className="adm-note">{pc.welcomeNote}</div> : null}
                 </span>
               ),
             },

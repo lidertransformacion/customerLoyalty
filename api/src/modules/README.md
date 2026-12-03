@@ -26,7 +26,7 @@ test folder, and nowhere else.** Everything a module needs from outside is alrea
 | `admin` | `admin.*` (34 routes) | `api/src/modules/admin/**`, `api/test/admin/**` | C |
 | `campaigns` | `campaigns.*` (5 routes) and `selectCampaignForMember` | `api/src/modules/campaigns/**`, `api/test/campaigns/**` | D |
 | `events` | `events.ingest` | `api/src/modules/events/**`, `api/test/events/**` | D |
-| `orders` (schema 4) | `orders.*` (8 routes: the member's order from the menu and the comandas board) | `api/src/modules/orders/**`, `api/test/orders/**` | comandas |
+| `orders` (schema 4; `togo`, «Pide y recoge», schema 13) | `orders.*` (8 routes: the member's order from the menu or ahead to go, and the comandas board) | `api/src/modules/orders/**`, `api/test/orders/**` | comandas |
 | `feedback` (schema 6) | `feedback.*` (4 routes: «¿Cómo estuvo?» and the store's alerts) | `api/src/modules/feedback/**`, `api/test/feedback/**` | AI layer |
 | `insights` (schema 6) | `insights.*` (4 routes: Insights, the admin's alerts, «Recalcular ahora») | `api/src/modules/insights/**`, `api/test/insights/**` | AI layer |
 | `tiers` (schema 7) | `tiers.*` (4 routes: «Tu tarjeta», Gestión → Tarjetas, the lists of Clientes) | `api/src/modules/tiers/**`, `api/test/tiers/**` | cards |

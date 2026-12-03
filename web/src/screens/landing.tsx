@@ -50,6 +50,7 @@ export function Landing() {
           <img src={BRAND.logoWhite} alt={copy.brand} style={{ width: "min(78%, 320px)", height: "auto", filter: "drop-shadow(0 10px 30px rgba(0,0,0,0.5))" }} data-testid="landing-logo" />
           <div className="kicker" style={{ color: "rgba(255,255,255,0.7)", marginTop: 18 }}>{copy.landing.kicker}</div>
           <div className="serif-italic" style={{ fontSize: 20, lineHeight: 1.3, marginTop: 6, color: "rgba(255,255,255,0.92)", maxWidth: 340 }}>{copy.landing.lead}</div>
+          <div style={{ fontSize: 14.5, lineHeight: 1.45, marginTop: 10, color: "rgba(255,255,255,0.8)", maxWidth: 340 }} data-testid="landing-premium">{copy.landing.premium}</div>
           {visit.storeId || visit.table ? (
             <Glass dark pill style={{ marginTop: 14, padding: "10px 18px", fontSize: 14 }} data-testid="visit-chip">
               {visit.table ? copy.landing.scanned(storeName(visit.storeId ?? "calle-93"), visit.table) : copy.landing.atStore(storeName(visit.storeId ?? "calle-93"))}

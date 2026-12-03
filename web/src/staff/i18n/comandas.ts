@@ -26,6 +26,9 @@ export const comandas = {
   waiting: (minutes: number) => (minutes < 1 ? "Ahora" : minutes === 1 ? "Hace 1 min" : `Hace ${minutes} min`),
   table: (table: number) => `Mesa ${table}`,
   pickup: "Para recoger",
+  /** «Pide y recoge»: an order sent ahead, in to-go cups. On the board and on the ticket. */
+  togo: "PARA LLEVAR",
+  pickupAt: (hour: string) => `Recoge ${hour}`,
   total: "Total carta",
   payAtTill: "Se paga en caja",
   deliver: "Entregar",

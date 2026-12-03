@@ -54,10 +54,13 @@ describe("resolving a member", () => {
       activeRedemption: null,
       // 0002: the rewards as the till may start them, and the day's delivered redemptions
       rewards: [
+        // 0012: the welcome asks for no verification
+        { id: "welcome", cost: 0, requiredLevel: 0, available: true, blockedBy: null },
         { id: "cappuccino", cost: 300, requiredLevel: 1, available: false, blockedBy: "verification_required" },
         { id: "invite", cost: 150, requiredLevel: 1, available: false, blockedBy: "verification_required" },
         { id: "bagPaz", cost: 1000, requiredLevel: 2, available: false, blockedBy: "verification_required" },
       ],
+      welcomeAvailable: true,
       redeemedToday: 0,
       // 0003: what the member owes after a reversal that came up short
       debt: 0,

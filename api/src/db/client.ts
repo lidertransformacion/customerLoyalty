@@ -33,8 +33,11 @@ export type DbOptions = Pick<Env, "databaseUrl" | "databaseSsl" | "databaseCaFil
 /** TLS settings shared by the pool and the migration runner. */
 export function sslConfig(options: Pick<Env, "databaseSsl" | "databaseCaFile">): pg.PoolConfig["ssl"] {
   if (options.databaseSsl === "disable") return false;
-  if (!options.databaseCaFile) throw new Error("DATABASE_CA_FILE is required when DATABASE_SSL is verify-full");
-  return { ca: readFileSync(options.databaseCaFile, "utf8"), rejectUnauthorized: true };
+  if (!options.databaseCaFile) throw new Error(`DATABASE_CA_FILE is required when DATABASE_SSL is ${options.databaseSsl}`);
+  const ca = readFileSync(options.databaseCaFile, "utf8");
+  // verify-ca: the chain must end in this file's CA; the name in the certificate is not checked.
+  if (options.databaseSsl === "verify-ca") return { ca, rejectUnauthorized: true, checkServerIdentity: () => undefined };
+  return { ca, rejectUnauthorized: true };
 }
 
 export function createDb(options: DbOptions): DbHandle {

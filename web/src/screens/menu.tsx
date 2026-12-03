@@ -11,8 +11,10 @@ import "../sheets/chile.css";
 import { ChileDefs } from "../sheets/effects";
 import { MinimalMenu } from "../sheets/minimal";
 import "../sheets/minimal.css";
+import { useAccount } from "../state/account";
 import { useCatalog, useMenuPaper } from "../state/catalog";
 import { Screen } from "../ui/screen";
+import { GuestFlyer } from "./welcome-sheet";
 
 /**
  * The menu, the same as the Colombian menu site (`menuColombia`): a cover that turns by itself,
@@ -25,6 +27,7 @@ export function MenuScreen() {
   const { money, lang, setLang } = useLocale();
   const navigate = useNavigate();
   const catalog = useCatalog();
+  const { status } = useAccount();
   useMenuPaper();
 
   const onItem = useCallback((item: MenuItem) => navigate(`/item/${item.id}`), [navigate]);
@@ -44,6 +47,8 @@ export function MenuScreen() {
         withTabs={!menuOnly}
         {...(menuOnly ? {} : { panelFoot })}
       />
+      {/* a guest only looking: the first premium experience is one account away */}
+      {__APP_FULL__ && !menuOnly ? <GuestFlyer enabled={status === "guest"} /> : null}
     </Screen>
   );
 }

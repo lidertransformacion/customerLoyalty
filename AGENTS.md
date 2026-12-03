@@ -39,6 +39,7 @@ Routes live in `app/`. Non-route code stays in `src/`. Import `Link`, `router`, 
 - Los módulos compartidos por el alias `@` (`src/data/program.ts`, `src/data/menu.*`, `src/i18n/strings.ts`, `src/format.ts`) alimentan las dos apps. Después de cualquier cambio se corre `npx tsc --noEmit` en `web/` y en la raíz.
 - `EXPO_PUBLIC_ODOO_URL` nunca apunta a producción. `productionBlocked()` también rige en la web: Vite inyecta esa variable con `define`.
 - La carta (modo `menu`) se publica en Cloudflare Pages como hasta ahora. El programa de lealtad (modo `full` + `api/`) se publica solo en AWS, con `infra/deploy.sh`, y lo corre Santiago: un agente no despliega ni toca la cuenta de AWS por su cuenta.
+- Excepción de pruebas (2026-12-02, pedido de Santiago): un MVP de lealtad corre en Cloudflare (Worker y contenedor `brujula-mvp` en Cloudflare + PostgreSQL en Railway, con `DATABASE_SSL=verify-ca` y la CA fijada). Todo vive en `cloudflare/` y su README. Ahí el servidor corre en modo producción: sin proveedores de prueba. El Worker `brujula` que ya existía en la cuenta no es de este repo y no se toca.
 
 ## Programa de lealtad: API (`api/`) e infraestructura (`infra/`)
 

@@ -17,6 +17,7 @@
     "web",
     "api",
     "infra",
+    "cloudflare",
     "e2e",
     "dist",
     "web-build"

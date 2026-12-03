@@ -10,6 +10,8 @@ import path from "node:path";
 
 export type NodeEnv = "development" | "test" | "production";
 
+export type DatabaseSsl = "disable" | "verify-ca" | "verify-full";
+
 export type Env = {
   /**
    * `production` when NODE_ENV says so, and also whenever the public origin is https on a real
@@ -32,8 +34,14 @@ export type Env = {
    * may not alter a table. Same TLS rules, same `ssl*` stripping.
    */
   migrationDatabaseUrl: string;
-  /** `verify-full` checks the server certificate against `databaseCaFile` (mandatory in production). */
-  databaseSsl: "disable" | "verify-full";
+  /**
+   * `verify-full` checks the server certificate against `databaseCaFile` and its host name (RDS).
+   * `verify-ca` checks the chain against `databaseCaFile` only, like libpq's mode of that name: for
+   * a server whose certificate names another host (Railway's TCP proxy presents one made for
+   * `localhost`), with a CA file that holds that server's own CA and nothing else. Production
+   * accepts either; never `disable`.
+   */
+  databaseSsl: DatabaseSsl;
   databaseCaFile: string | null;
   dbPoolMax: number;
   /** The one origin the app is served from, e.g. `https://brujula.libertariocoffee.com`. */
@@ -239,12 +247,12 @@ export function loadEnv(source: Source = process.env): Env {
   const migration = rawMigrationUrl === undefined ? { url: databaseUrl, sslmode: urlSslMode } : splitDatabaseUrl(rawMigrationUrl);
 
   const rawSsl = read(source, "DATABASE_SSL") ?? (isProduction ? "verify-full" : "disable");
-  if (rawSsl !== "disable" && rawSsl !== "verify-full") {
-    problems.push('DATABASE_SSL must be "disable" or "verify-full"');
+  if (rawSsl !== "disable" && rawSsl !== "verify-ca" && rawSsl !== "verify-full") {
+    problems.push('DATABASE_SSL must be "disable", "verify-ca" or "verify-full"');
   }
-  const databaseSsl = rawSsl === "verify-full" ? "verify-full" : "disable";
-  if (isProduction && databaseSsl !== "verify-full") {
-    problems.push("DATABASE_SSL must be verify-full in production (RDS runs with rds.force_ssl)");
+  const databaseSsl: DatabaseSsl = rawSsl === "verify-full" || rawSsl === "verify-ca" ? rawSsl : "disable";
+  if (isProduction && databaseSsl === "disable") {
+    problems.push("DATABASE_SSL must be verify-full or verify-ca in production");
   }
   // The URL may repeat what DATABASE_SSL says; it may never say something weaker or different.
   // (`no-verify`, `require` and `prefer` all skip the certificate check inside the driver.)
@@ -255,8 +263,8 @@ export function loadEnv(source: Source = process.env): Env {
     problems.push(`MIGRATION_DATABASE_URL carries sslmode=${migration.sslmode.replace(/[^a-z-]/g, "?").slice(0, 20)}, but DATABASE_SSL is ${databaseSsl}: remove it from the URL or make it ${databaseSsl}`);
   }
   const databaseCaFile = read(source, "DATABASE_CA_FILE") ?? null;
-  if (databaseSsl === "verify-full") {
-    if (!databaseCaFile) problems.push("DATABASE_CA_FILE is missing (path of the RDS CA bundle)");
+  if (databaseSsl !== "disable") {
+    if (!databaseCaFile) problems.push("DATABASE_CA_FILE is missing (path of the database's CA bundle)");
     else if (!existsSync(databaseCaFile)) problems.push(`DATABASE_CA_FILE does not exist: ${databaseCaFile}`);
   }
 

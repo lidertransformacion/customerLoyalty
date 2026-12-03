@@ -1,5 +1,5 @@
 import type { CounterMemberView, RewardView } from "@/src/contract/api";
-import { MEMBER_DAILY_REDEMPTIONS, REWARDS, requiredLevelForReward, type RewardId } from "@/src/data/rules";
+import { MEMBER_DAILY_REDEMPTIONS, REWARDS, isOncePerMember, requiredLevelForReward, type RewardId } from "@/src/data/rules";
 
 /**
  * What the member card offers: each reward as a large button, enabled, or disabled with the
@@ -19,7 +19,8 @@ export type RewardChoice = { id: RewardId; cost: number; requiredLevel: number; 
 /** A server before schema 0002 sends no `rewards`: the same answer, worked out from the rules. */
 function rewardsOf(member: CounterMemberView): RewardView[] {
   if (member.rewards) return member.rewards;
-  return REWARDS.map((reward) => {
+  // the welcome (schema 12) only when the server says the member still has it
+  return REWARDS.filter((reward) => !isOncePerMember(reward) || member.welcomeAvailable === true).map((reward) => {
     const requiredLevel = requiredLevelForReward(reward);
     const blockedBy =
       member.verificationLevel < requiredLevel

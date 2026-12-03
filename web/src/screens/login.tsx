@@ -1,3 +1,4 @@
+import { AnimatePresence } from "motion/react";
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 
@@ -9,6 +10,7 @@ import { useAccount } from "../state/account";
 import { Field, PasswordField } from "../ui/field";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
+import { BrandLoader } from "../ui/brand-loader";
 import { Screen } from "../ui/screen";
 import { problemText } from "./form-text";
 
@@ -123,6 +125,8 @@ export function LoginScreen() {
           {sending ? copy.auth.loggingIn : copy.auth.login}
         </Press>
       </div>
+      {/* the house is answering: the logo, not a frozen form */}
+      <AnimatePresence>{sending ? <BrandLoader label={copy.loading.signingIn} /> : null}</AnimatePresence>
     </Screen>
   );
 }

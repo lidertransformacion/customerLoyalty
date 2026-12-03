@@ -5,7 +5,7 @@ import { levelHeld, placeStampKey } from "@/src/data/rules";
 import type { Queryable } from "../../db/tx";
 import type { MemberRow, StoreRow } from "../../db/types";
 import { countPurchasesOn, type ReversalCaller } from "../../domain/purchases";
-import { activeRedemption, redemptionsOn } from "../../domain/redemptions";
+import { activeRedemption, redemptionsOn, welcomeAvailable } from "../../domain/redemptions";
 import { liveStamps } from "../../domain/stamps";
 import { heldTier } from "../../domain/tiers";
 import { counterName, memberCanRedeem, redemptionsFrozen, rewardViews, toRedemptionView } from "../../domain/views";
@@ -55,6 +55,7 @@ export async function counterMemberView(
   const purchasesToday = await countPurchasesOn(db, member.id, today);
   const held = await activeRedemption(db, member.id, now);
   const redeemedToday = await redemptionsOn(db, member.id, today, store.timezone);
+  const welcome = await welcomeAvailable(db, member.id);
   const placeKey = placeStampKey(store.id);
   const face = counterName(member.name);
   const tier = (await heldTier(db, member)).tier;
@@ -77,7 +78,9 @@ export async function counterMemberView(
       now,
       flags: { ...flags, redeem: flags.redeem && flags.counter_redeem },
       hasActiveRedemption: held !== null,
+      welcomeAvailable: welcome,
     }),
+    welcomeAvailable: welcome,
     redeemedToday,
     debt: member.debt,
     tier,
