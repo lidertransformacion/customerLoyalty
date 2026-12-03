@@ -681,7 +681,7 @@ function PickCard({ item, price, earns, inOrder, onOpen, onAdd, reason, testPref
     <div style={{ width: 196, flexShrink: 0, position: "relative" }} data-testid={`${testPrefix}pick-${item.id}`}>
       <Press quiet onClick={onOpen} style={{ width: "100%", textAlign: "left" }}>
         {visual.kind === "photo" ? (
-          <LivingPhoto photo={visual.photo} radius={22} style={{ height: 230 }} interactive={false}>
+          <LivingPhoto photo={visual.photo} radius={22} style={{ height: 230 }} interactive={false} drift={false}>
             <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(27,22,18,0) 45%, rgba(27,22,18,0.78))" }} />
             {why}
             <div style={{ position: "absolute", left: 14, right: 14, bottom: 14, color: "#fff" }}>
