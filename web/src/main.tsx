@@ -18,6 +18,7 @@ import "./core/cities";
 // The Colombian 2026 menu (Bogotá, Medellín, Cartagena) registers itself over the base catalog.
 import "./core/colombia";
 import { LocaleProvider } from "./i18n";
+import { installImageFallback } from "./ui/img-fallback";
 
 /*
  * The service worker updates by itself (`registerType: "autoUpdate"`): when it finds a new
@@ -27,6 +28,8 @@ let registration: ServiceWorkerRegistration | undefined;
 
 // The menu-only build is a site, not a demo: the whole window, no frame (`styles/base.css`).
 document.documentElement.classList.toggle("menu-only", menuOnly);
+
+installImageFallback();
 
 registerSW({
   immediate: true,

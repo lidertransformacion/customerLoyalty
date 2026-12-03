@@ -466,3 +466,14 @@ a {
 .alert-button.destructive {
   color: #b3261e;
 }
+
+/* a picture that did not load: the logo, faint, on a light ground (`ui/img-fallback.ts`) */
+img.img-fallback {
+  object-fit: contain !important;
+  object-position: center !important;
+  padding: 14%;
+  box-sizing: border-box;
+  background: #f6f2ec;
+  opacity: 0.16;
+  filter: none !important;
+}

@@ -1,6 +1,7 @@
 import { motion, useTransform } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { BRAND } from "../core/photos";
 import { Stream, type StreamColor } from "./stream";
 import { useTilt } from "./tilt";
 import { useReduced } from "./prefs";
@@ -139,6 +140,8 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
   const [frame, setFrame] = useState<Frame | null>(null);
   const [visible, setVisible] = useState(true);
   const [videoOk, setVideoOk] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -179,16 +182,21 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
     if (!node || !img) return;
     const measure = () => {
       if (!img.naturalWidth) return;
+      setLoaded(true);
       setFrame({ w: node.clientWidth, h: node.clientHeight, nw: img.naturalWidth, nh: img.naturalHeight });
     };
     measure();
     img.addEventListener("load", measure);
+    const onFail = () => setFailed(true);
+    img.addEventListener("error", onFail);
+    if (img.complete && !img.naturalWidth && img.currentSrc) setFailed(true);
     const ro = new ResizeObserver(measure);
     ro.observe(node);
     const io = new IntersectionObserver((entries) => setVisible(entries.some((entry) => entry.isIntersecting)), { rootMargin: "80px" });
     io.observe(node);
     return () => {
       img.removeEventListener("load", measure);
+      img.removeEventListener("error", onFail);
       ro.disconnect();
       io.disconnect();
     };
@@ -209,9 +217,13 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
       className={className}
       data-testid={testId}
       // a framed photograph floats with the house shadow; a cut-out has no frame to cast one
-      style={{ position: "relative", overflow: photo.cutout ? "visible" : "hidden", borderRadius: photo.cutout ? 0 : radius, transformPerspective: 1000, rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformStyle: "preserve-3d", background: photo.cutout ? "transparent" : "#1b1612", ...(radius > 0 && !photo.cutout ? { boxShadow: "var(--shadow-float)" } : {}), ...style }}
+      style={{ position: "relative", overflow: photo.cutout ? "visible" : "hidden", borderRadius: photo.cutout ? 0 : radius, transformPerspective: 1000, rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformStyle: "preserve-3d", background: photo.cutout ? "transparent" : "#f6f2ec", ...(radius > 0 && !photo.cutout ? { boxShadow: "var(--shadow-float)" } : {}), ...style }}
     >
       {(photo.flow || photo.liquid || photo.steam?.length) && live ? <FlowFilters /> : null}
+      {/* until the photograph arrives (or if it never does): the house's logo, faint, on light paper; never a black box */}
+      {!loaded && !photo.cutout ? (
+        <img src={BRAND.wordmark} alt="" aria-hidden="true" draggable={false} className="lp-placeholder" style={{ position: "absolute", left: "50%", top: "50%", width: "46%", maxWidth: 180, transform: "translate(-50%, -50%)", opacity: 0.16, pointerEvents: "none" }} data-testid="photo-placeholder" />
+      ) : null}
       <motion.div style={{ position: "absolute", inset: 0, x: shiftX, y: shiftY }}>
         <motion.div
           style={{ position: "absolute", inset: 0 }}
@@ -220,13 +232,14 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
         >
           <img
             ref={imgRef}
+            data-fallback="off"
             src={photo.src}
             srcSet={srcSet}
             alt=""
             draggable={false}
             decoding="async"
             loading="lazy"
-            style={{ position: "absolute", ...(photo.fade ? fadeMask(photo.fade) : {}), ...(photo.cutout ? { inset: 0, width: "100%", height: "100%", objectFit: "contain" } : { inset: "-6%", width: "112%", height: "112%", objectFit: "cover", objectPosition: photo.focus ?? "50% 50%" }), maxWidth: "none", ...(photo.flow && live ? { filter: `url(#lp-flow-${photo.flow})` } : photo.rich ? { filter: "saturate(1.16) contrast(1.06)" } : {}) }}
+            style={{ position: "absolute", ...(failed ? { visibility: "hidden" } : {}), ...(photo.fade ? fadeMask(photo.fade) : {}), ...(photo.cutout ? { inset: 0, width: "100%", height: "100%", objectFit: "contain" } : { inset: "-6%", width: "112%", height: "112%", objectFit: "cover", objectPosition: photo.focus ?? "50% 50%" }), maxWidth: "none", ...(photo.flow && live ? { filter: `url(#lp-flow-${photo.flow})` } : photo.rich ? { filter: "saturate(1.16) contrast(1.06)" } : {}) }}
           />
           {live && map && photo.liquid ? <Liquid region={photo.liquid} map={map} src={photo.src} srcSet={srcSet} /> : null}
         </motion.div>
