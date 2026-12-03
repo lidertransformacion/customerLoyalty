@@ -76,7 +76,7 @@ export function ItemScreen() {
           {visual.kind === "photo" && onPaper && visual.photo.crop ? (
             // a small subject in a large square of white: the square is sized and placed so the subject itself
             // fills what is free between the top of the screen and the card, whole, never cut
-            <div style={{ position: "absolute", inset: 0, background: "var(--paper)", overflow: "hidden", padding: "calc(var(--sat) + 62px) 14px 52px" }}>
+            <div style={{ position: "absolute", inset: 0, background: "#fff", overflow: "hidden", padding: "calc(var(--sat) + 62px) 14px 52px" }}>
               <div style={{ position: "relative", width: "100%", height: "100%", containerType: "size" }}>
                 <Approach
                   id={item.id}
@@ -96,7 +96,7 @@ export function ItemScreen() {
               </div>
             </div>
           ) : visual.kind === "photo" && onPaper ? (
-            <div style={{ position: "absolute", inset: 0, background: "var(--paper)", display: "grid", placeItems: "center", overflow: "hidden", padding: visual.photo.wide ? "calc(var(--sat) + 40px) 8px 40px" : "calc(var(--sat) + 70px) 20px 56px" }}>
+            <div style={{ position: "absolute", inset: 0, background: "#fff", display: "grid", placeItems: "center", overflow: "hidden", padding: visual.photo.wide ? "calc(var(--sat) + 40px) 8px 40px" : "calc(var(--sat) + 70px) 20px 56px" }}>
               {/* the product comes closer, slowly, from the moment it opens */}
               <Approach
                 id={item.id}
