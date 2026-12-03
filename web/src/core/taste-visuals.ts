@@ -26,7 +26,7 @@ const PHOTO_OF: Partial<Record<QuizQuestion, Record<string, string>>> = {
   },
   home_brew: {
     pour_over: "co-p-filtrado-rock-v2",
-    french_press: "/products/kit-prensa-1.png",
+    french_press: "/products/kit-prensa-1.webp",
     moka_espresso: "co-p-macchiato",
     capsules: "co-p-capsulas",
     none: "co-p-latte",

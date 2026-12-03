@@ -11,19 +11,13 @@ import { useCopy } from "./i18n";
 import { Celebrate } from "./motion/celebrate";
 import { Home } from "./screens/home";
 import { HistoryScreen, MyBrujulaScreen, RewardsScreen, UsualsScreen } from "./screens/home-pages";
-import { TopupResultScreen, TopupSandboxScreen, TopupScreen } from "./screens/topup";
-import { IdentityResultScreen, IdentitySandboxScreen, IdentityScreen } from "./screens/identity";
 import { ItemScreen } from "./screens/item";
 import { Landing } from "./screens/landing";
 import { LoginScreen } from "./screens/login";
 import { MenuScreen } from "./screens/menu";
 import { Opening } from "./screens/opening";
-import { OrderScreen } from "./screens/order";
 import { ResetScreen } from "./screens/reset";
-import { SettingsScreen } from "./screens/settings";
 import { SignupScreen } from "./screens/signup";
-import { TasteQuizScreen } from "./screens/taste-quiz";
-import { TierPreviewScreen, TierScreen } from "./screens/tier";
 import { AccountProvider, useAccount } from "./state/account";
 import { CatalogProvider } from "./state/catalog";
 import { ConfigProvider, useConfig, useFlag } from "./state/config";
@@ -76,6 +70,28 @@ function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T
     }),
   );
 }
+
+/**
+ * The screens a member opens now and then (top-up, identity, the order, settings, the card, the taste
+ * questions) load on first visit, so the first open of the app downloads and parses less.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyScreen<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return lazyPage(() => load().then((module) => ({ default: module[name] as unknown as ComponentType<any> })));
+}
+
+const TopupResultScreen = lazyScreen(() => import("./screens/topup"), "TopupResultScreen");
+const TopupSandboxScreen = lazyScreen(() => import("./screens/topup"), "TopupSandboxScreen");
+const TopupScreen = lazyScreen(() => import("./screens/topup"), "TopupScreen");
+const IdentityResultScreen = lazyScreen(() => import("./screens/identity"), "IdentityResultScreen");
+const IdentitySandboxScreen = lazyScreen(() => import("./screens/identity"), "IdentitySandboxScreen");
+const IdentityScreen = lazyScreen(() => import("./screens/identity"), "IdentityScreen");
+const OrderScreen = lazyScreen(() => import("./screens/order"), "OrderScreen");
+const SettingsScreen = lazyScreen(() => import("./screens/settings"), "SettingsScreen");
+const TasteQuizScreen = lazyScreen(() => import("./screens/taste-quiz"), "TasteQuizScreen");
+const TierPreviewScreen = lazyScreen(() => import("./screens/tier"), "TierPreviewScreen");
+const TierScreen = lazyScreen(() => import("./screens/tier"), "TierScreen");
 
 const StaffGate = __APP_FULL__ ? lazyPage(() => import("./staff/gate")) : null;
 const BarraEntry = __APP_FULL__ ? lazyPage(() => import("./staff/barra/entry")) : null;
@@ -265,6 +281,7 @@ function MemberApp() {
     <AlertProvider>
       <LensFilter />
       <ScreenViews />
+      <Suspense fallback={<BrandLoader />}>
       <AnimatePresence initial={false}>
         <Routes location={location} key={location.pathname.split("/")[1] ?? ""}>
           <Route path="/" element={<Opening />} />
@@ -296,6 +313,7 @@ function MemberApp() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AnimatePresence>
+      </Suspense>
       {tabbed ? <TabBar /> : null}
       <Toast note={note} onDismiss={dismissNote} />
       <Celebrate trigger={celebration} />

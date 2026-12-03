@@ -55,7 +55,8 @@ export function useTilt<T extends HTMLElement = HTMLDivElement>(requested = 10):
 
   useEffect(() => {
     const node = ref.current;
-    if (!node) return;
+    // no tilt asked (or motion turned off): no listeners at all, so a list of photos costs nothing while scrolling
+    if (!node || max === 0) return;
     const onMove = (event: PointerEvent) => {
       const box = node.getBoundingClientRect();
       const x = (event.clientX - box.left) / box.width;
@@ -82,11 +83,22 @@ export function useTilt<T extends HTMLElement = HTMLDivElement>(requested = 10):
     };
     node.addEventListener("pointermove", onMove, { passive: true });
     node.addEventListener("pointerleave", onLeave);
-    window.addEventListener("deviceorientation", onOrientation, { passive: true });
+    // the gyroscope fires sixty times a second: only an element on screen listens to it
+    let listening = false;
+    const listen = (on: boolean) => {
+      if (on === listening) return;
+      listening = on;
+      if (on) window.addEventListener("deviceorientation", onOrientation, { passive: true });
+      else window.removeEventListener("deviceorientation", onOrientation);
+    };
+    const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => listen(entries.some((entry) => entry.isIntersecting))) : null;
+    if (io) io.observe(node);
+    else listen(true);
     return () => {
       node.removeEventListener("pointermove", onMove);
       node.removeEventListener("pointerleave", onLeave);
-      window.removeEventListener("deviceorientation", onOrientation);
+      io?.disconnect();
+      listen(false);
     };
   }, [max, rawPx, rawPy, rawX, rawY]);
 

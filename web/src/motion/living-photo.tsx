@@ -60,7 +60,14 @@ export type PhotoSpec = {
 
 /** The sharper copy of a photograph, for dense screens: name.jpg → name@2x.jpg. */
 export function retina(src: string): string {
-  return src.replace(/\.(jpg|webp)$/, "@2x.$1");
+  // Cloudflare's static assets answer a raw «@» with a redirect to «%40»: asking for the encoded name saves a
+  // round trip on every sharp photograph. The dev server only knows the raw name.
+  return src.replace(/\.(jpg|webp)$/, import.meta.env.PROD ? "%402x.$1" : "@2x.$1");
+}
+
+/** «1x, 2x» for a photograph that has a sharper copy beside it; the product renders (900 px) are one file. */
+export function retinaSet(src: string): string | undefined {
+  return /\.(jpg|webp)$/.test(src) && !src.startsWith("/products/") ? `${src} 1x, ${retina(src)} 2x` : undefined;
 }
 
 type Props = {
@@ -191,8 +198,10 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
   const live = effects && !reduced && visible && map !== null;
   // On white paper (a cut-out, a studio shot) steam is grey and there is no cold haze: white on white shows nothing.
   const paper = !!(photo.cutout || photo.studio);
-  const srcSet = /\.(jpg|webp)$/.test(photo.src) ? `${photo.src} 1x, ${retina(photo.src)} 2x` : undefined;
-  const drifting = drift && !reduced && !videoOk;
+  const srcSet = retinaSet(photo.src);
+  // off screen nothing moves: a long menu of photographs scrolls as light as a list of text
+  const drifting = drift && !reduced && !videoOk && visible;
+  const tilting = interactive && !reduced;
 
   return (
     <motion.div
@@ -202,7 +211,7 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
       // a framed photograph floats with the house shadow; a cut-out has no frame to cast one
       style={{ position: "relative", overflow: photo.cutout ? "visible" : "hidden", borderRadius: photo.cutout ? 0 : radius, transformPerspective: 1000, rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformStyle: "preserve-3d", background: photo.cutout ? "transparent" : "#1b1612", ...(radius > 0 && !photo.cutout ? { boxShadow: "var(--shadow-float)" } : {}), ...style }}
     >
-      {(photo.flow || photo.liquid || photo.steam?.length) && effects && !reduced ? <FlowFilters /> : null}
+      {(photo.flow || photo.liquid || photo.steam?.length) && live ? <FlowFilters /> : null}
       <motion.div style={{ position: "absolute", inset: 0, x: shiftX, y: shiftY }}>
         <motion.div
           style={{ position: "absolute", inset: 0 }}
@@ -216,7 +225,8 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
             alt=""
             draggable={false}
             decoding="async"
-            style={{ position: "absolute", ...(photo.fade ? fadeMask(photo.fade) : {}), ...(photo.cutout ? { inset: 0, width: "100%", height: "100%", objectFit: "contain" } : { inset: "-6%", width: "112%", height: "112%", objectFit: "cover", objectPosition: photo.focus ?? "50% 50%" }), maxWidth: "none", ...(photo.flow && effects && !reduced ? { filter: `url(#lp-flow-${photo.flow})` } : photo.rich ? { filter: "saturate(1.16) contrast(1.06)" } : {}) }}
+            loading="lazy"
+            style={{ position: "absolute", ...(photo.fade ? fadeMask(photo.fade) : {}), ...(photo.cutout ? { inset: 0, width: "100%", height: "100%", objectFit: "contain" } : { inset: "-6%", width: "112%", height: "112%", objectFit: "cover", objectPosition: photo.focus ?? "50% 50%" }), maxWidth: "none", ...(photo.flow && live ? { filter: `url(#lp-flow-${photo.flow})` } : photo.rich ? { filter: "saturate(1.16) contrast(1.06)" } : {}) }}
           />
           {live && map && photo.liquid ? <Liquid region={photo.liquid} map={map} src={photo.src} srcSet={srcSet} /> : null}
         </motion.div>
@@ -260,7 +270,7 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
         ) : null}
         {photo.mood === "cold" && live && !paper ? <ColdAir /> : null}
       </motion.div>
-      <motion.div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(240px 160px at var(--mx) var(--my), rgba(255,255,255,0.2), rgba(255,255,255,0) 70%)", ["--mx" as string]: sheenX, ["--my" as string]: sheenY, mixBlendMode: "soft-light" }} />
+      {tilting ? <motion.div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(240px 160px at var(--mx) var(--my), rgba(255,255,255,0.2), rgba(255,255,255,0) 70%)", ["--mx" as string]: sheenX, ["--my" as string]: sheenY, mixBlendMode: "soft-light" }} /> : null}
       {children ? <div style={{ position: "absolute", inset: 0 }}>{children}</div> : null}
     </motion.div>
   );

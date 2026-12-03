@@ -3,19 +3,20 @@ import { CO_STUDIO_PHOTOS } from "./colombia-studio";
 
 /** Category photography, served from /public/menu. The native app bundles the same files. */
 export function photoUrl(name: string): string {
-  return `/menu/${name}`;
+  // the category photographs keep their .jpg names as keys; what is served is the lighter WebP beside them
+  return `/menu/${name.replace(/\.jpg$/, ".webp")}`;
 }
 
 export const coverPhoto = photoUrl("coffee.jpg");
 
 /** Product renders from the Libertario store, served from /public/products. */
 export const PRODUCT_IMAGES: Record<string, string> = {
-  PAZ: "/products/paz-1.png",
-  LIBRE: "/products/libre-1.png",
-  ROCK: "/products/rock-1.png",
-  PUNK: "/products/punk-1.png",
-  IMPACTO: "/products/impacto-1.png",
-  COMPETITION: "/products/rock-2.png",
+  PAZ: "/products/paz-1.webp",
+  LIBRE: "/products/libre-1.webp",
+  ROCK: "/products/rock-1.webp",
+  PUNK: "/products/punk-1.webp",
+  IMPACTO: "/products/impacto-1.webp",
+  COMPETITION: "/products/rock-2.webp",
 };
 
 /**

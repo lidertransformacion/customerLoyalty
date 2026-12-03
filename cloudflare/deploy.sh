@@ -49,6 +49,18 @@ cat > "$HERE/build/web/_headers" <<'HEADERS'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+/menu/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/products/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/chile/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/video/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/brand/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/fonts/*
+  Cache-Control: public, max-age=2592000
 HEADERS
 
 log "wrangler deploy (versión $RELEASE_ID)"
