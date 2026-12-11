@@ -33,6 +33,7 @@ test folder, and nowhere else.** Everything a module needs from outside is alrea
 | `wallet` (schema 9) | `wallet.*` (6 routes: the balance in pesos, PSE banks, top-ups, the sandbox decision, the provider's webhook) | `api/src/modules/wallet/**`, `api/src/payments/**`, `api/test/wallet/**` | wallet |
 | `passes` (schema 10) | `passes.*` (8 routes: which wallets, the `.pkpass`, the Google save link, Apple's pass web service) | `api/src/modules/passes/**`, `api/src/passes/**`, `api/test/passes/**` | Wallet cards |
 | `identity` (schema 11) | `identity.*` (5 routes: the identity page, starting a check with the biometric consent, one session, the sandbox decision, the provider's webhook). Level 2 in person is `counter.identityInPerson` | `api/src/modules/identity/**`, `api/src/identity/**`, `api/test/identity/**` | identity |
+| `push` (schema 15) | `push.*` (2 routes: register and unregister the phone's Expo push token) | `api/src/modules/push/**`, `api/src/push/**`, `api/test/push/**` | push |
 
 - A route is `routes.handle(id, schemas, handler)` in the module's `index.ts`, with as many files
   beside it as you like (`schemas.ts`, `signup.ts`…). A NEW route starts in the contract
@@ -198,6 +199,40 @@ transaction that inserts first and locks afterwards can deadlock with another on
 comes BEFORE the member's. The counter does it for every typed cedula (`withStaffTurn`), and
 `issuePasswordReset` locks the staff row again inside. A transaction that holds a member and then
 locks or updates that staff row can deadlock with the counter (the loser gets `503`).
+
+**Push notifications (schema 15)** write no book. See "Push notifications" below.
+
+## Push notifications (schema 15)
+
+The Expo app wraps the web app; its native shell gets an Expo push token and the page registers it
+with the member's session cookie. Flag `push_notifications` (on by default, `0015_push_devices.sql`).
+
+| Route | Body | Answer |
+|---|---|---|
+| `push.register`: `PUT /me/push-devices` | `{ token, platform: "ios" \| "android", appVersion? }` | `{ registered: true }` |
+| `push.unregister`: `POST /me/push-devices/unregister` | `{ token }` | `{ unregistered: boolean }` |
+
+- `push_devices` holds one row per token (UNIQUE), never deleted. Register is an upsert by token
+  under the caller's session; a token another member held is **moved** to the caller (one phone,
+  one live owner). A revoked token comes back when registered again. Unregister revokes only the
+  caller's own token (`false` for anyone else's or an unknown one). The token is
+  `ExponentPushToken[…]` or `ExpoPushToken[…]`, 20 to 200 characters (`PUSH_TOKEN_PATTERN`).
+- `revokeSession` (sign-out, a replaced session) revokes the devices registered under that session;
+  `revokeAllSessions` for a member (counter reset, password reset, suspension, deletion) revokes all
+  their devices, except those of a spared session (a password change keeps the current one).
+- Sending (`src/push`): `PUSH_PROVIDER` empty (none), `log` (development only, refused in
+  production) or `expo` (`https://exp.host/--/api/v2/push/send`, optional `EXPO_ACCESS_TOKEN`,
+  never logged). At most 100 messages per request; a transport failure is tried once more; a
+  ticket `DeviceNotRegistered` revokes that token (`device_not_registered`).
+- **After the commit.** A handler collects `PushNotice`s in a list inside its transaction and calls
+  `ctx.push.notify(list)` once the transaction returned: a rollback sends nothing, a send never makes
+  the request wait or fail. A crash between commit and send loses that push (accepted: a courtesy).
+- What is sent (words in `copy.push`, `src/i18n/strings.ts`; never a cédula, a full name, a note or a comment):
+
+| Event | Where | Title / body | `data.path` |
+|---|---|---|---|
+| An order (any mode) moves to `delivered` on the comandas board (once; delivering again sends nothing) | `orders.deliver` | «Tu pedido está listo» / «Pedido <code> en <sede>. ¡Que lo disfrutes!» | `/table?pedido=<orderId>` |
+| A purchase at the counter credits cerezas (not on an idempotent replay) | `counter.registerPurchase` | «Brújula» / «Sumaste N cerezas en <sede>» | `/home/historial` |
 
 ## Decided at integration (one answer where two tracks had two)
 

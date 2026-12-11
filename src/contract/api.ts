@@ -936,6 +936,42 @@ export type ApplePassSerialsResponse = { serialNumbers: string[]; lastUpdated: s
 export type ApplePassLogRequest = { logs: string[] };
 export type ApplePassDeviceParams = { deviceId: string; passTypeId: string; serial: string };
 
+/* ---------- push notifications to the native app (schema 15) ---------- */
+
+export const PUSH_PLATFORMS = ["ios", "android"] as const;
+export type PushPlatform = (typeof PUSH_PLATFORMS)[number];
+
+/**
+ * An Expo push token as the native shell gets it: `ExponentPushToken[…]` (or `ExpoPushToken[…]`),
+ * at most `PUSH_TOKEN_MAX_LENGTH` characters. The server refuses anything else (`400 validation_failed`,
+ * `fields.token: "invalid"`).
+ */
+export const PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$/;
+export const PUSH_TOKEN_MAX_LENGTH = 200;
+
+/**
+ * `PUT /me/push-devices`. Idempotent by token: registering the same token again refreshes it (and
+ * brings it back if it was revoked). A token another member held moves to the caller. The device is
+ * tied to the session that registered it: signing out of that session revokes it.
+ */
+export type RegisterPushDeviceRequest = {
+  token: string;
+  platform: PushPlatform;
+  /** The native app's version, e.g. `1.2.0` or `1.2.0+42`. Letters, digits and `.+-_`, at most 40. */
+  appVersion?: string;
+};
+export type RegisterPushDeviceResponse = { registered: true };
+
+/** `POST /me/push-devices/unregister`. Revokes the token only if it is the caller's; `false` otherwise. */
+export type UnregisterPushDeviceRequest = { token: string };
+export type UnregisterPushDeviceResponse = { unregistered: boolean };
+
+/**
+ * What a push carries besides its title and body: where the app goes when it is tapped. Never a
+ * cédula, a name, a note or a comment.
+ */
+export type PushData = { path: string };
+
 /* ---------- the wallet: the prepaid balance in pesos and its top-ups ---------- */
 
 /**
@@ -2665,7 +2701,7 @@ export type AdminAiRefreshResponse = { outcome: AiRefreshOutcome; profile: Admin
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** `core` is the foundation's own (`/config`); the others each belong to one track (`feedback` and `insights`: schema 6). */
-export const API_MODULES = ["core", "auth", "me", "counter", "staff", "admin", "campaigns", "events", "orders", "feedback", "insights", "tiers", "wallet", "passes", "identity"] as const;
+export const API_MODULES = ["core", "auth", "me", "counter", "staff", "admin", "campaigns", "events", "orders", "feedback", "insights", "tiers", "wallet", "passes", "identity", "push"] as const;
 export type ApiModule = (typeof API_MODULES)[number];
 
 export type RouteAccess = "public" | "member" | "staff";
@@ -2859,6 +2895,12 @@ export const ROUTES = {
   "me.setProfileDetails": { method: "PUT", path: "/me/profile-details", module: "me", access: "member", status: 200 },
   /** The signed-in member. A batch of usage and campaign events; never fails the app. */
   "events.ingest": { method: "POST", path: "/me/events", module: "events", access: "member", status: 202 },
+
+  /* ---------- push notifications to the native app (schema 15) ---------- */
+  /** The signed-in member. Registers (or refreshes) the phone's Expo push token under this session. */
+  "push.register": { method: "PUT", path: "/me/push-devices", module: "push", access: "member", status: 200, flag: "push_notifications" },
+  /** The signed-in member. Revokes one of their own tokens (another member's is left alone: `unregistered: false`). */
+  "push.unregister": { method: "POST", path: "/me/push-devices/unregister", module: "push", access: "member", status: 200, flag: "push_notifications" },
 
   /* ---------- staff session ---------- */
   /** Anyone. Username and password of a staff account. */
@@ -3493,6 +3535,8 @@ export interface Endpoints {
   "passes.appleSerials": { params: { deviceId: string; passTypeId: string }; query: { passesUpdatedSince?: string }; body: None; response: ApplePassSerialsResponse };
   "passes.appleLatest": { params: { passTypeId: string; serial: string }; query: None; body: None; response: unknown };
   "passes.appleLog": { params: None; query: None; body: ApplePassLogRequest; response: None };
+  "push.register": { params: None; query: None; body: RegisterPushDeviceRequest; response: RegisterPushDeviceResponse };
+  "push.unregister": { params: None; query: None; body: UnregisterPushDeviceRequest; response: UnregisterPushDeviceResponse };
   "me.setProfileDetails": { params: None; query: None; body: SetProfileDetailsRequest; response: MemberSessionResponse };
   "events.ingest": { params: None; query: None; body: EventsRequest; response: EventsResponse };
 

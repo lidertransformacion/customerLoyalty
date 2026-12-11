@@ -41,6 +41,13 @@ Routes live in `app/`. Non-route code stays in `src/`. Import `Link`, `router`, 
 - La carta (modo `menu`) se publica en Cloudflare Pages como hasta ahora. El programa de lealtad (modo `full` + `api/`) se publica solo en AWS, con `infra/deploy.sh`, y lo corre Santiago: un agente no despliega ni toca la cuenta de AWS por su cuenta.
 - Excepción de pruebas (2026-12-02, pedido de Santiago): un MVP de lealtad corre en Cloudflare (Worker y contenedor `brujula-mvp` en Cloudflare + PostgreSQL en Railway, con `DATABASE_SSL=verify-ca` y la CA fijada). Todo vive en `cloudflare/` y su README. Ahí el servidor corre en modo producción: sin proveedores de prueba. El Worker `brujula` que ya existía en la cuenta no es de este repo y no se toca.
 
+## App para iPhone y Android (`mobile/`)
+
+- Es un envoltorio Expo (SDK 57) alrededor de la app web: las pantallas, la copia y las reglas viven en `web/` y `src/`, nunca se duplican en `mobile/`. Lo nativo (push, Apple Wallet, Atrás de Android, enlaces externos) habla con la web por el puente tipado de `src/contract/native.ts` (lado web: `web/src/native/`).
+- `mobile/ios` y `mobile/android` se generan con `expo prebuild`: no se editan ni se commitean; lo nativo se configura en `mobile/app.config.ts`.
+- Proyecto EAS `@libertario-coffee-roasters/libertariocoffee`. Compilar o subir a las tiendas lo decide Santiago.
+- Después de cualquier cambio en `mobile/`: `npx tsc --noEmit` y `npx expo-doctor` ahí.
+
 ## Programa de lealtad: API (`api/`) e infraestructura (`infra/`)
 
 Desde el 2026-11-27 la app de lealtad deja de ser una demo: la cuenta vive en un servidor. Plan y diseños en `analisis/mvp-brujula/` (no se commitea).

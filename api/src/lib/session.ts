@@ -175,9 +175,26 @@ export async function revokeSession(db: Queryable, sessionId: string, reason: st
     .where("id", "=", sessionId)
     .where("revoked_at", "is", null)
     .execute();
+  // schema 15: the phones registered under this session stop getting pushes with it
+  await db
+    .updateTable("push_devices")
+    .set({ revoked_at: now, revoked_reason: pushRevokedReason(reason) })
+    .where("session_id", "=", sessionId)
+    .where("revoked_at", "is", null)
+    .execute();
 }
 
-/** Closes every live session of a member or a staff member, optionally sparing the current one. Returns how many. */
+/** `push_devices.revoked_reason` is lower case and underscores (0015); a session's reason already is. */
+function pushRevokedReason(reason: string): string {
+  const clean = reason.toLowerCase().replace(/[^a-z_]/g, "_").slice(0, 64);
+  return clean === "" ? "session_closed" : clean;
+}
+
+/**
+ * Closes every live session of a member or a staff member, optionally sparing the current one.
+ * Returns how many. Schema 15: a member's push devices are revoked with them (but those registered
+ * under the spared session, which stays signed in).
+ */
 export async function revokeAllSessions(
   db: Queryable,
   subject: { memberId: string } | { staffId: string },
@@ -189,5 +206,15 @@ export async function revokeAllSessions(
   query = "memberId" in subject ? query.where("member_id", "=", subject.memberId) : query.where("staff_id", "=", subject.staffId);
   if (exceptSessionId) query = query.where("id", "<>", exceptSessionId);
   const result = await query.executeTakeFirst();
+  // schema 15: a member's phones go with their sessions (all of them, or all but the one spared)
+  if ("memberId" in subject) {
+    let devices = db
+      .updateTable("push_devices")
+      .set({ revoked_at: now, revoked_reason: pushRevokedReason(reason) })
+      .where("member_id", "=", subject.memberId)
+      .where("revoked_at", "is", null);
+    if (exceptSessionId) devices = devices.where((eb) => eb.or([eb("session_id", "is", null), eb("session_id", "<>", exceptSessionId)]));
+    await devices.execute();
+  }
   return Number(result.numUpdatedRows);
 }

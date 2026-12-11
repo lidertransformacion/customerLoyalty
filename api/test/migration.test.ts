@@ -88,7 +88,7 @@ async function newPurchase(overrides: Record<string, unknown> = {}) {
 
 beforeAll(async () => {
   // the schema's own tests: as the owner, who meets the triggers (the service role meets the grants first)
-  database = await createTestDatabase({ role: "owner" });
+  database = await createTestDatabase({ role: "owner", storesAsMigrated: true });
   memberId = await newMember();
   const staff = await database.db
     .insertInto("staff_users")
@@ -104,7 +104,7 @@ describe("migration runner", () => {
   it("applied every migration in order and recorded each with a checksum", async () => {
     const rows = await database.db.selectFrom("schema_migrations").selectAll().orderBy("version").execute();
     expect(rows).toHaveLength(readMigrations(MIGRATIONS_DIR).length);
-    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
     expect(rows[0]).toMatchObject({ version: 1, name: "init" });
     expect(rows[1]).toMatchObject({ version: 2, name: "dashboard_counter_profile" });
     expect(rows[2]).toMatchObject({ version: 3, name: "debt_receipts_roles" });
@@ -208,6 +208,7 @@ describe("schema: every Monday table exists", () => {
       "payment_events",
       "policies",
       "purchases",
+      "push_devices",
       "redemptions",
       "reward_values",
       "schema_migrations",
@@ -245,10 +246,10 @@ describe("schema: every Monday table exists", () => {
     expect(Object.fromEntries(rows.map((row) => [row.key, row.enabled]))).toEqual(FLAG_DEFAULTS);
   });
 
-  it("seeds every house the app knows (0001 and 0008), none a pilot store yet, Cartagena closed until it launches", async () => {
+  it("seeds every house the app knows (0001 and 0008), every one a pilot store (0014), Cartagena closed until it launches", async () => {
     const rows = await database.db.selectFrom("stores").select(["id", "pilot", "active", "city"]).orderBy("id").execute();
     expect(rows.map((row) => row.id)).toEqual(STORES.map((store) => store.id).sort());
-    expect(rows.every((row) => !row.pilot)).toBe(true);
+    expect(rows.every((row) => row.pilot)).toBe(true);
     expect(rows.filter((row) => !row.active).map((row) => row.id)).toEqual(["getsemani"]);
     expect(rows.filter((row) => row.city === "Medellín").map((row) => row.id)).toEqual(["ciudad-del-rio", "laureles", "manila", "provenza"]);
   });
@@ -720,7 +721,7 @@ describe("0002: dashboard, counter redemption, profile details", () => {
         VALUES (${memberId}, 'cappuccino', 300, ${crypto.randomUUID()}, now() + interval '10 minutes', 1)
       `.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], current: 13 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], current: 15 });
       const redemption = await old.db.selectFrom("redemptions").selectAll().where("member_id", "=", memberId).executeTakeFirstOrThrow();
       expect(redemption).toMatchObject({ initiated_by: "member", value_cop: 12_500, cost_cop: null, presence_proof: null, voided_at: null });
       const row = await old.db.selectFrom("members").select(["name_folded", "gender", "birth_year", "demographics_asked_at"]).where("id", "=", memberId).executeTakeFirstOrThrow();
@@ -887,7 +888,7 @@ describe("0003: debt, receipts, the service role", () => {
       await purchase("367250330119", "posted", null); //   the standing one stays, nothing is burnt
       await purchase("367250330120", "reversed", 0);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], current: 13 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], current: 15 });
       const rows = await old.db.selectFrom("purchases").select(["receipt_ref", "status", "receipt_burnt"]).orderBy("receipt_ref").orderBy("status").execute();
       expect(rows).toEqual([
         { receipt_ref: "367250330118", status: "reversed", receipt_burnt: true },
@@ -950,7 +951,7 @@ describe("0007: the cards", () => {
       `.execute(old.db);
       const memberId = member.rows[0]?.id ?? "";
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13], current: 13 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13, 14, 15], current: 15 });
       expect(await old.db.selectFrom("member_tiers").select(["tier", "grace_until", "evaluated_on"]).where("member_id", "=", memberId).executeTakeFirstOrThrow()).toEqual({
         tier: "cafe",
         grace_until: null,
@@ -1166,5 +1167,23 @@ describe("0011: identity verification", () => {
     expect(await failure(sql`UPDATE members SET identity_verified_at = now(), identity_verified_via = 'provider' WHERE id = ${member}`.execute(database.db))).toMatchObject({ code: "23514" });
     expect(await failure(sql`UPDATE members SET verification_level = 2, identity_verified_at = now() WHERE id = ${member}`.execute(database.db))).toMatchObject({ code: "23514" });
     await sql`UPDATE members SET verification_level = 2, identity_verified_at = now(), identity_verified_via = 'in_person' WHERE id = ${member}`.execute(database.db);
+  });
+});
+
+describe("0015: push devices", () => {
+  it("seeds the push_notifications flag, on", async () => {
+    const row = await database.db.selectFrom("feature_flags").select("enabled").where("key", "=", "push_notifications").executeTakeFirstOrThrow();
+    expect(row.enabled).toBe(true);
+  });
+
+  it("one row per token, of the Expo shape; a revoked row says why", async () => {
+    const member = await newMember();
+    const token = `ExponentPushToken[${"a".repeat(22)}]`;
+    await sql`INSERT INTO push_devices (member_id, token, platform) VALUES (${member}, ${token}, 'ios')`.execute(database.db);
+    expect(await failure(sql`INSERT INTO push_devices (member_id, token, platform) VALUES (${member}, ${token}, 'android')`.execute(database.db))).toMatchObject({ code: "23505" });
+    expect(await failure(sql`INSERT INTO push_devices (member_id, token, platform) VALUES (${member}, 'not-a-token-at-all-really', 'ios')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO push_devices (member_id, token, platform) VALUES (${member}, ${`ExpoPushToken[${"b".repeat(22)}]`}, 'web')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`UPDATE push_devices SET revoked_at = now() WHERE token = ${token}`.execute(database.db))).toMatchObject({ code: "23514" });
+    await sql`UPDATE push_devices SET revoked_at = now(), revoked_reason = 'logout' WHERE token = ${token}`.execute(database.db);
   });
 });

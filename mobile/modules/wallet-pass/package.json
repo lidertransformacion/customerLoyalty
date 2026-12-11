@@ -1,0 +1,10 @@
+{
+  "name": "wallet-pass",
+  "version": "1.0.0",
+  "description": "Shows «Add to Apple Wallet» for a signed .pkpass handed over by the web app.",
+  "license": "UNLICENSED",
+  "author": "Libertario",
+  "homepage": "https://libertariocoffee.com",
+  "main": "index.ts",
+  "private": true
+}

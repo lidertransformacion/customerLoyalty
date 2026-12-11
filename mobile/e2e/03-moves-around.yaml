@@ -1,0 +1,18 @@
+appId: com.libertariocoffee.brujula
+name: Tabs, a product and Android's back button
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Carta"
+    timeout: 30000
+- tapOn: "Carta"
+- takeScreenshot: evidence/03-menu
+- tapOn: "Mesa"
+- takeScreenshot: evidence/03-table
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+      - assertVisible: "Carta"
+      - takeScreenshot: evidence/03-after-back

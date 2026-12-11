@@ -39,7 +39,7 @@ import type {
 import type { RewardId, StampFamily, Tier, TierPerk } from "@/src/data/rules";
 
 /**
- * The database as Kysely sees it: one interface per table and view of migrations 0001 to 0010.
+ * The database as Kysely sees it: one interface per table and view of migrations 0001 to 0015.
  * Hand-written on purpose (one migration, no generator in the build). When a migration
  * adds or changes a column, this file changes in the same commit.
  *
@@ -817,6 +817,23 @@ export interface IdentityEventsTable {
   received_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+/* ---------- 0015: push notifications to the native app ---------- */
+
+export type PushPlatform = "ios" | "android";
+
+export interface PushDevicesTable {
+  id: Generated<string>;
+  member_id: string;
+  session_id: string | null;
+  token: ColumnType<string, string, never>;
+  platform: PushPlatform;
+  app_version: string | null;
+  created_at: CreatedAt;
+  last_seen_at: TimestampDefault;
+  revoked_at: Timestamp | null;
+  revoked_reason: string | null;
+}
+
 export interface Database {
   stores: StoresTable;
   policies: PoliciesTable;
@@ -867,6 +884,7 @@ export interface Database {
   apple_pass_registrations: ApplePassRegistrationsTable;
   identity_sessions: IdentitySessionsTable;
   identity_events: IdentityEventsTable;
+  push_devices: PushDevicesTable;
 }
 
 export type MemberRow = Selectable<MembersTable>;
@@ -898,3 +916,4 @@ export type TopupRow = Selectable<TopupsTable>;
 export type WalletLedgerRow = Selectable<WalletLedgerTable>;
 export type WalletPassRow = Selectable<WalletPassesTable>;
 export type IdentitySessionRow = Selectable<IdentitySessionsTable>;
+export type PushDeviceRow = Selectable<PushDevicesTable>;

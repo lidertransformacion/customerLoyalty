@@ -6,6 +6,7 @@ import type { OrderEventKind, OrderRow } from "../../db/types";
 import { requestOrigin, type AuthedStaff } from "../../http/auth";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
+import type { PushNotice } from "../../push";
 import { apiError, invalidField } from "../../lib/errors";
 import { addDays, businessDate } from "../../lib/time";
 import { boardOrder, linesOf, printerOf, toBoardOrderView } from "./views";
@@ -84,8 +85,10 @@ export const board: Handler<"orders.board"> = async ({ storeId, query, ctx, now 
   };
 };
 
-export const deliver: Handler<"orders.deliver"> = async ({ staff, storeId, params, ctx, now, request }) =>
-  withTransaction(ctx.db, async (trx) => {
+/** Schema 15: the member is told by push, after the commit, that their order is ready (any mode). Delivering twice tells them once. */
+export const deliver: Handler<"orders.deliver"> = async ({ staff, storeId, params, ctx, now, request }) => {
+  const outbox: PushNotice[] = [];
+  const result = await withTransaction(ctx.db, async (trx) => {
     const order = await lockOrder(trx, params.id, storeId);
     if (order.status === "delivered") return { order: await boardOrder(trx, order) };
     if (order.status === "cancelled") refuse(order.status, "The order was cancelled.");
@@ -96,8 +99,12 @@ export const deliver: Handler<"orders.deliver"> = async ({ staff, storeId, param
       .returningAll()
       .executeTakeFirstOrThrow();
     await record({ trx, order, staff, storeId, now, request }, "delivered", { waitedSeconds: Math.max(0, Math.round((now.getTime() - order.created_at.getTime()) / 1000)) });
+    outbox.push({ kind: "order_ready", memberId: order.member_id, orderId: order.id, orderCode: order.code, storeId });
     return { order: await boardOrder(trx, updated) };
   });
+  ctx.push.notify(outbox);
+  return result;
+};
 
 export const giveBack: Handler<"orders.giveBack"> = async ({ staff, storeId, params, ctx, now, request }) =>
   withTransaction(ctx.db, async (trx) => {

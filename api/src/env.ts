@@ -91,7 +91,16 @@ export type Env = {
    * `sandbox` is refused in production; `didit` needs its three values (Secrets Manager on AWS).
    */
   identity: IdentityConfig | null;
+  /**
+   * Schema 15, the push provider of the native app (`PUSH_PROVIDER`; `modules/README.md`, «Push notifications»). Null:
+   * none, and nothing is sent whatever the `push_notifications` flag says (devices still register).
+   * `log` is refused in production; `expo` takes an optional `EXPO_ACCESS_TOKEN` (Secrets Manager
+   * on AWS), never logged.
+   */
+  push: PushConfig | null;
 };
+
+export type PushConfig = { provider: "log" } | { provider: "expo"; expo: { accessToken: string | null } };
 
 export type IdentityConfig =
   | { provider: "sandbox" }
@@ -477,6 +486,26 @@ export function loadEnv(source: Source = process.env): Env {
     problems.push('IDENTITY_PROVIDER must be empty, "sandbox" or "didit" (a new provider is added in api/src/identity)');
   }
 
+  // Schema 15, push notifications. The access token is checked for shape only, never printed.
+  let push: PushConfig | null = null;
+  const rawPush = read(source, "PUSH_PROVIDER");
+  const rawExpoToken = read(source, "EXPO_ACCESS_TOKEN");
+  if (rawPush === "log") {
+    if (isProduction) problems.push("PUSH_PROVIDER=log is for development only: it sends nothing to the phones");
+    else push = { provider: "log" };
+  } else if (rawPush === "expo") {
+    let accessToken: string | null = null;
+    if (rawExpoToken !== undefined) {
+      if (!/^[\x21-\x7e]{20,300}$/.test(rawExpoToken)) problems.push("EXPO_ACCESS_TOKEN does not look like an Expo access token (leave it empty to send without one)");
+      else if (isProduction && rawExpoToken.startsWith(DEV_ONLY_PREFIX)) problems.push("EXPO_ACCESS_TOKEN still holds a local development value");
+      else accessToken = rawExpoToken;
+    }
+    push = { provider: "expo", expo: { accessToken } };
+  } else if (rawPush !== undefined) {
+    problems.push('PUSH_PROVIDER must be empty, "log" or "expo" (a new provider is added in api/src/push)');
+  }
+  if (rawExpoToken !== undefined && rawPush !== "expo") problems.push("EXPO_ACCESS_TOKEN is set but PUSH_PROVIDER is not expo");
+
   const rawRelease = read(source, "RELEASE_ID") ?? read(source, "APP_VERSION");
   const releaseId = rawRelease && /^[\w.:@+-]{1,80}$/.test(rawRelease) ? rawRelease : null;
 
@@ -509,6 +538,7 @@ export function loadEnv(source: Source = process.env): Env {
     payments,
     walletPasses: { cardCodeKey, apple, google, appleModelDir },
     identity,
+    push,
   };
 
   if (!["fatal", "error", "warn", "info", "debug", "trace", "silent"].includes(env.logLevel)) {

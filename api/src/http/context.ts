@@ -11,6 +11,7 @@ import type { PassService } from "../passes";
 import type { IpRateLimiter } from "../lib/ratelimit";
 import type { Clock } from "../lib/time";
 import type { PaymentProvider } from "../payments/types";
+import type { PushService } from "../push";
 
 /**
  * Everything a handler needs that is not in the request: one object, built once at boot
@@ -34,6 +35,8 @@ export type AppContext = {
   passes: PassService;
   /** Schema 11: the identity provider (`IDENTITY_PROVIDER`), or null when none is configured. */
   identity: IdentityProvider | null;
+  /** Schema 15: push notifications to the native app (`PUSH_PROVIDER`). `notify` only after a commit. */
+  push: PushService;
 };
 
 declare module "fastify" {

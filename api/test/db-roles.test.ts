@@ -114,6 +114,12 @@ describe("the role the API runs as", () => {
     expect(await sqlState(sql`ALTER TABLE identity_events DISABLE TRIGGER identity_events_append_only`.execute(t.db))).toBe("42501");
   });
 
+  it("schema 15: updates a push device but never deletes one nor empties the table", async () => {
+    expect(await sqlState(sql`UPDATE push_devices SET last_seen_at = last_seen_at WHERE false`.execute(t.db))).toBeNull();
+    expect(await sqlState(sql`DELETE FROM push_devices WHERE false`.execute(t.db))).toBe("42501");
+    expect(await sqlState(sql`TRUNCATE push_devices`.execute(t.db))).toBe("42501");
+  });
+
   it("still cannot move a balance except through a ledger row", async () => {
     const member = await makeMember(t, { cerezas: 100 });
     expect(await sqlState(sql`UPDATE members SET cerezas = 5000 WHERE id = ${member.row.id}`.execute(t.db))).toBe("23001");

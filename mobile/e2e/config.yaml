@@ -1,0 +1,12 @@
+# Maestro: `maestro test e2e` (emulator or simulator with the app installed).
+# Account: pass a controlled test member, never a real one:
+#   maestro test e2e -e CEDULA=... -e PASSWORD=...
+flows:
+  - "*.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - 01-opens
+    - 02-signs-in
+    - 03-moves-around
+    - 04-offline

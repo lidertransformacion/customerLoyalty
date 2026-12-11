@@ -1,0 +1,20 @@
+appId: com.libertariocoffee.brujula
+name: Without a connection the app says so and recovers
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - setAirplaneMode: enabled
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Sin conexión|Reintentar"
+          timeout: 20000
+      - takeScreenshot: evidence/04-offline
+      - setAirplaneMode: disabled
+      - tapOn: "Reintentar"
+      - extendedWaitUntil:
+          visible: "Para ti|Entrar|Carta"
+          timeout: 30000
+      - takeScreenshot: evidence/04-back-online

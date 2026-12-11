@@ -29,6 +29,7 @@ import { MemberCard, QuickActions } from "./home-card";
 import { HistorySection } from "./home-history";
 import { RedeemedSheet } from "./redeemed-sheet";
 import "./home.css";
+import { addApplePassInApp, native, nativeCan } from "../native/bridge";
 
 /**
  * The pages Home opens from its three buttons: «Mi Brújula» (the card, its QR and the seals),
@@ -200,6 +201,8 @@ export function MyBrujulaScreen() {
 
 /** Which wallet the phone has: Apple's on iPhone and iPad, Google's on Android, both elsewhere. */
 function walletsFor(userAgent: string): ("apple" | "google")[] {
+  // inside the app the shell says which phone it is
+  if (native) return native.platform === "ios" ? ["apple"] : ["google"];
   if (/iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && navigator.maxTouchPoints > 1)) return ["apple"];
   if (/Android/i.test(userAgent)) return ["google"];
   return ["apple", "google"];
@@ -232,6 +235,18 @@ function WalletPasses() {
     haptics.select();
     setProblem(false);
     if (wallet === "apple") {
+      if (nativeCan("apple-wallet")) {
+        // inside the app: the page fetches the pass with its cookie and the app shows Apple's sheet
+        setBusy("apple");
+        try {
+          await addApplePassInApp("/api/v1/me/passes/apple");
+        } catch {
+          setProblem(true);
+        } finally {
+          setBusy(null);
+        }
+        return;
+      }
       // the signed .pkpass, straight from the API with the member's cookie: Safari offers «Add to Apple Wallet»
       window.location.assign("/api/v1/me/passes/apple");
       return;

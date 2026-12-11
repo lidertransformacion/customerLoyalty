@@ -1,0 +1,28 @@
+appId: com.libertariocoffee.brujula
+name: A member signs in and the session survives a restart
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Ya tengo cuenta|Para ti"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Ya tengo cuenta"
+    commands:
+      - tapOn: "Ya tengo cuenta"
+      - tapOn: "Cédula"
+      - inputText: ${CEDULA}
+      - tapOn: "Contraseña"
+      - inputText: ${PASSWORD}
+      - pressKey: Enter
+- extendedWaitUntil:
+    visible: "Para ti"
+    timeout: 30000
+- takeScreenshot: evidence/02-home
+# the HttpOnly session cookie must outlive the process
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Para ti"
+    timeout: 30000
+- takeScreenshot: evidence/02-home-after-restart

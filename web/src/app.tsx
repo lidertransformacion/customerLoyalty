@@ -19,6 +19,7 @@ import { Opening } from "./screens/opening";
 import { ResetScreen } from "./screens/reset";
 import { SignupScreen } from "./screens/signup";
 import { AccountProvider, useAccount } from "./state/account";
+import { NativeBridge } from "./native/native-bridge";
 import { CatalogProvider } from "./state/catalog";
 import { ConfigProvider, useConfig, useFlag } from "./state/config";
 import { PresenceProvider } from "./state/presence";
@@ -281,6 +282,7 @@ function MemberApp() {
     <AlertProvider>
       <LensFilter />
       <ScreenViews />
+      <NativeBridge />
       <Suspense fallback={<BrandLoader />}>
       <AnimatePresence initial={false}>
         <Routes location={location} key={location.pathname.split("/")[1] ?? ""}>

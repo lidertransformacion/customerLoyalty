@@ -299,7 +299,7 @@ describe("shared rules, as the API reads them", () => {
 describe("contract", () => {
   it("every flag has a Monday default", () => {
     expect(Object.keys(FLAG_DEFAULTS).sort()).toEqual([...FLAG_KEYS].sort());
-    expect(FLAG_KEYS.filter((key) => FLAG_DEFAULTS[key])).toEqual(["signup_open", "invite_required", "earn_counter", "redeem", "events_capture", "counter_search", "counter_redeem", "profile_details"]);
+    expect(FLAG_KEYS.filter((key) => FLAG_DEFAULTS[key])).toEqual(["signup_open", "invite_required", "earn_counter", "redeem", "events_capture", "counter_search", "counter_redeem", "profile_details", "push_notifications"]);
   });
 
   it("no two routes share a method and a path, and every staff route names its roles", () => {

@@ -1239,6 +1239,24 @@ export const copy = {
     soon: "Muy pronto podrás guardarla en Apple Wallet y Google Wallet.",
     opening: "Abriendo…",
     failed: "No pudimos crear el pase. Intenta otra vez en un momento.",
+    added: "Tu tarjeta ya está en Apple Wallet.",
+  },
+
+  /**
+   * The app for iPhone and Android (`mobile/`): the native screens around the web app, and the
+   * notifications ask inside the web app when it runs there.
+   */
+  nativeShell: {
+    offlineTitle: "Sin conexión",
+    offlineBody: "No pudimos abrir Libertario. Revisa tu conexión e inténtalo otra vez.",
+    retry: "Reintentar",
+    notifyTitle: "Te avisamos cuando esté listo",
+    notifyBody: "Activa las notificaciones y te escribimos cuando tu pedido esté listo y cuando sumes cerezas.",
+    notifyOn: "Activar notificaciones",
+    notifyLater: "Ahora no",
+    notifyDenied: "Las notificaciones están apagadas. Puedes activarlas en los ajustes del teléfono.",
+    notifySetting: "Notificaciones",
+    notifySettingHint: "Pedidos listos y cerezas sumadas.",
   },
 
   /**
@@ -1548,6 +1566,17 @@ export const copy = {
     loading: "Cargando tu tarjeta…",
     failed: "No pudimos traer tu tarjeta. Intenta de nuevo.",
     retry: "Intentar de nuevo",
+  },
+
+  /**
+   * Schema 15: the push notifications of the native app. Written by the server (`api/src/push`)
+   * after the change they announce was saved. Never a cédula, a full name, a note or a comment.
+   */
+  push: {
+    orderReadyTitle: "Tu pedido está listo",
+    orderReadyBody: (code: string, store: string) => `Pedido ${code} en ${store}. ¡Que lo disfrutes!`,
+    cerezasTitle: "Brújula",
+    cerezasBody: (cerezas: number, store: string) => `Sumaste ${formatPoints(cerezas)} ${cerezas === 1 ? "cereza" : "cerezas"} en ${store}`,
   },
 
   months: [

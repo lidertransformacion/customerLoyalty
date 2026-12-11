@@ -10,6 +10,7 @@ import type { AppContext } from "../../src/http/context";
 import type { IdentityProvider } from "../../src/identity/types";
 import type { PaymentProvider } from "../../src/payments/types";
 import type { PassSenders } from "../../src/passes";
+import type { PushProvider } from "../../src/push";
 import { createPasswordHasher, type PasswordHasher } from "../../src/lib/password";
 import { sessionCookieName, type SessionKind } from "../../src/lib/session";
 import { createTestDatabase, type TestDatabase } from "./db";
@@ -113,6 +114,11 @@ export type TestAppOptions = {
    * tests unless a test sets it). A test of the webhook passes a fake that signs its notices.
    */
   identity?: IdentityProvider | null;
+  /**
+   * Schema 15: the push provider. Default `null` (nothing is sent). A test of the pushes passes a
+   * fake that records what would have been sent (`test/push/helpers.ts`); none reaches a network.
+   */
+  push?: PushProvider | null;
 };
 
 let clientCounter = 0;
@@ -149,8 +155,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     ...(options.payments !== undefined ? { payments: options.payments } : {}),
     passSenders: options.passSenders ?? { apns: null, google: null },
     ...(options.identity !== undefined ? { identity: options.identity } : {}),
+    push: options.push ?? null,
     // backoff without waiting
     aiSleep: async () => undefined,
+    pushSleep: async () => undefined,
   });
 
   const client = (): TestClient => {

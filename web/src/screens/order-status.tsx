@@ -10,6 +10,7 @@ import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
 import { useFlag } from "../state/config";
 import { useMemberOrders } from "../state/orders";
+import { NotifyAsk } from "../native/notify-ask";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Qr } from "../ui/qr";
@@ -114,6 +115,7 @@ export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderVie
           {copy.orderLive.statusLine[order.status]}
         </motion.div>
       </AnimatePresence>
+      {order.status === "received" ? <NotifyAsk /> : null}
 
       <div style={{ width: "100%", marginTop: 22, textAlign: "left" }}>
         {order.lines.map((line, index) => (

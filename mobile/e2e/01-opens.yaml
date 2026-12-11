@@ -1,0 +1,10 @@
+appId: com.libertariocoffee.brujula
+name: The app opens the web app
+---
+- launchApp:
+    clearState: true
+    permissions: { all: unset }
+- extendedWaitUntil:
+    visible: "Libertario.*|Entrar|Crear cuenta|Para ti"
+    timeout: 30000
+- takeScreenshot: evidence/01-opens

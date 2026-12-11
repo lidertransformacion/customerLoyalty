@@ -74,6 +74,7 @@ async function main(): Promise<void> {
   // schema 10: Apple pushes and Google updates of the Wallet cards, after each change is committed
   app.ctx.passes.updater.start();
   app.log.info({ apple: app.ctx.passes.appleConfigured, google: app.ctx.passes.googleConfigured, cardCode: app.ctx.passes.cardCodes !== null }, "wallet passes");
+  app.log.info({ provider: app.ctx.push.provider }, "push notifications");
   app.log.info({ aiKey: app.ctx.ai.keyConfigured, aiJobs: env.aiJobs, aiBudgetUsd: env.aiMonthlyBudgetUsd }, "ai layer");
   app.log.info(
     { nodeEnv: env.nodeEnv, release: env.releaseId, publicOrigin: env.publicOrigin, servesWeb: app.hasPlugin("@fastify/static") },

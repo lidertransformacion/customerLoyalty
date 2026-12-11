@@ -47,6 +47,7 @@ import insightsModule from "./modules/insights";
 import meModule from "./modules/me";
 import ordersModule from "./modules/orders";
 import passesModule from "./modules/passes";
+import pushModule from "./modules/push";
 import staffModule from "./modules/staff";
 import tiersModule from "./modules/tiers";
 import walletModule from "./modules/wallet";
@@ -55,6 +56,7 @@ import type { IdentityProvider } from "./identity/types";
 import { createPaymentProvider } from "./payments";
 import type { PaymentProvider } from "./payments/types";
 import { createPassService, type PassSenders } from "./passes";
+import { createPushProvider, createPushService, type PushProvider } from "./push";
 
 /**
  * The application: one Fastify instance that serves the API under `/api` and, when `web/dist`
@@ -68,7 +70,7 @@ import { createPassService, type PassSenders } from "./passes";
 /**
  * Partial so a module of the contract can be written after its routes: a missing one is registered
  * as stubs below (501 `not_implemented`), so the API boots and the authorisation matrix covers it.
- * Every module of schema 11 exists.
+ * Every module of schema 15 exists.
  */
 const MODULES: Partial<Record<ApiModule, (app: FastifyInstance) => Promise<void>>> = {
   core: coreModule as (app: FastifyInstance) => Promise<void>,
@@ -86,6 +88,7 @@ const MODULES: Partial<Record<ApiModule, (app: FastifyInstance) => Promise<void>
   wallet: walletModule as (app: FastifyInstance) => Promise<void>,
   passes: passesModule as (app: FastifyInstance) => Promise<void>,
   identity: identityModule as (app: FastifyInstance) => Promise<void>,
+  push: pushModule as (app: FastifyInstance) => Promise<void>,
 };
 
 /** The ALB keeps idle connections for 60 s; Node must outlive it or the ALB reuses a closed socket (sporadic 502). */
@@ -130,6 +133,13 @@ export type AppDeps = {
    * `didit`). Tests pass their own (a fake that signs its webhooks); none reaches a network.
    */
   identity?: IdentityProvider | null;
+  /**
+   * Schema 15: the push provider. Left out: built from `PUSH_PROVIDER` (none, `log` or `expo`).
+   * Tests pass a fake that records what would have been sent; none reaches a network.
+   */
+  push?: PushProvider | null;
+  /** FOR TESTS: the pause before a push is tried again. */
+  pushSleep?: (ms: number) => Promise<void>;
 };
 
 /** The providers' servers: no Origin, no cookie, proved by their signature over the raw body. */
@@ -306,12 +316,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       deps.passSenders,
     ),
     identity: deps.identity !== undefined ? deps.identity : createIdentityProvider(env),
+    push: createPushService({
+      db: deps.db,
+      flags,
+      provider: deps.push !== undefined ? deps.push : createPushProvider(env, { info: (object, message) => app.log.info(object, message) }),
+      clock,
+      log: { info: (object, message) => app.log.info(object, message), warn: (object, message) => app.log.warn(object, message) },
+      ...(deps.pushSleep ? { sleep: deps.pushSleep } : {}),
+    }),
   };
   app.decorate("ctx", ctx);
   // the background work of the AI layer stops with the app
   app.addHook("onClose", async () => {
     await ctx.ai.stop();
     await ctx.passes.updater.stop();
+    await ctx.push.idle();
   });
   app.decorate("contractRoutes", new Map<RouteId, { implemented: boolean }>());
 

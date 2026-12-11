@@ -18,6 +18,7 @@ import { toStampView } from "../../domain/views";
 import { requestOrigin } from "../../http/auth";
 import type { Handler } from "../../http/route";
 import { audit, looksLikeCedula } from "../../lib/audit";
+import type { PushNotice } from "../../push";
 import { apiError, invalidField } from "../../lib/errors";
 import { assertReceiptIsNotCedula, receiptRaw, requireReceipt } from "../../lib/receipt";
 import { businessDate } from "../../lib/time";
@@ -120,7 +121,9 @@ export const registerPurchase: Handler<"counter.registerPurchase"> = async ({ st
   const caller = callerOf(staff, storeId);
   const flags = await ctx.flags.all();
 
-  return withMemberLock(ctx.db, ref.memberId, async (trx, member) => {
+  // schema 15: what the member is told by push, once this transaction has committed (a retry tells nothing)
+  const outbox: PushNotice[] = [];
+  const result = await withMemberLock(ctx.db, ref.memberId, async (trx, member) => {
     // A retry of the same form: the first answer again, and nothing moves. Looked up under the
     // lock, so a retry that overtakes its first attempt waits for it instead of racing it.
     const first = await findPurchaseByIdempotencyKey(trx, idempotencyKey);
@@ -184,8 +187,11 @@ export const registerPurchase: Handler<"counter.registerPurchase"> = async ({ st
         businessDate: posted.purchase.business_date,
       },
     });
+    if (posted.earned.total > 0) outbox.push({ kind: "cerezas_earned", memberId: member.id, cerezas: posted.earned.total, storeId: store.id });
     return answer(trx, posted, await memberNow(trx, member.id), store, caller, now, flags);
   });
+  ctx.push.notify(outbox);
+  return result;
 };
 
 /** `POST /counter/purchases/:id/reverse` */
