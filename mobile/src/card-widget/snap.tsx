@@ -5,7 +5,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import { CARD_STAGE_PATH, NATIVE_EVENT, type CardShape, type CardSide, type FromNative, type ToNative } from "../../../src/contract/native";
 import { appUrl } from "../config";
-import { CARD_RATIO, clearCard, publishCard, type Face, type Shots } from "./store";
+import { CARD_RATIO, clearCard, publishCard, publishedKey, type Face, type Shots } from "./store";
 
 /**
  * Photographs the member's card for the home-screen widget. When the page says the card changed
@@ -44,7 +44,8 @@ export const CardSnap = forwardRef<CardSnapHandle, { bootScript: string }>(funct
   const size = shape === "square" ? { width: SQUARE, height: SQUARE } : { width: Math.round(width), height: Math.round(width / CARD_RATIO) };
   const frame = useRef<View>(null);
   const web = useRef<WebView>(null);
-  const done = useRef<string | null>(null);
+  // the card the widgets already hold: a cold start with the same card takes no photograph
+  const done = useRef<string | null>(publishedKey());
   const shots = useRef<Partial<Record<CardShape, Face>>>({});
   const step = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,7 +113,8 @@ export const CardSnap = forwardRef<CardSnapHandle, { bootScript: string }>(funct
         return;
       }
       const { card, square } = shots.current;
-      if (card?.front && card.back && square?.front && square.back) await publishCard({ card, square } as Shots, message.tier);
+      const key = done.current;
+      if (key && card?.front && card.back && square?.front && square.back) await publishCard({ card, square } as Shots, message.tier, key);
       log("published");
       finish(true);
     } catch (error) {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { BRAND } from "../core/photos";
 import { Stream, type StreamColor } from "./stream";
 import { useTilt } from "./tilt";
-import { useReduced } from "./prefs";
+import { LITE, useReduced } from "./prefs";
 
 export type Mood = "cold" | "pour" | "hot" | "fizz" | "still";
 
@@ -203,7 +203,8 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
   }, [tilt.ref]);
 
   const map = frame ? (photo.cutout ? containMapper(frame) : mapper(frame, photo.focus ?? "50% 50%")) : null;
-  const live = effects && !reduced && visible && map !== null;
+  // Android keeps the photograph and its drift, not the steam, the glints or the liquid: each is an SVG filter redrawn every frame
+  const live = effects && !reduced && !LITE && visible && map !== null;
   // On white paper (a cut-out, a studio shot) steam is grey and there is no cold haze: white on white shows nothing.
   const paper = !!(photo.cutout || photo.studio);
   const srcSet = retinaSet(photo.src);
@@ -239,7 +240,7 @@ export function LivingPhoto({ photo, style, className, children, interactive = t
             draggable={false}
             decoding="async"
             loading="lazy"
-            style={{ position: "absolute", ...(failed ? { visibility: "hidden" } : {}), ...(photo.fade ? fadeMask(photo.fade) : {}), ...(photo.cutout ? { inset: 0, width: "100%", height: "100%", objectFit: "contain" } : { inset: "-6%", width: "112%", height: "112%", objectFit: "cover", objectPosition: photo.focus ?? "50% 50%" }), maxWidth: "none", ...(photo.flow && live ? { filter: `url(#lp-flow-${photo.flow})` } : photo.rich ? { filter: "saturate(1.16) contrast(1.06)" } : {}) }}
+            style={{ position: "absolute", ...(failed ? { visibility: "hidden" } : {}), ...(photo.fade ? fadeMask(photo.fade) : {}), ...(photo.cutout ? { inset: 0, width: "100%", height: "100%", objectFit: "contain" } : { inset: "-6%", width: "112%", height: "112%", objectFit: "cover", objectPosition: photo.focus ?? "50% 50%" }), maxWidth: "none", ...(photo.flow && live ? { filter: `url(#lp-flow-${photo.flow})` } : photo.rich && !LITE ? { filter: "saturate(1.16) contrast(1.06)" } : {}) }}
           />
           {live && map && photo.liquid ? <Liquid region={photo.liquid} map={map} src={photo.src} srcSet={srcSet} /> : null}
         </motion.div>

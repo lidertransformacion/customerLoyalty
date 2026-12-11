@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 
+import { LITE } from "../motion/prefs";
+
 type Props = HTMLAttributes<HTMLDivElement> & {
   children?: ReactNode;
   dark?: boolean;
@@ -75,7 +77,8 @@ export function LensFilter() {
     }
     const ua = navigator.userAgent;
     const chromium = /Chrome\/|Chromium\/|Edg\//.test(ua) && !/Safari\/[\d.]+$/.test(ua.replace(/Chrome\/[\d.]+ /, ""));
-    if (!supported || !chromium) return;
+    // Android: no refraction, the displacement map costs more than the blur it bends (`motion/prefs.ts`)
+    if (!supported || !chromium || LITE) return;
 
     const size = 160;
     const canvas = document.createElement("canvas");

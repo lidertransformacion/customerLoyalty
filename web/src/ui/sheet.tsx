@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 
 import { useCopy } from "../i18n";
+import { LITE } from "../motion/prefs";
 import { Glass } from "./glass";
 
 type Props = {
@@ -39,8 +40,8 @@ export function Sheet({ open, onClose, children, title, kicker, dark }: Props) {
               position: "absolute",
               inset: 0,
               background: "rgba(27,22,18,0.28)",
-              backdropFilter: "blur(6px)",
-              WebkitBackdropFilter: "blur(6px)",
+              // Android: the tint alone (`motion/prefs.ts`)
+              ...(LITE ? {} : { backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" }),
             }}
           />
           <motion.div

@@ -5,6 +5,7 @@ import "@fontsource-variable/manrope";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/glass.css";
+import "./styles/lite.css";
 import "./styles/chile.css";
 
 import { StrictMode } from "react";
@@ -18,6 +19,7 @@ import "./core/cities";
 // The Colombian 2026 menu (Bogotá, Medellín, Cartagena) registers itself over the base catalog.
 import "./core/colombia";
 import { LocaleProvider } from "./i18n";
+import { LITE } from "./motion/prefs";
 import { installImageFallback } from "./ui/img-fallback";
 
 /*
@@ -28,6 +30,8 @@ let registration: ServiceWorkerRegistration | undefined;
 
 // The menu-only build is a site, not a demo: the whole window, no frame (`styles/base.css`).
 document.documentElement.classList.toggle("menu-only", menuOnly);
+// Android: the glass without the blur, the photographs without their effects (`motion/prefs.ts`).
+document.documentElement.classList.toggle("lite", LITE);
 
 installImageFallback();
 

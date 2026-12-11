@@ -77,8 +77,36 @@ const TINTS: Record<string, [string, string]> = {
   negra: ["#2e2e31", "#0c0c0e"],
 };
 
+const KEY_FILE = "card-widget-key.txt";
+
+/** The page's `card-changed` key of the card the widgets hold; a cold start skips the same card. */
+export function publishedKey(): string | null {
+  try {
+    const file = new File(Paths.document, KEY_FILE);
+    return file.exists ? file.textSync() : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberKey(key: string | null): void {
+  try {
+    const file = new File(Paths.document, KEY_FILE);
+    if (key === null) {
+      if (file.exists) file.delete();
+    } else file.write(key);
+  } catch {
+    // the next start photographs again, nothing worse
+  }
+}
+
 /** The four photographs become the widgets' cards. */
-export async function publishCard(shots: Shots, tier: string): Promise<void> {
+export async function publishCard(shots: Shots, tier: string, key: string): Promise<void> {
+  await publish(shots, tier);
+  rememberKey(key);
+}
+
+async function publish(shots: Shots, tier: string): Promise<void> {
   if (Platform.OS === "ios") {
     if (!widgetsDirectory) return;
     const shared = new Directory(widgetsDirectory);
@@ -109,6 +137,7 @@ export async function publishCard(shots: Shots, tier: string): Promise<void> {
 
 /** Signed out: the widget goes back to its invitation. */
 export async function clearCard(): Promise<void> {
+  rememberKey(null);
   if (Platform.OS === "ios") {
     if (widgetsDirectory) {
       for (const old of new Directory(widgetsDirectory).list()) if (old instanceof File && old.name.startsWith("card-")) old.delete();
