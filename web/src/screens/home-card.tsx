@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion, useTransform } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Tier } from "@/src/data/rules";
 
@@ -67,13 +67,6 @@ export function MemberCard({ name, code, points, memberSince, label, stamps, fli
     return watchCounter();
   }, [flipped, watchCounter]);
 
-  const seals = sealCollection(stamps);
-  const caption = seals.complete
-    ? copy.homeSections.collectionDone(seals.collection)
-    : seals.collection > 1
-      ? `${copy.homeSections.collection(seals.collection)} · ${copy.homeSections.sealsOf(seals.filled, SEALS_PER_COLLECTION)}`
-      : copy.homeSections.sealsOf(seals.filled, SEALS_PER_COLLECTION);
-
   // the stamp that closes a collection: beans burst over the card
   const before = useRef(stamps);
   const [burst, setBurst] = useState(0);
@@ -107,20 +100,12 @@ export function MemberCard({ name, code, points, memberSince, label, stamps, fli
           style={{ pointerEvents: flipped ? "none" : "auto" }}
           data-testid="card-front"
         >
-          {/* schema 7: the tier's material (ui/tier-card.css), the same one «Tu tarjeta» draws */}
-          <TierSurface />
-          <motion.span aria-hidden="true" className="member-card-sheen" style={{ ["--mx" as string]: sheenX, ["--my" as string]: sheenY }} />
-          <TierWatermark />
-          <span className="card-row">
-            <TierWordmark />
-            <span className="tier-card__name" data-testid="card-level">{label}</span>
-          </span>
-          <span className="card-seals">
-            <Stamps stamps={seals.filled} total={SEALS_PER_COLLECTION} fluid label={copy.homeSections.sealsAria(seals.filled, SEALS_PER_COLLECTION)} wave={burst} />
-            <motion.span key={caption} className="card-seals-caption card-soft" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} data-testid="card-seals-caption" data-complete={seals.complete ? "1" : "0"}>
-              {caption}
-            </motion.span>
-          </span>
+          <CardFrontContent
+            label={label}
+            stamps={stamps}
+            wave={burst}
+            sheen={<motion.span aria-hidden="true" className="member-card-sheen" style={{ ["--mx" as string]: sheenX, ["--my" as string]: sheenY }} />}
+          />
         </motion.button>
 
         {/* the back: the balance, the member and the code */}
@@ -195,6 +180,49 @@ export function MemberCard({ name, code, points, memberSince, label, stamps, fli
       </motion.div>
       <Celebrate trigger={burst} />
     </motion.div>
+  );
+}
+
+type FrontProps = {
+  /** The card's name as printed («Café»). */
+  label: string;
+  /** Every live stamp of the member; the front shows them ten at a time. */
+  stamps: number;
+  /** Grows when a collection is completed: the seals bounce. */
+  wave?: number;
+  /** Home's light that follows the tilt, between the material and the seal. */
+  sheen?: ReactNode;
+};
+
+/**
+ * The front's content, inside a `.member-card` face: the material (schema 7, `ui/tier-card.css`),
+ * the engraved seal, the logo, the card's name, and ten round seals with their caption. Home draws it
+ * and so does the phone's widget (`native/card-stage.tsx`): one card.
+ */
+export function CardFrontContent({ label, stamps, wave = 0, sheen }: FrontProps) {
+  const copy = useCopy();
+  const seals = sealCollection(stamps);
+  const caption = seals.complete
+    ? copy.homeSections.collectionDone(seals.collection)
+    : seals.collection > 1
+      ? `${copy.homeSections.collection(seals.collection)} · ${copy.homeSections.sealsOf(seals.filled, SEALS_PER_COLLECTION)}`
+      : copy.homeSections.sealsOf(seals.filled, SEALS_PER_COLLECTION);
+  return (
+    <>
+      <TierSurface />
+      {sheen}
+      <TierWatermark />
+      <span className="card-row">
+        <TierWordmark />
+        <span className="tier-card__name" data-testid="card-level">{label}</span>
+      </span>
+      <span className="card-seals">
+        <Stamps stamps={seals.filled} total={SEALS_PER_COLLECTION} fluid label={copy.homeSections.sealsAria(seals.filled, SEALS_PER_COLLECTION)} wave={wave} />
+        <motion.span key={caption} className="card-seals-caption card-soft" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} data-testid="card-seals-caption" data-complete={seals.complete ? "1" : "0"}>
+          {caption}
+        </motion.span>
+      </span>
+    </>
   );
 }
 

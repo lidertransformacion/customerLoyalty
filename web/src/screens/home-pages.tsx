@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import type { RedemptionView, RewardView, UsualItemView } from "@/src/contract/api";
 import type { MenuItem } from "@/src/data/menu";
@@ -29,7 +29,7 @@ import { MemberCard, QuickActions } from "./home-card";
 import { HistorySection } from "./home-history";
 import { RedeemedSheet } from "./redeemed-sheet";
 import "./home.css";
-import { addApplePassInApp, native, nativeCan } from "../native/bridge";
+import { addApplePassInApp, native, nativeCan, toNative } from "../native/bridge";
 
 /**
  * The pages Home opens from its three buttons: «Mi Brújula» (the card, its QR and the seals),
@@ -109,6 +109,19 @@ export function MyBrujulaScreen() {
   const { account } = useAccount();
   const [flipped, setFlipped] = useState(false);
   const [counterOpen, setCounterOpen] = useCounterOpen();
+  const [params, setParams] = useSearchParams();
+
+  // `?qr=1`: opened from the card on the phone's home screen, straight to the code for the counter
+  useEffect(() => {
+    if (params.get("qr") !== "1") return;
+    setFlipped(true);
+    setCounterOpen(true);
+    setParams((next) => {
+      next.delete("qr");
+      return next;
+    }, { replace: true });
+  }, [params, setParams, setCounterOpen]);
+
   if (!account) return null;
 
   const tier = account.tier?.current ?? "cafe";
@@ -157,15 +170,29 @@ export function MyBrujulaScreen() {
             </span>
             <span className="quick-action-label">{copy.topup.button}</span>
           </Press>
-          <Press className="quick-action locked" disabled aria-disabled="true" aria-label={`${copy.topup.soon} · ${copy.topup.soonHint}`} data-testid="card-soon-1">
-            <span className="quick-action-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="5.5" y="10.5" width="13" height="9.5" rx="2.4" />
-                <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
-              </svg>
-            </span>
-            <span className="quick-action-label">{copy.topup.soon}</span>
-          </Press>
+          {nativeCan("card-widget-pin") ? (
+            // the app for Android: the card on the phone's home screen, through the system's own dialog
+            <Press className="quick-action" onClick={() => toNative({ type: "card-widget-pin" })} aria-label={copy.nativeShell.widgetAdd} data-testid="card-widget-pin">
+              <span className="quick-action-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="6" y="2.5" width="12" height="19" rx="2.6" />
+                  <rect x="8.4" y="6.2" width="7.2" height="4.6" rx="1" />
+                  <path d="M10.6 18.3h2.8" />
+                </svg>
+              </span>
+              <span className="quick-action-label">{copy.nativeShell.widgetAddShort}</span>
+            </Press>
+          ) : (
+            <Press className="quick-action locked" disabled aria-disabled="true" aria-label={`${copy.topup.soon} · ${copy.topup.soonHint}`} data-testid="card-soon-1">
+              <span className="quick-action-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="5.5" y="10.5" width="13" height="9.5" rx="2.4" />
+                  <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+                </svg>
+              </span>
+              <span className="quick-action-label">{copy.topup.soon}</span>
+            </Press>
+          )}
           <Press className="quick-action locked" disabled aria-disabled="true" aria-label={`${copy.topup.soon} · ${copy.topup.soonHint}`} data-testid="card-soon-2">
             <span className="quick-action-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

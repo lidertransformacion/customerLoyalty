@@ -8,6 +8,11 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 const APP_URL = process.env.EXPO_PUBLIC_APP_URL ?? "https://brujula-mvp.libertario.workers.dev";
 const LOCAL = APP_URL.startsWith("http://");
 const NAVY = "#122136";
+/** The widget's name and line in the phone's widget gallery (same words as `copy.nativeShell.widgetName`). */
+const WIDGET_NAME = "Tu tarjeta Brújula";
+const WIDGET_DESCRIPTION = "Tu tarjeta, igual que en la app. Tócala para darle la vuelta.";
+const WIDGET_SMALL_NAME = "Tus sellos Brújula";
+const WIDGET_SMALL_DESCRIPTION = "Tus sellos y tu saldo, en un cuadro. Tócalo para darle la vuelta.";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -43,6 +48,58 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-notifications", { icon: "./assets/notification-icon.png", color: NAVY, defaultChannel: "default" }],
     ["expo-location", { locationWhenInUsePermission: "Para mostrarte la casa Libertario más cercana y pedir para recoger." }],
     ...(LOCAL ? [["expo-build-properties", { android: { usesCleartextTraffic: true } }] as [string, object]] : []),
+    // The card on the home screen (src/card-widget): the iPhone's widget and Android's, same names.
+    [
+      "expo-widgets",
+      {
+        widgets: [
+          {
+            name: "BrujulaCard",
+            displayName: WIDGET_NAME,
+            description: WIDGET_DESCRIPTION,
+            ios: { supportedFamilies: ["systemSmall", "systemMedium"], contentMarginsDisabled: true },
+          },
+        ],
+      },
+    ],
+    [
+      "react-native-android-widget",
+      {
+        widgets: [
+          {
+            name: "BrujulaCard",
+            label: WIDGET_NAME,
+            description: WIDGET_DESCRIPTION,
+            minWidth: "300dp",
+            minHeight: "110dp",
+            targetCellWidth: 4,
+            targetCellHeight: 2,
+            maxResizeWidth: "420dp",
+            maxResizeHeight: "300dp",
+            previewImage: "./assets/widget-preview.png",
+            resizeMode: "horizontal|vertical",
+            widgetCategory: "home_screen",
+            updatePeriodMillis: 0,
+          },
+          // the small model: the card's square drawing, 2×2
+          {
+            name: "BrujulaCardSmall",
+            label: WIDGET_SMALL_NAME,
+            description: WIDGET_SMALL_DESCRIPTION,
+            minWidth: "110dp",
+            minHeight: "110dp",
+            targetCellWidth: 2,
+            targetCellHeight: 2,
+            maxResizeWidth: "220dp",
+            maxResizeHeight: "220dp",
+            previewImage: "./assets/widget-preview-small.png",
+            resizeMode: "horizontal|vertical",
+            widgetCategory: "home_screen",
+            updatePeriodMillis: 0,
+          },
+        ],
+      },
+    ],
   ],
   extra: {
     appUrl: APP_URL,

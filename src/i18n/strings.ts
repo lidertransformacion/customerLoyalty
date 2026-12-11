@@ -1257,6 +1257,15 @@ export const copy = {
     notifyDenied: "Las notificaciones están apagadas. Puedes activarlas en los ajustes del teléfono.",
     notifySetting: "Notificaciones",
     notifySettingHint: "Pedidos listos y cerezas sumadas.",
+    /** The card on the phone's home screen (`mobile/src/card-widget`). */
+    widgetName: "Tu tarjeta Brújula",
+    widgetDescription: "Tu tarjeta, igual que en la app. Tócala para darle la vuelta.",
+    widgetSmallName: "Tus sellos Brújula",
+    widgetSmallDescription: "Tus sellos y tu saldo, en un cuadro. Tócalo para darle la vuelta.",
+    widgetQr: "Toca para abrir tu código",
+    widgetEmpty: "Entra a Brújula y tu tarjeta aparece aquí.",
+    widgetAdd: "Poner tu tarjeta en la pantalla de inicio",
+    widgetAddShort: "En tu pantalla",
   },
 
   /**
@@ -1273,7 +1282,7 @@ export const copy = {
     cardChanged: "Tu tarjeta ahora es %@",
     member: "Miembro",
     stamps: "Sellos",
-    stampsValue: (filled: number, total: number) => `${filled}/${total}`,
+    stampsValue: (filled: number, total: number) => `${filled} de ${total}`,
     account: "Cuenta",
     qrHint: "Para sumar en la barra",
     howTitle: "Cómo usarla",

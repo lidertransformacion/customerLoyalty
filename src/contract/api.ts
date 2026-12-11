@@ -2889,6 +2889,12 @@ export const ROUTES = {
   /** Apple Wallet. Log lines from the device (kept short, never with member data). */
   "passes.appleLog": { method: "POST", path: "/passes/apple/v1/log", module: "passes", access: "public", status: 200, duringMaintenance: true },
   /**
+   * Google Wallet, fetching a card's picture. The card's band with that many seals (a PNG, cached
+   * for a year): `version` is the bands' hash, `name` is `<tier>-<seals>.png`. Nothing in it is a
+   * member's; an unknown version or name is 404.
+   */
+  "passes.hero": { method: "GET", path: "/passes/hero/:version/:name", module: "passes", access: "public", status: 200, duringMaintenance: true },
+  /**
    * The signed-in member. Saves, declines or erases the optional gender and birth year. No route
    * flag, so erasing always works; saving needs `profile_details` (checked in the handler).
    */
@@ -3535,6 +3541,7 @@ export interface Endpoints {
   "passes.appleSerials": { params: { deviceId: string; passTypeId: string }; query: { passesUpdatedSince?: string }; body: None; response: ApplePassSerialsResponse };
   "passes.appleLatest": { params: { passTypeId: string; serial: string }; query: None; body: None; response: unknown };
   "passes.appleLog": { params: None; query: None; body: ApplePassLogRequest; response: None };
+  "passes.hero": { params: { version: string; name: string }; query: None; body: None; response: unknown };
   "push.register": { params: None; query: None; body: RegisterPushDeviceRequest; response: RegisterPushDeviceResponse };
   "push.unregister": { params: None; query: None; body: UnregisterPushDeviceRequest; response: UnregisterPushDeviceResponse };
   "me.setProfileDetails": { params: None; query: None; body: SetProfileDetailsRequest; response: MemberSessionResponse };

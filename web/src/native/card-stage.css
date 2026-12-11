@@ -1,0 +1,195 @@
+/*
+ * `/tarjeta/foto`: the card alone, edge to edge, on a transparent page, still. The app photographs
+ * it for the phone's widget (`card-stage.tsx`), so nothing may move while it does.
+ */
+html:has(.card-stage),
+html:has(.card-stage) body {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  overflow: hidden;
+}
+
+html:has(.card-stage) #root {
+  min-height: 0;
+  background: transparent;
+}
+
+.card-stage {
+  width: 100vw;
+}
+
+.card-stage__card {
+  display: block;
+  width: 100vw;
+  aspect-ratio: 1.586 / 1;
+  /* the lift off the page belongs to Home; the widget draws its own */
+  box-shadow:
+    0 0.5px 0 rgba(255, 255, 255, 0.4) inset,
+    0 -1px 0 rgba(0, 0, 0, 0.28) inset !important;
+}
+
+.card-stage *,
+.card-stage *::before,
+.card-stage *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* the code's white panel, with the house's blue seal instead of a code that would expire */
+.card-stage__qr {
+  gap: 1.3cqw;
+  align-content: center;
+  justify-items: center;
+  padding: 0 1cqw;
+  font-size: 2.15cqw;
+  color: #1e2d54;
+}
+
+.card-stage__qr-seal {
+  display: block;
+  width: 11cqw;
+}
+
+/*
+ * The small widget: the same card laid out in a square. The front keeps the material, the engraved
+ * seal, the logo, the name and the ten seals (two rows of five); the back keeps the balance and the
+ * panel that opens the code. Sizes in `cqw` of the square, so it reads at a widget's size.
+ */
+.card-stage__card--square {
+  aspect-ratio: 1 / 1;
+  padding: 9cqw 9cqw 8cqw;
+  border-radius: 0 !important;
+}
+
+.card-stage__card--square .card-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3.4cqw;
+}
+
+.card-stage__card--square .card-row .tier-card__wordmark {
+  width: 66cqw;
+}
+
+.card-stage__card--square .card-row .tier-card__name {
+  font-size: 6.6cqw;
+  letter-spacing: 0.24em;
+}
+
+.card-stage__card--square .card-seals {
+  margin-inline: 0;
+  gap: 3.6cqw;
+}
+
+.card-stage__card--square .card-seals [role="img"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 2.6cqw 3cqw !important;
+}
+
+.card-stage__card--square .card-seals-caption {
+  padding-inline: 0;
+  font-size: 6cqw;
+}
+
+.card-stage__back {
+  position: absolute;
+  inset: 8cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--tier-ink);
+}
+
+.card-stage__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-stage__card--square .tier-back__tier {
+  font-size: 5.4cqw;
+  letter-spacing: 0.26em;
+}
+
+.card-stage__card--square .tier-back__flip {
+  width: 13cqw;
+  height: 13cqw;
+  margin: 0;
+}
+
+.card-stage__card--square .tier-back__flip svg {
+  width: 6.4cqw;
+  height: 6.4cqw;
+}
+
+.card-stage__balance {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+}
+
+.card-stage__card--square .tier-back__label {
+  font-size: 4.6cqw;
+}
+
+.card-stage__card--square .tier-back__number {
+  font-size: 22cqw;
+}
+
+.card-stage__card--square .tier-back__unit {
+  font-size: 5.6cqw;
+}
+
+/* the code's white panel, wide: the house seal and «Toca para abrir tu código» */
+.card-stage__card--square .card-stage__panel {
+  display: flex;
+  align-self: stretch;
+  justify-content: center;
+  align-items: center;
+  gap: 3.4cqw;
+  width: auto;
+  aspect-ratio: auto;
+  padding: 3cqw 4cqw;
+  border-radius: 3.4cqw;
+  font-size: 5.2cqw;
+  line-height: 1.2;
+  color: #1e2d54;
+}
+
+.card-stage__card--square .card-stage__qr-seal {
+  flex: none;
+  width: 12cqw;
+}
+
+/*
+ * Development only (`?muestra=…&forma=franja`): the band of the Wallet passes, the page's whole size.
+ * The card's front below its wordmark: the card's name as the card writes it (under the wordmark,
+ * in its foil), the material, the engraved seal, the ten seals at the foot. The pass draws the
+ * wordmark itself on the row above (its logo, on the card's colour), so the wordmark and the
+ * caption stay out of the photograph, and the card's rim too: the band continues the pass above
+ * and below it. A wallet writes its own fields in its own type, so the name rides in the picture.
+ */
+.card-stage__card--strip {
+  height: 100vh;
+  aspect-ratio: auto;
+  padding: 4cqw 5.6cqw 4.6cqw;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.card-stage__card--strip .tier-card__wordmark,
+.card-stage__card--strip .card-seals-caption,
+.card-stage__card--strip .tier-card__edge {
+  display: none;
+}
+
+/* the name right under the row above, where it sits under the wordmark on the card */
+.card-stage__card--strip .tier-card__top {
+  top: 2.4cqw;
+  left: 4cqw;
+}
+
+.card-stage__card--strip .card-seals {
+  margin-inline: 0;
+}

@@ -122,7 +122,7 @@ describe("a purchase reaches both wallets after it is committed", () => {
       .executeTakeFirstOrThrow();
     expect((await queue(member.row.id)).pending).toBe(true);
     await flush();
-    expect(google.patches.at(-1)?.body).toMatchObject({ secondaryLoyaltyPoints: { balance: { string: "1/10" } } });
+    expect(google.patches.at(-1)?.body).toMatchObject({ secondaryLoyaltyPoints: { balance: { string: "1 de 10" } }, heroImage: { sourceUri: { uri: expect.stringMatching(/\/passes\/hero\/[0-9a-f]{12}\/oro-1\.png$/) } } });
     await t.db.updateTable("stamps").set({ revoked_at: new Date(), revoked_reason: "test" }).where("id", "=", stamp.id).execute();
     expect((await queue(member.row.id)).pending).toBe(true);
     await flush();

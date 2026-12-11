@@ -118,6 +118,8 @@ export type WalletPassesConfig = {
   google: GoogleWalletConfig | null;
   /** `APPLE_PASS_MODEL_DIR`: pass.json template and images (default `./src/passes/apple-model`). */
   appleModelDir: string;
+  /** `WALLET_STRIPS_DIR`: the card's band for both passes, made by `scripts/wallet-strips.mjs` (default `./src/passes/strips`). */
+  stripsDir: string;
 };
 
 export type AppleWalletConfig = {
@@ -433,6 +435,7 @@ export function loadEnv(source: Source = process.env): Env {
   }
   const appleModelDir = path.resolve(read(source, "APPLE_PASS_MODEL_DIR") ?? "./src/passes/apple-model");
   if (apple && !existsSync(path.join(appleModelDir, "pass.json"))) problems.push(`APPLE_PASS_MODEL_DIR has no pass.json: ${appleModelDir}`);
+  const stripsDir = path.resolve(read(source, "WALLET_STRIPS_DIR") ?? "./src/passes/strips");
 
   let google: GoogleWalletConfig | null = null;
   const rawIssuer = read(source, "GOOGLE_WALLET_ISSUER_ID");
@@ -536,7 +539,7 @@ export function loadEnv(source: Source = process.env): Env {
     aiMonthlyBudgetUsd,
     aiJobs,
     payments,
-    walletPasses: { cardCodeKey, apple, google, appleModelDir },
+    walletPasses: { cardCodeKey, apple, google, appleModelDir, stripsDir },
     identity,
     push,
   };

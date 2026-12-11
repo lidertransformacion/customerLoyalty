@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 
 import { useAccount } from "../state/account";
 import { api } from "../state/config";
-import { native, onNative, toNative } from "./bridge";
+import { native, nativeCan, onNative, toNative } from "./bridge";
 
 /**
  * What the app for iPhone and Android adds to the member's web app. Mounted once, in `MemberApp`;
@@ -13,9 +13,11 @@ import { native, onNative, toNative } from "./bridge";
  *   `push-enable`) and registers it with the member's session. Signing out revokes it on the server.
  * - A tapped notification opens its page through the router.
  * - Back in front: the page reads the server again, as when a browser tab becomes visible.
+ * - The card on the phone's home screen: when what the card shows changes (level, seals, cerezas,
+ *   name), the app is told to photograph it again (`card-stage.tsx`); signed out, to clear it.
  */
 export function NativeBridge() {
-  const { status } = useAccount();
+  const { status, account } = useAccount();
   const navigate = useNavigate();
   const registered = useRef<string | null>(null);
 
@@ -47,6 +49,13 @@ export function NativeBridge() {
     if (status === "member") toNative({ type: "push-sync" });
     else registered.current = null;
   }, [status]);
+
+  const cardKey = account ? [account.tier?.current ?? "cafe", account.stamps, account.points, account.name, account.cedulaMasked, account.createdAt].join("|") : null;
+  useEffect(() => {
+    if (!nativeCan("card-widget")) return;
+    if (status === "member" && cardKey) toNative({ type: "card-changed", key: cardKey });
+    else if (status === "guest") toNative({ type: "card-changed", key: null });
+  }, [status, cardKey]);
 
   return null;
 }

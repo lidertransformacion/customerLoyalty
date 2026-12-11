@@ -3,6 +3,7 @@ import { Component, lazy, Suspense, useEffect, useState, type ComponentType, typ
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import type { FlagKey } from "@/src/contract/flags";
+import { CARD_STAGE_PATH } from "@/src/contract/native";
 import { productionBlocked } from "@/src/data/program";
 
 import { surfaceOf } from "./core/events";
@@ -370,6 +371,22 @@ function StaffTree({ area }: { area: "barra" | "admin" }) {
 /** `/comandas`: the board of the orders sent from the menu, a lazy staff chunk with its own door and frame. */
 const ComandasEntry = __APP_FULL__ ? lazyPage(() => import("./staff/comandas/entry")) : null;
 
+/** `/tarjeta/foto`: the card alone, for the phone's widget (`native/card-stage.tsx`). No tab bar, no toasts, no asks. */
+const CardStage = __APP_FULL__ ? lazyScreen(() => import("./native/card-stage"), "CardStage") : null;
+
+function CardStageTree() {
+  if (!CardStage) return null;
+  return (
+    <CatalogProvider>
+      <AccountProvider>
+        <Suspense fallback={null}>
+          <CardStage />
+        </Suspense>
+      </AccountProvider>
+    </CatalogProvider>
+  );
+}
+
 function ComandasTree() {
   if (!ComandasEntry) return null;
   return (
@@ -389,6 +406,7 @@ function FullApp() {
 
   if (outdated) return <OutdatedNotice />;
   if (isUnder(location.pathname, "/comandas")) return <ComandasTree />;
+  if (location.pathname === CARD_STAGE_PATH) return <CardStageTree />;
   if (area) return <StaffTree area={area} />;
   return <MemberTree />;
 }

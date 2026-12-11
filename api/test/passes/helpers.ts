@@ -39,6 +39,11 @@ export function appleEnv(): Record<string, string> {
   };
 }
 
+/** The card's bands, as `scripts/wallet-strips.mjs` leaves them in the repo. */
+export function stripsDir(): string {
+  return path.join(API_ROOT, "src", "passes", "strips");
+}
+
 export function googleEnv(): Record<string, string> {
   return { GOOGLE_WALLET_ISSUER_ID: ISSUER_ID, GOOGLE_WALLET_SA_KEY_JSON: serviceAccount().json };
 }

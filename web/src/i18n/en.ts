@@ -37,6 +37,11 @@ export const en: CopyOverride = {
   back: "Back",
 
   tabs: { home: "For you", menu: "Menu", table: "Order" },
+  nativeShell: {
+    widgetQr: "Tap to open your code",
+    widgetAdd: "Put your card on the home screen",
+    widgetAddShort: "Home screen",
+  },
 
   signup: {
     kicker: "Brújula",

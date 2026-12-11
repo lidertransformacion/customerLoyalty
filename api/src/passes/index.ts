@@ -9,6 +9,7 @@ import { buildApplePass, loadAppleModel, type AppleModel } from "./apple";
 import { createCardCodes, type CardCodes } from "./cardcode";
 import { createGoogleWalletClient, googleObjectId, googleSaveUrl, loyaltyObjectState, type GoogleWalletClient } from "./google";
 import { passContent, type PassContent } from "./store";
+import { loadStrips, type Strips } from "./strips";
 import { createPassUpdater, type PassUpdater, type PassUpdaterLog } from "./updater";
 
 /**
@@ -28,6 +29,8 @@ export type PassService = {
   cardCodeOf: (content: Pick<PassContent, "serial" | "codeVersion">) => string;
   appleConfigured: boolean;
   googleConfigured: boolean;
+  /** The card's band (`strips.ts`), for the Apple strip and the Google hero image. Null when no wallet is configured. */
+  strips: Strips | null;
   /** The pass type this server issues, for the Apple web service routes. Null without Apple. */
   applePassTypeId: string | null;
   updater: PassUpdater;
@@ -41,9 +44,11 @@ export type PassSenders = {
 };
 
 export function createPassService(env: Env, db: Db, log: PassUpdaterLog, senders: PassSenders = {}): PassService {
-  const { cardCodeKey, apple, google, appleModelDir } = env.walletPasses;
+  const { cardCodeKey, apple, google, appleModelDir, stripsDir } = env.walletPasses;
   const cardCodes = cardCodeKey ? createCardCodes(cardCodeKey) : null;
-  const appleModel: AppleModel | null = apple && cardCodes ? loadAppleModel(appleModelDir) : null;
+  const strips: Strips | null = (apple || google) && cardCodes ? loadStrips(stripsDir) : null;
+  const appleModel: AppleModel | null = apple && cardCodes && strips ? loadAppleModel(appleModelDir, strips) : null;
+  const look = { publicOrigin: env.publicOrigin, strips };
   const appleOn = !!(apple && appleModel && cardCodes);
   const googleOn = !!(google && cardCodes);
 
@@ -64,7 +69,7 @@ export function createPassService(env: Env, db: Db, log: PassUpdaterLog, senders
             client: googleClient,
             patch: async (pass) => {
               const content = await passContent(db, pass);
-              return { objectId: googleObjectId(google, pass.serial), body: loyaltyObjectState(google, content, cardCodeOf(content)) };
+              return { objectId: googleObjectId(google, pass.serial), body: loyaltyObjectState(google, content, cardCodeOf(content), look) };
             },
           }
         : null,
@@ -88,11 +93,12 @@ export function createPassService(env: Env, db: Db, log: PassUpdaterLog, senders
     async googleSaveLink(query, pass, now) {
       if (!google || !cardCodes) throw new Error("Google Wallet is not configured");
       const content = await passContent(query, pass);
-      return googleSaveUrl(google, { publicOrigin: env.publicOrigin, content, cardCode: cardCodeOf(content), now });
+      return googleSaveUrl(google, { publicOrigin: env.publicOrigin, strips, content, cardCode: cardCodeOf(content), now });
     },
     cardCodeOf,
     appleConfigured: appleOn,
     googleConfigured: googleOn,
+    strips,
     applePassTypeId: appleOn && apple ? apple.passTypeId : null,
     updater,
   };

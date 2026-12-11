@@ -107,9 +107,9 @@ describe("buildPath", () => {
 
   it("knows a path for every route of the contract", () => {
     for (const id of Object.keys(ROUTES) as RouteId[]) {
-      // `provider` (schema 9, the payment webhook) and the device ids of Apple Wallet (schema 10) are server-to-server routes, built here for completeness
-      const path = buildPath(id, { id: "x", key: "redeem", purpose: "personalisation", provider: "wompi", deviceId: "d1", passTypeId: "pass-x", serial: "s1" });
-      expect(path, id).toMatch(/^\/api\/v1\/[a-z0-9/_-]+$/);
+      // `provider` (schema 9, the payment webhook), the device ids of Apple Wallet and the hero image Google fetches (schema 10) are server-to-server routes, built here for completeness
+      const path = buildPath(id, { id: "x", key: "redeem", purpose: "personalisation", provider: "wompi", deviceId: "d1", passTypeId: "pass-x", serial: "s1", version: "abc123", name: "cafe-3.png" });
+      expect(path, id).toMatch(/^\/api\/v1\/[a-z0-9/._-]+$/);
     }
   });
 });

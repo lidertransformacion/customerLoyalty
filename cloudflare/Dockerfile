@@ -13,6 +13,7 @@ WORKDIR /app/api
 COPY api/dist ./dist
 COPY api/migrations ./migrations
 COPY api/src/passes/apple-model ./passes/apple-model
+COPY api/src/passes/strips ./passes/strips
 COPY web/dist /app/web/dist
 COPY cloudflare/build/db-ca.crt /app/certs/db-ca.crt
 
@@ -24,6 +25,7 @@ ENV NODE_ENV=production \
     WEB_DIST_DIR=/app/web/dist \
     MIGRATIONS_DIR=/app/api/migrations \
     APPLE_PASS_MODEL_DIR=/app/api/passes/apple-model \
+    WALLET_STRIPS_DIR=/app/api/passes/strips \
     DATABASE_SSL=verify-ca \
     DATABASE_CA_FILE=/app/certs/db-ca.crt
 

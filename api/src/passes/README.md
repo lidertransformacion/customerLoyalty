@@ -1,24 +1,54 @@
 # Passes: the member's card in Apple Wallet and Google Wallet (schema 10)
 
-The member's Brújula card as an Apple Wallet pass (`storeCard`) and a Google Wallet loyalty card:
-the card (Café, Plata, Oro, Negra), the name, the cerezas, the seals (`n/10`, the collection the
-app shows) and a QR. No NFC, no payments.
+The member's Brújula card as an Apple Wallet pass (`storeCard`) and a Google Wallet loyalty card.
+Both look like the app's card, edge to edge: the pass's top row is the card's wordmark in the
+card's metal, on the card's colour (what shows in the stack of passes, as a bank card's top), and
+under it the rest of the card's front photographed from the web: the card's name as the card
+writes it (under the wordmark, in the card's own type: a wallet writes its fields in its own, so
+the name rides in the picture), the material, the member's seals (`scripts/wallet-strips.mjs`,
+`strips.ts`); then the name, the cerezas, the seals
+(`n de 10`, the collection the app shows), the account and the QR. On Google the title row is
+the logo, «Libertario Coffee Roasters» and «Brújula» (the three fields Google fixes there, and the
+program's name is required), then the band, one row with the name, the cerezas and the seals, and
+the QR under them (`CARD_LAYOUT` in `google.ts`: Google draws the rows before the barcode and the
+details, with the card's name and the account, after it). No NFC, no payments.
 
 | File | What |
 |---|---|
 | `cardcode.ts` | the card code (`BRJ1.`) and each Apple pass's `authenticationToken` |
 | `store.ts` | the card's row (`wallet_passes`), `revokeCardCode`, what a pass shows (`passContent`) |
 | `look.ts` | words (`copy.walletPass` in `src/i18n/strings.ts`) and colours per card |
-| `apple.ts` | the signed `.pkpass` (`passkit-generator`, MIT) from `apple-model/` |
+| `strips.ts` | the card from `strips/` with any count of seals: Apple's strip, Google's hero image |
+| `apple.ts` | the signed `.pkpass` (`passkit-generator`, MIT) from `apple-model/` and `strips.ts` |
 | `apns.ts` | the push that tells an iPhone to fetch the pass again (HTTP/2, the pass certificate) |
 | `google.ts` | LoyaltyClass / LoyaltyObject, the «Save to Google Wallet» JWT, the PATCH client |
 | `updater.ts` | the worker that sends Apple pushes and Google PATCHes after a change is committed |
 | `index.ts` | `createPassService(env)`: what is configured, used by `modules/passes` and the counter |
-| `apple-model/` | `pass.json` template (no secret, no member data) and the images |
+| `apple-model/` | `pass.json` template (no secret, no member data), the icon and each card's wordmark |
+| `strips/` | each card's band photographed empty and full, and `strips.json` (where each seal is, the colour behind). Made, not drawn |
 
 Routes (contract: `passes.*` in `src/contract/api.ts`): `GET /me/passes`, `GET /me/passes/apple`
 (binary `.pkpass`), `GET /me/passes/google` (`{ url }`), and Apple's pass web service under
-`/api/v1/passes/apple/v1/…` (register, unregister, serials since, latest pass, log).
+`/api/v1/passes/apple/v1/…` (register, unregister, serials since, latest pass, log), and
+`GET /passes/hero/:version/:name` (public, cached a year): the band Google shows on the card.
+
+## The pictures: the app's card, not a drawing
+
+`scripts/wallet-strips.mjs` opens the web app in Chrome and photographs the card stage
+(`/tarjeta/foto?muestra=<card>:<n>&forma=franja`, development only): each card's front below its
+wordmark (the card's name, the material, the engraved seal, the ten seals; the wordmark and the
+caption left out because the pass draws the wordmark on its own top row), with no seal and with
+all ten, at Apple's strip
+size (375×123 pt, the store card's; 1×, 2×, 3×) and Google's hero size (1032×336 px), and each
+card's wordmark alone for the Apple logo row. Neither wallet takes a picture the shape of a card:
+the pass's own top row and the band together are the card. `strips.json` notes where each seal
+sits and the colour along the band's top edge, which becomes the pass's background so the top row
+and the band meet without a seam. At run time `strips.ts` copies the first `n` seals from
+the full photograph onto the empty one, pixel for pixel, and keeps the result; the pass never
+carries a drawing made by hand. After any change to the card's look (`web/src/ui/tier-card.css`,
+the seals, the fonts), run the script again (`web/` in `npm run dev`) and commit `strips/` and
+`apple-model/logo*`; the photographs' hash is their `version`, so Google fetches the new hero
+image at its new address and Apple gets it with the next update.
 
 ## The card code (the QR on the pass)
 
@@ -88,10 +118,8 @@ A suspended or deleted member's pass is voided (Apple) / `INACTIVE` (Google), wi
 6. **Renewal**: the pass certificate lasts about a year, the WWDR G4 until 2030. Put both dates in
    the calendar with a month of margin. An expired certificate means new passes fail to install
    and updates stop; renewing with the same Pass Type ID keeps every pass working.
-7. **Images**: everything in `apple-model/` is a PLACEHOLDER made from `web/public/brand`
-   (`icon` 29 pt from the seal, `logo-<card>` 160×32 pt from the wordmark in each card's ink,
-   `strip-<card>` 375×144 pt gradients). Design replaces them with the same names and sizes
-   (@1x, @2x, @3x where present).
+7. **Images**: the strip and the `logo-<card>` files are the app's card (see «The pictures»
+   above); only `icon` (29 pt, from the seal) is a placeholder made from `web/public/brand`.
 8. The app's button must become Apple's official **«Add to Apple Wallet»** badge (Apple Wallet
    Marketing Guidelines; Spanish: «Agregar a Apple Wallet»), as an SVG in `web/public/`.
 9. Apple requires the `webServiceURL` to be **https** for updates: production's `PUBLIC_ORIGIN` is.
@@ -112,12 +140,17 @@ A suspended or deleted member's pass is voided (Apple) / `INACTIVE` (Google), wi
 5. The classes (`<issuerId>.brujula_cafe`, `_plata`, `_oro`, `_negra`) travel inside the save link
    and are created the first time someone saves a card of that tier. The program logo is
    `<PUBLIC_ORIGIN>/brand/sello-oficial.png` (a PLACEHOLDER; it must be reachable by Google, so it
-   only works on the public origin). If the link ever grows too long for some Android browsers,
+   only works on the public origin). The card's hero image is `passes.hero` on the same origin
+   (Google fetches it when the card is saved or patched). If the link ever grows too long for some Android browsers,
    insert the classes once through the API (`allLoyaltyClasses` in `google.ts`) and drop them from
    the JWT.
 6. Verify in demo mode that a PATCH can move an object to another class (a card that goes up from
    Café to Plata changes `classId`); if Google refuses it, keep one class and show the card in the
-   text modules only.
+   text modules only. Verify too the card's order (band, then name / cerezas / seals, then the
+   QR) and that the stack shows the title row alone (Google's documentation says the band goes
+   above a single row and the details keep their default list; neither was checked against a real
+   issuer account). A class Google already holds keeps its old layout: patch it once
+   (`loyaltyClass`) if the layout changes after the first save.
 7. The app's button must become Google's official **«Add to Google Wallet»** badge (Google Wallet
    brand guidelines; Spanish: «Agregar a Google Wallet»), as an SVG in `web/public/`.
 8. Rotating barcodes (`rotatingBarcode`, TOTP) are a later option: they would let the Google card

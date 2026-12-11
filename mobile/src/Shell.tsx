@@ -9,8 +9,14 @@ import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTyp
 
 import { copy } from "../../src/i18n/strings";
 import { NATIVE_EVENT, type FromNative, type NativeFeature, type NativeInfo, type ToNative } from "../../src/contract/native";
+import { widgetsDirectory } from "expo-widgets";
+
 import { addWalletPass, walletPassAvailable } from "../modules/wallet-pass";
-import { APP_URL, APP_VERSION, appUrl } from "./config";
+import { requestPinWidget } from "react-native-android-widget";
+
+import { ANDROID_WIDGET } from "./card-widget/android-widget";
+import { CardSnap, type CardSnapHandle } from "./card-widget/snap";
+import { APP_URL, APP_VERSION, appUrl, pathOfLink } from "./config";
 import { decide } from "./links";
 import { pathOf, pushToken } from "./push";
 
@@ -22,6 +28,10 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function features(): NativeFeature[] {
   const list: NativeFeature[] = ["push", "location"];
   if (walletPassAvailable()) list.push("apple-wallet");
+  // the card on the home screen: Android always; the iPhone when the widget's shared folder exists
+  if (Platform.OS === "android" || widgetsDirectory) list.push("card-widget");
+  // Android lets the app offer the widget itself, with the system's dialog
+  if (Platform.OS === "android") list.push("card-widget-pin");
   return list;
 }
 
@@ -46,6 +56,7 @@ function parse(raw: string): ToNative | null {
  */
 export function Shell() {
   const web = useRef<WebView>(null);
+  const snap = useRef<CardSnapHandle>(null);
   const insets = useSafeAreaInsets();
   const lastTap = Notifications.useLastNotificationResponse();
   const [source, setSource] = useState(() => ({ uri: appUrl(pathOf(lastTap)) }));
@@ -70,6 +81,19 @@ export function Shell() {
     if (ready.current) send({ type: "navigate", path });
     else setSource({ uri: appUrl(path) });
   }, [lastTap, send]);
+
+  // a link into the app (the card widget's `brujula://tarjeta/qr`): open that page
+  useEffect(() => {
+    const open = (url: string | null) => {
+      const path = url ? pathOfLink(url) : null;
+      if (!path) return;
+      if (ready.current) send({ type: "navigate", path });
+      else setSource({ uri: appUrl(path) });
+    };
+    void Linking.getInitialURL().then(open);
+    const sub = Linking.addEventListener("url", ({ url }) => open(url));
+    return () => sub.remove();
+  }, [send]);
 
   // back in front: the page reads the server again (balance, orders, the QR)
   useEffect(() => {
@@ -119,6 +143,12 @@ export function Shell() {
             (error: unknown) => send({ type: "apple-wallet-result", added: false, error: error instanceof Error ? error.message : String(error) }),
           );
           break;
+        case "card-changed":
+          snap.current?.request(message.key);
+          break;
+        case "card-widget-pin":
+          if (Platform.OS === "android") void requestPinWidget({ widgetName: ANDROID_WIDGET }).catch(() => false);
+          break;
         case "open-external":
           if (/^(https?|tel|mailto|whatsapp|geo|maps):/i.test(message.url)) void Linking.openURL(message.url).catch(() => {});
           break;
@@ -147,6 +177,7 @@ export function Shell() {
   return (
     <View style={[styles.root, Platform.OS === "android" ? { paddingTop: insets.top, paddingBottom: insets.bottom } : null]}>
       <StatusBar style="dark" />
+      <CardSnap ref={snap} bootScript={bootScript(info)} />
       <WebView
         ref={web}
         source={source}

@@ -2,8 +2,9 @@ import type { FastifyPluginAsync } from "fastify";
 
 import { moduleRoutes } from "../../http/route";
 import { changedSerials, deviceLog, latestPass, registerDevice, unregisterDevice } from "./apple";
+import { heroImage } from "./hero";
 import { applePass, getPasses, googlePass } from "./member";
-import { deviceParams, latestParams, logBody, registrationBody, serialsParams, serialsQuery } from "./schemas";
+import { deviceParams, heroParams, latestParams, logBody, registrationBody, serialsParams, serialsQuery } from "./schemas";
 
 /**
  * The card in Apple Wallet and Google Wallet (schema 10, `migrations/0010_wallet_passes.sql`).
@@ -13,6 +14,7 @@ import { deviceParams, latestParams, logBody, registrationBody, serialsParams, s
  * - The member (`member.ts`, flag `wallet_passes`): which wallets are available, the `.pkpass`,
  *   the Google save link.
  * - Apple Wallet on a device (`apple.ts`, public, `ApplePass` token): Apple's pass web service.
+ * - Google Wallet (`hero.ts`, public): the card's band with a count of seals, as a picture.
  */
 export const passesModule: FastifyPluginAsync = async (app) => {
   const routes = moduleRoutes(app, "passes");
@@ -25,6 +27,7 @@ export const passesModule: FastifyPluginAsync = async (app) => {
   routes.handle("passes.appleSerials", { params: serialsParams, query: serialsQuery }, changedSerials);
   routes.handle("passes.appleLatest", { params: latestParams }, latestPass);
   routes.handle("passes.appleLog", { body: logBody }, deviceLog);
+  routes.handle("passes.hero", { params: heroParams }, heroImage); // GET /passes/hero/:version/:name
 };
 
 export default passesModule;

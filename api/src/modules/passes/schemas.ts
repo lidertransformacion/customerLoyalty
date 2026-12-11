@@ -26,6 +26,11 @@ export const registrationBody: z.ZodType<ApplePassRegistrationRequest> = z.objec
   pushToken: z.string().regex(/^[A-Za-z0-9]{1,256}$/),
 });
 
+export const heroParams: z.ZodType<{ version: string; name: string }> = z.strictObject({
+  version: z.string().regex(/^[0-9a-f]{12}$/),
+  name: z.string().regex(/^[a-z]{1,16}-\d{1,2}\.png$/),
+});
+
 export const logBody: z.ZodType<ApplePassLogRequest> = z.object({
   logs: z.array(z.string().max(2000)).max(100),
 });

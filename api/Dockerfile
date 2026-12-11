@@ -39,6 +39,7 @@ COPY api/dist ./dist
 COPY api/migrations ./migrations
 # schema 10: the Apple Wallet pass template and images (no secret; the certificates come from Secrets Manager)
 COPY api/src/passes/apple-model ./passes/apple-model
+COPY api/src/passes/strips ./passes/strips
 COPY web/dist /app/web/dist
 
 # Where things are inside the image. Secrets are NOT here: DATABASE_URL, PASSWORD_PEPPER,
@@ -52,6 +53,7 @@ ENV NODE_ENV=production \
     WEB_DIST_DIR=/app/web/dist \
     MIGRATIONS_DIR=/app/api/migrations \
     APPLE_PASS_MODEL_DIR=/app/api/passes/apple-model \
+    WALLET_STRIPS_DIR=/app/api/passes/strips \
     DATABASE_SSL=verify-full \
     DATABASE_CA_FILE=/app/certs/rds-global-bundle.pem
 

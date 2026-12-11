@@ -14,3 +14,16 @@ export function appUrl(path?: string | null): string {
   if (!path || !path.startsWith("/") || path.startsWith("//")) return APP_URL;
   return APP_ORIGIN + path;
 }
+
+/**
+ * The page a link into the app opens: `brujula://tarjeta/qr` (the card widget's code) is the card
+ * with the code for the counter open; `brujula://tarjeta`, the card. Anything else: null.
+ */
+export function pathOfLink(url: string): string | null {
+  const match = /^brujula:\/\/([^?#]*)/i.exec(url);
+  if (!match) return null;
+  const route = match[1].replace(/\/+$/, "");
+  if (route === "tarjeta/qr") return "/home/brujula?qr=1";
+  if (route === "tarjeta") return "/home/brujula";
+  return null;
+}

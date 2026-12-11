@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import forge from "node-forge";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -6,10 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CARD_CODE_PREFIX, type GoogleSaveResponse, type PassesResponse } from "@/src/contract/api";
 import { TIERS, type Tier } from "@/src/data/rules";
 
+import { appleRgb } from "../../src/passes/look";
 import { createTestApp, type TestApp, type TestClient } from "../helpers/app";
 import { makeMember, memberClient, setFlag } from "../helpers/factories";
 import { readJwt, unzip } from "../helpers/passes";
-import { appleCerts, appleEnv, googleEnv, ISSUER_ID, PASS_TYPE_ID, serviceAccount, TEAM_ID, walletApp, type WalletApp } from "./helpers";
+import { appleCerts, appleEnv, googleEnv, ISSUER_ID, PASS_TYPE_ID, serviceAccount, stripsDir, TEAM_ID, walletApp, type WalletApp } from "./helpers";
 
 /** The member's routes (`passes.get`, `.apple`, `.google`) and Apple's pass web service. */
 
@@ -91,7 +93,7 @@ describe("the Apple pass (.pkpass)", () => {
     expect(headers["content-type"]).toBe("application/vnd.apple.pkpass");
     expect(headers["content-disposition"]).toBe('attachment; filename="brujula.pkpass"');
     expect(headers["cache-control"]).toBe("no-store");
-    for (const name of ["pass.json", "manifest.json", "signature", "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "strip.png", "strip@2x.png"]) {
+    for (const name of ["pass.json", "manifest.json", "signature", "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "strip.png", "strip@2x.png", "strip@3x.png"]) {
       expect(files.has(name), name).toBe(true);
     }
     const manifest = JSON.parse(files.get("manifest.json")?.toString("utf8") ?? "{}") as Record<string, string>;
@@ -123,39 +125,50 @@ describe("the Apple pass (.pkpass)", () => {
       webServiceURL: `${t.env.publicOrigin}/api/v1/passes/apple`,
       organizationName: "Libertario Coffee Roasters",
       sharingProhibited: true,
-      backgroundColor: "rgb(61, 34, 22)",
+      backgroundColor: appleRgb(t.ctx.passes.strips!.background("apple", "cafe")),
     });
+    // the top row is the wordmark (logo) alone: the card's name is photographed in the strip, in the card's type
+    expect(pass.logoText).toBeUndefined();
+    expect(pass.storeCard.headerFields).toEqual([]);
+    expect(pass.storeCard.primaryFields).toEqual([]);
     expect(pass.authenticationToken).toBe(t.ctx.passes.cardCodes?.appleAuthToken(card.serial));
     expect(pass.authenticationToken.length).toBeGreaterThanOrEqual(16);
     expect(pass.voided).toBeUndefined();
-    expect(pass.storeCard.headerFields).toEqual([expect.objectContaining({ key: "cerezas", label: "Cerezas", value: 135 })]);
-    expect(pass.storeCard.primaryFields).toEqual([expect.objectContaining({ key: "tier", label: "Tarjeta", value: "Café" })]);
-    expect(pass.storeCard.secondaryFields).toEqual([expect.objectContaining({ key: "name", value: "Ana María Pérez" })]);
-    expect(pass.storeCard.auxiliaryFields).toEqual([expect.objectContaining({ key: "stamps", label: "Sellos", value: "0/10" })]);
+    expect(pass.storeCard.secondaryFields).toEqual([
+      expect.objectContaining({ key: "name", label: "Miembro", value: "Ana María Pérez" }),
+      expect.objectContaining({ key: "cerezas", label: "Cerezas", value: 135 }),
+    ]);
+    expect(pass.storeCard.auxiliaryFields).toEqual([
+      expect.objectContaining({ key: "stamps", label: "Sellos", value: "0 de 10" }),
+      expect.objectContaining({ key: "account", label: "Cuenta", value: `•••• ${row.cedula_last4}` }),
+    ]);
     expect(pass.storeCard.backFields.map((field: { key: string }) => field.key)).toEqual(["how", "support", "terms"]);
     expect(pass.storeCard.backFields[0].value).toMatch(/no sirve para canjear/);
     const [barcode] = pass.barcodes;
     expect(barcode).toMatchObject({ format: "PKBarcodeFormatQR", messageEncoding: "iso-8859-1" });
     expect(barcode.message.startsWith(CARD_CODE_PREFIX)).toBe(true);
     expect(t.ctx.passes.cardCodes?.read(barcode.message)).toEqual({ serial: card.serial, version: 1 });
-    // no member id anywhere in the pass, and no part of the cédula as a field
+    // no member id anywhere in the pass, and of the cédula only the last four
     const text = JSON.stringify(pass);
     expect(text).not.toContain(row.id);
-    expect(text).not.toContain(`•••• ${row.cedula_last4}`);
+    expect(text).not.toContain(row.cedula_hmac);
   });
 
-  it.each(TIERS)("the %s card has its own colours, name, logo and strip", async (tier: Tier) => {
+  it.each(TIERS)("the %s card has its own colour, name, wordmark and strip", async (tier: Tier) => {
     const { client, row } = await member();
     await t.db.updateTable("member_tiers").set({ tier }).where("member_id", "=", row.id).execute();
     const { pass, files } = await pkpassOf(client);
-    const names: Record<Tier, string> = { cafe: "Café", plata: "Plata", oro: "Oro", negra: "Negra" };
-    const backgrounds: Record<Tier, string> = { cafe: "rgb(61, 34, 22)", plata: "rgb(195, 201, 208)", oro: "rgb(197, 154, 85)", negra: "rgb(20, 20, 22)" };
-    expect(pass.storeCard.primaryFields[0].value).toBe(names[tier]);
-    expect(pass.backgroundColor).toBe(backgrounds[tier]);
-    const { readFileSync } = await import("node:fs");
+    // the pass's colour is the band's top edge, so the band runs into it
+    const strips = t.ctx.passes.strips!;
+    expect(pass.backgroundColor).toBe(appleRgb(strips.background("apple", tier)));
     const model = appleEnv().APPLE_PASS_MODEL_DIR ?? "";
-    expect(files.get("strip.png")?.equals(readFileSync(`${model}/strip-${tier}.png`))).toBe(true);
     expect(files.get("logo@2x.png")?.equals(readFileSync(`${model}/logo-${tier}@2x.png`))).toBe(true);
+    // the strip is the card's band with no seal yet, at every scale
+    for (const scale of [1, 2, 3]) {
+      const name = scale === 1 ? "strip.png" : `strip@${scale}x.png`;
+      expect(files.get(name)?.equals(strips.image("apple", tier, 0, scale)), name).toBe(true);
+      expect(files.get(name)?.equals(readFileSync(`${stripsDir()}/apple-${tier}-empty${scale === 1 ? "" : `@${scale}x`}.png`)), name).toBe(true);
+    }
   });
 
   it("the seals show the collection as the app does: 10 stays 10, 11 is 1", async () => {
@@ -168,10 +181,16 @@ describe("the Apple pass (.pkpass)", () => {
           .execute();
       }
     };
-    await grant(10);
-    expect((await pkpassOf(client)).pass.storeCard.auxiliaryFields[0].value).toBe("10/10");
+    await grant(3);
+    const three = await pkpassOf(client);
+    expect(three.pass.storeCard.auxiliaryFields[0].value).toBe("3 de 10");
+    expect(three.files.get("strip@2x.png")?.equals(t.ctx.passes.strips!.image("apple", "cafe", 3, 2))).toBe(true);
+    await grant(7);
+    const ten = await pkpassOf(client);
+    expect(ten.pass.storeCard.auxiliaryFields[0].value).toBe("10 de 10");
+    expect(ten.files.get("strip@2x.png")?.equals(readFileSync(`${stripsDir()}/apple-cafe-full@2x.png`))).toBe(true);
     await grant(1);
-    expect((await pkpassOf(client)).pass.storeCard.auxiliaryFields[0].value).toBe("1/10");
+    expect((await pkpassOf(client)).pass.storeCard.auxiliaryFields[0].value).toBe("1 de 10");
   });
 
   it("asking again keeps the same card: same serial, same code", async () => {
@@ -181,6 +200,22 @@ describe("the Apple pass (.pkpass)", () => {
     expect(second.pass.serialNumber).toBe(first.pass.serialNumber);
     expect(second.pass.barcodes[0].message).toBe(first.pass.barcodes[0].message);
     expect(await t.db.selectFrom("wallet_passes").select("serial").where("member_id", "=", row.id).execute()).toHaveLength(1);
+  });
+});
+
+describe("the hero image (Google fetches it)", () => {
+  it("is public, a PNG cached for a year, the band with that many seals; another version or name is 404", async () => {
+    const strips = t.ctx.passes.strips!;
+    const anonymous = t.client();
+    const res = await t.app.inject({ method: "GET", url: `/api/v1/passes/hero/${strips.version}/oro-7.png` });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("image/png");
+    expect(res.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(res.rawPayload.equals(strips.image("google", "oro", 7, 3))).toBe(true);
+    expect((await anonymous.get(`/passes/hero/${strips.version}/oro-11.png`)).status).toBe(404);
+    expect((await anonymous.get(`/passes/hero/${strips.version}/platino-1.png`)).status).toBe(404);
+    expect((await anonymous.get("/passes/hero/000000000000/oro-7.png")).status).toBe(404);
+    expect((await anonymous.get(`/passes/hero/${strips.version}/oro-7.gif`)).status).toBe(400);
   });
 });
 
@@ -199,7 +234,17 @@ describe("the Google save link", () => {
     const card = await passRow(row.id);
     expect(card.google_issued_at).not.toBeNull();
     const payload = claims.payload as { loyaltyClasses: Record<string, any>[]; loyaltyObjects: Record<string, any>[] };
-    expect(payload.loyaltyClasses).toEqual([expect.objectContaining({ id: `${ISSUER_ID}.brujula_cafe`, hexBackgroundColor: "#3d2216", issuerName: "Libertario Coffee Roasters" })]);
+    const strips = t.ctx.passes.strips!;
+    expect(payload.loyaltyClasses).toEqual([expect.objectContaining({ id: `${ISSUER_ID}.brujula_cafe`, hexBackgroundColor: strips.background("google", "cafe"), issuerName: "Libertario Coffee Roasters" })]);
+    // the title row names the program without the card's name; one row (name, cerezas, seals) above the QR, the band above the row
+    const [klass] = payload.loyaltyClasses;
+    expect(klass?.programName).toBe("Brújula");
+    const rows = klass?.classTemplateInfo?.cardTemplateOverride?.cardRowTemplateInfos as { threeItems: Record<string, { firstValue: { fields: { fieldPath: string }[] } }> }[];
+    expect(rows).toHaveLength(1);
+    const paths = (item: string) => rows[0]!.threeItems[item]!.firstValue.fields.map((f) => f.fieldPath);
+    expect(paths("startItem")).toEqual(["object.accountName"]);
+    expect(paths("middleItem")).toEqual(["object.loyaltyPoints.balance"]);
+    expect(paths("endItem")).toEqual(["object.secondaryLoyaltyPoints.balance"]);
     const [object] = payload.loyaltyObjects;
     expect(object).toMatchObject({
       id: `${ISSUER_ID}.${card.serial}`,
@@ -208,10 +253,14 @@ describe("the Google save link", () => {
       accountName: "Juan Esteban Ríos",
       accountId: `•••• ${row.cedula_last4}`,
       loyaltyPoints: { label: "Cerezas", balance: { int: 80 } },
-      secondaryLoyaltyPoints: { label: "Sellos", balance: { string: "0/10" } },
+      secondaryLoyaltyPoints: { label: "Sellos", balance: { string: "0 de 10" } },
       barcode: { type: "QR_CODE" },
+      heroImage: { sourceUri: { uri: `${t.env.publicOrigin}/api/v1/passes/hero/${strips.version}/cafe-0.png` } },
     });
     expect(t.ctx.passes.cardCodes?.read(object?.barcode.value)).toEqual({ serial: card.serial, version: 1 });
+    // the card's name waits in the details with the rest
+    const modules = object?.textModulesData as { id: string; body: string }[];
+    expect(modules.find((m) => m.id === "tier")).toMatchObject({ header: "Tarjeta", body: "Café" });
     // a tampered link is not Google's: the signature fails
     const [h, c] = jwt.split(".");
     expect(readJwt(`${h}.${c}.${Buffer.from("forged").toString("base64url")}`, serviceAccount().publicPem).valid).toBe(false);
