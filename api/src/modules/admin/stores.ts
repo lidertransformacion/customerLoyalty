@@ -99,7 +99,7 @@ export function registerStoreRoutes(routes: AdminRoutes): void {
             id: body.id,
             name: body.name,
             city: body.city,
-            pilot: body.pilot ?? false,
+            pilot: body.pilot ?? true,
             sort_order: sortOrder,
             timezone: body.timezone ?? BUSINESS_TZ,
             odoo_pos_config_id: body.odooPosConfigId ?? null,

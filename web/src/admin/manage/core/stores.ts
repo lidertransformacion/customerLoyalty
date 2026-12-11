@@ -28,7 +28,7 @@ export type StoreDraft = {
   odooPosConfigId: string;
 };
 
-export const EMPTY_STORE_DRAFT: StoreDraft = { id: "", name: "", city: "Bogotá", pilot: false, sortOrder: "", odooPosConfigId: "" };
+export const EMPTY_STORE_DRAFT: StoreDraft = { id: "", name: "", city: "Bogotá", pilot: true, sortOrder: "", odooPosConfigId: "" };
 
 export function draftFromStore(row: AdminStoreRow): StoreDraft {
   return {

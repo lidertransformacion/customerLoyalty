@@ -51,7 +51,7 @@ describe("stores", () => {
   });
 
   it("checks a new store and leaves the order to the API when empty", () => {
-    expect(checkNewStore({ ...EMPTY_STORE_DRAFT, id: "chico", name: "Chicó" })).toEqual({ ok: true, value: { id: "chico", name: "Chicó", city: "Bogotá", pilot: false } });
+    expect(checkNewStore({ ...EMPTY_STORE_DRAFT, id: "chico", name: "Chicó" })).toEqual({ ok: true, value: { id: "chico", name: "Chicó", city: "Bogotá", pilot: true } });
     expect(checkNewStore({ ...EMPTY_STORE_DRAFT, id: "Chicó", name: "", sortOrder: "x" })).toEqual({ ok: false, issues: { id: "invalid", name: "required", sortOrder: "invalid" } });
   });
 

@@ -233,10 +233,11 @@ describe("stores", () => {
   });
 
   it("adds a house after the last one, and moves, renames and switches off houses", async () => {
+    // a new house takes part from the start (0014), unless the panel says otherwise
     const res = await create({ id: "chapinero", name: "  Chapinero  Alto ", city: "Bogotá" });
     expect(res.status).toBe(201);
-    expect(res.body.store).toMatchObject({ id: "chapinero", name: "Chapinero Alto", city: "Bogotá", pilot: false, active: true, sortOrder: 310, timezone: "America/Bogota", odooPosConfigId: null });
-    expect((await auditRows(t, "store.created")).at(-1)).toMatchObject({ actor_id: adminId, target_type: "store", target_id: "chapinero", store_id: "chapinero", details: { pilot: false, sortOrder: 310 } });
+    expect(res.body.store).toMatchObject({ id: "chapinero", name: "Chapinero Alto", city: "Bogotá", pilot: true, active: true, sortOrder: 310, timezone: "America/Bogota", odooPosConfigId: null });
+    expect((await auditRows(t, "store.created")).at(-1)).toMatchObject({ actor_id: adminId, target_type: "store", target_id: "chapinero", store_id: "chapinero", details: { pilot: true, sortOrder: 310 } });
 
     const full = await create({ id: "medellin-1", name: "Provenza", city: "Medellín", pilot: true, sortOrder: 5, timezone: "America/Bogota", odooPosConfigId: 12 });
     expect(full.body.store).toMatchObject({ pilot: true, sortOrder: 5, odooPosConfigId: 12 });

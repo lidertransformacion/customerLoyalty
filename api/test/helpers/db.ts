@@ -82,13 +82,30 @@ async function admin<T>(work: (client: pg.Client) => Promise<T>): Promise<T> {
   }
 }
 
-export async function createTestDatabase(options: { migrated?: boolean; role?: "service" | "owner" } = {}): Promise<TestDatabase> {
+/**
+ * Since 0014 every house is a pilot store. The tests still start with every house out of the pilot
+ * (as 0001 left them) and open the one each test uses (`markPilotStore`), so the refusal for a
+ * house out of the pilot stays tested. `storesAsMigrated: true` keeps the stores as the
+ * migrations leave them (the schema tests).
+ */
+export async function createTestDatabase(
+  options: { migrated?: boolean; role?: "service" | "owner"; storesAsMigrated?: boolean } = {},
+): Promise<TestDatabase> {
   const name = `${TEST_DB_PREFIX}${process.pid}_${randomBytes(4).toString("hex")}`;
   await admin((client) => client.query(`CREATE DATABASE ${name}`));
   const url = withDatabase(ADMIN_DATABASE_URL, name);
   const migrated = options.migrated !== false;
   if (migrated) {
     await migrate({ connectionString: url, dir: TEST_SOURCE.MIGRATIONS_DIR ?? "migrations" });
+    if (!options.storesAsMigrated) {
+      const owner = new pg.Client({ connectionString: url });
+      await owner.connect();
+      try {
+        await owner.query("UPDATE stores SET pilot = false");
+      } finally {
+        await owner.end();
+      }
+    }
   }
   // an empty database has no grants yet: only its owner can do anything there
   const role = options.role ?? (migrated ? "service" : "owner");
