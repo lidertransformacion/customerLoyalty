@@ -4,13 +4,13 @@
  * Android's WebView pays for every blurred backdrop on every frame, and the home had a dozen.
  * Here the glass keeps its tint, its rim and its shadow, a little more opaque so the page still
  * reads through it the same, without the blur; only the tab bar keeps it (one surface, always
- * on screen). No surface forces its own compositing layer either: that was one layer per glass.
- * Nothing here changes a size, a colour of type or a flow.
+ * on screen). Each glass keeps its own compositing layer (`transform: translateZ(0)` in
+ * `glass.css`): without it the WebView leaves stale pixels behind a scrolled list (Ajustes
+ * drew every group over the last one). Nothing here changes a size, a colour of type or a flow.
  */
 html.lite .glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  transform: none;
   background: rgba(255, 255, 255, 0.84);
 }
 
