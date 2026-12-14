@@ -1,0 +1,26 @@
+# What EAS Build uploads for the phone app (mobile/). EAS reads this file at the git root and uses it
+# INSTEAD of every .gitignore, so it is an allowlist: only mobile/ and the modules it shares with the web
+# (src/: the native contract and the copy) travel. Nothing else of the repository leaves this Mac:
+# not the API, not the web, not infra, not analisis/, not a single .env or key.
+/*
+!/mobile
+!/src
+
+# generated, installed or local-only parts of mobile/
+/mobile/ios
+/mobile/android
+/mobile/node_modules
+/mobile/.expo
+/mobile/e2e/evidence
+/mobile/.kotlin
+
+# never, anywhere
+**/.env
+**/.env.*
+**/*.jks
+**/*.p8
+**/*.p12
+**/*.key
+**/*.pem
+**/*.mobileprovision
+**/.DS_Store
