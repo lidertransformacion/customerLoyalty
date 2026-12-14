@@ -4,10 +4,10 @@ import { fold } from "@/src/format";
 import { CATEGORIES_EN, ITEMS_EN } from "../i18n/menu-en";
 
 /**
- * The catalog a guest sees. Each city prints its own menu: Bogotá and
- * Medellín share one, Cartagena has another. A city catalog is the base
- * (Bogotá) with price and availability overrides; what is not overridden
- * is the same product at the same price.
+ * The catalog a guest sees. Each city serves the menu it prints: Bogotá and
+ * Medellín share one, Cartagena has another and so does Santiago. A city
+ * registers its catalog (`registerCatalog`); one that registers none gets
+ * the demo base menu.
  */
 export type CityId = "bogota" | "medellin" | "cartagena" | "santiago";
 
@@ -20,22 +20,9 @@ export const CITIES: readonly City[] = [
   { id: "santiago", name: "Santiago", market: "CL" },
 ];
 
-export type CityOverride = {
-  /** Items that are not served in this city. */
-  hidden?: string[];
-  /** Price in this city when it differs from the base. */
-  prices?: Record<string, number>;
-  /** Items that only this city serves. */
-  extraItems?: MenuItem[];
-  /** Categories that only this city serves. */
-  extraCategories?: Category[];
-};
-
 export type Catalog = { city: City; categories: Category[]; items: MenuItem[] };
 
-const OVERRIDES: Partial<Record<CityId, CityOverride>> = {};
-
-/** Cities whose menu is not the Colombian base at all (Chile prints its own). */
+/** The menu each city prints, registered by colombia.ts and chile.ts. */
 const OWN: Partial<Record<CityId, { categories: Category[]; items: MenuItem[] }>> = {};
 
 export function registerCatalog(id: CityId, menu: { categories: Category[]; items: MenuItem[] }): void {
@@ -44,15 +31,17 @@ export function registerCatalog(id: CityId, menu: { categories: Category[]; item
 
 const EXTRA_CATEGORIES_EN: Record<string, { name: string; intro: string }> = {};
 const EXTRA_ITEMS_EN: Record<string, { name: string; description: string }> = {};
+/** A city's own wording of a chapter the prints share by id («Bebidas de autor» where Bogotá says «Freedom Drinks»). */
+const CITY_CATEGORIES_EN: Partial<Record<CityId, Record<string, { name: string; intro: string }>>> = {};
 
-/** English for a city's own menu. */
-export function registerTranslations(categories: Record<string, { name: string; intro: string }>, items: Record<string, { name: string; description: string }>): void {
-  Object.assign(EXTRA_CATEGORIES_EN, categories);
+/** English for a city's own menu; with `city`, the chapter wording holds for that city only. */
+export function registerTranslations(categories: Record<string, { name: string; intro: string }>, items: Record<string, { name: string; description: string }>, city?: CityId): void {
+  if (city) {
+    CITY_CATEGORIES_EN[city] = { ...CITY_CATEGORIES_EN[city], ...categories };
+  } else {
+    Object.assign(EXTRA_CATEGORIES_EN, categories);
+  }
   Object.assign(EXTRA_ITEMS_EN, items);
-}
-
-export function registerCity(id: CityId, override: CityOverride): void {
-  OVERRIDES[id] = override;
 }
 
 export function cityById(id: string | null | undefined): City {
@@ -63,18 +52,7 @@ export function catalogFor(cityId: CityId): Catalog {
   const city = cityById(cityId);
   const own = OWN[cityId];
   if (own) return { city, categories: own.categories, items: own.items };
-  const override = OVERRIDES[cityId];
-  if (!override) return { city, categories: baseCategories, items: baseItems };
-  const hidden = new Set(override.hidden ?? []);
-  const items = baseItems
-    .filter((item) => !hidden.has(item.id))
-    .map((item) => {
-      const price = override.prices?.[item.id];
-      return price !== undefined ? { ...item, price } : item;
-    })
-    .concat(override.extraItems ?? []);
-  const categories = baseCategories.concat(override.extraCategories ?? []);
-  return { city, categories, items };
+  return { city, categories: baseCategories, items: baseItems };
 }
 
 export type MenuFilter = {
@@ -109,7 +87,7 @@ export function translateCatalog(catalog: Catalog, lang: "es" | "en"): Catalog {
   return {
     city: catalog.city,
     categories: catalog.categories.map((category) => {
-      const text = EXTRA_CATEGORIES_EN[category.id] ?? CATEGORIES_EN[category.id];
+      const text = CITY_CATEGORIES_EN[catalog.city.id]?.[category.id] ?? EXTRA_CATEGORIES_EN[category.id] ?? CATEGORIES_EN[category.id];
       return text ? { ...category, name: text.name, intro: text.intro } : category;
     }),
     items: catalog.items.map((item) => {

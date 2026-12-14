@@ -1,6 +1,6 @@
 /**
  * The menu in English. Keys are item and category ids from `src/data/menu.json`
- * and `core/cities.ts`. Taken from the bilingual printed menus where they
+ * (the demo base menu). Taken from the bilingual printed menus where they
  * exist, translated where they do not. Spanish fills any gap.
  */
 export type ItemText = { name: string; description: string };

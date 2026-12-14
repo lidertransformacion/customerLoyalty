@@ -7,7 +7,7 @@ import { pointsForPrice } from "@/src/data/program";
 import type { Catalog } from "../core/catalog";
 import { groupsOf, type Group } from "../core/chile";
 import { CHILE_RECOMMENDED } from "../core/chile-data";
-import { chileKey, CO_RECOMMENDED, coverOf, kindOf } from "../core/colombia";
+import { chileKey, coverOf, kindOf, recommendedIn } from "../core/colombia";
 import { menuOnly } from "../core/mode";
 import { CHILE_PACKS, photoSpec } from "../core/photos";
 import { searchGroups } from "../core/search";
@@ -67,7 +67,7 @@ export function Store({ chapters, catalog, copy, money, lang, setLang, favorites
   const asked = query.trim();
   const results = asked ? searchGroups(all, asked) : null;
   const favoritesView = !asked && favoritesOpen;
-  const recommended = useMemo(() => (catalog.city.market === "CL" ? CHILE_RECOMMENDED : CO_RECOMMENDED).map((id) => all.find((group) => group.id === id)).filter((group): group is Group => !!group), [all]);
+  const recommended = useMemo(() => (catalog.city.market === "CL" ? CHILE_RECOMMENDED : recommendedIn(catalog.city.id)).map((id) => all.find((group) => group.id === id)).filter((group): group is Group => !!group), [all]);
   const products = results ?? (favoritesView ? all.filter((group) => favorites.includes(group.id)) : null);
 
   // the mobile book keeps a "searching" switch; here the field is always there

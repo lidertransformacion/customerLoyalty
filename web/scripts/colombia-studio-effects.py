@@ -53,6 +53,15 @@ BY_HAND = {
     ]},
 }
 
+# Cartagena's photographs (cut from its print, slugs ctg-…): the same product keeps its class; its own dishes get one
+_ctg = lambda names: {f"ctg-{n}" for n in names}
+HOT_FOOD |= _ctg(HOT_FOOD) | {"ctg-cacerola-de-huevos-gratinados", "ctg-huevos-con-pastrami", "ctg-cacerola-de-huevos", "ctg-sandwich-pastrami-de-pavo"}
+WARM |= _ctg(WARM) | {"ctg-croissant-de-mantequilla", "ctg-croissant-de-chocolate-blanco-y-arandanos", "ctg-croissant-de-crema-de-avellanas-y-fresas", "ctg-galleta-red-velvet"}
+FOOD |= _ctg(FOOD) | HOT_FOOD | WARM | {"ctg-bowl-salmon-ahumado", "ctg-bowl-pastrami-de-pavo", "ctg-torta-de-amapola-y-limon", "ctg-torta-de-queso-costeno", "ctg-parfait"}
+HOT |= _ctg(HOT)
+FIZZ |= _ctg(FIZZ)
+COLD |= _ctg(COLD) | FIZZ | {"ctg-alquimia"}
+
 chile.HOT, chile.FIZZ, chile.COLD = HOT | FILTER, FIZZ, COLD
 chile.SCENE = FILTER - POURING
 chile.DEBUG = False

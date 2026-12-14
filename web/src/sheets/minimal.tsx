@@ -8,7 +8,7 @@ import type { MenuItem } from "@/src/data/menu";
 import type { Catalog } from "../core/catalog";
 import { groupsOf, type Group } from "../core/chile";
 import { CHILE_RECOMMENDED } from "../core/chile-data";
-import { chileKey, CO_RECOMMENDED, coverOf, kindOf } from "../core/colombia";
+import { chileKey, coverOf, kindOf, recommendedIn } from "../core/colombia";
 import { searchGroups } from "../core/search";
 import { CHILE_PACKS, photoSpec } from "../core/photos";
 import { visualFor } from "../core/visuals";
@@ -495,7 +495,7 @@ function IndexSheet({
   const asked = query.trim();
   const favoritesView = !searching && favoritesOpen;
   const results = asked ? searchGroups(all, asked) : null;
-  const recommended = (catalog.city.market === "CL" ? CHILE_RECOMMENDED : CO_RECOMMENDED).map((id) => all.find((group) => group.id === id)).filter((group): group is Group => !!group);
+  const recommended = (catalog.city.market === "CL" ? CHILE_RECOMMENDED : recommendedIn(catalog.city.id)).map((id) => all.find((group) => group.id === id)).filter((group): group is Group => !!group);
   const products = searching ? (results ?? recommended) : favoritesView ? all.filter((group) => favorites.includes(group.id)) : null;
   const heading = searching ? (results ? copy.menu.resultsFor(asked) : copy.menu.recommended) : null;
   const title = searching ? copy.menu.searchTitle : favoritesView ? copy.menu.favorites : copy.book.toCategories;

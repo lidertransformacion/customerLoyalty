@@ -1,8 +1,12 @@
-"""Builds src/core/colombia-menu.ts from the new Colombian menu (Menú nuevo Colombia Libertario 2026, 29-oct-2026).
+"""Builds the Colombian catalogs from the printed menus, one CSV per print:
 
-Source: scripts/data/menu-colombia-2026.csv, the print transcribed one row per product with its prices
-and its photograph (`foto_final`), checked price by price against the PDF. Bogotá and Medellín serve it.
-Run from web/ after editing the CSV:  python3 scripts/colombia-menu.py
+- src/core/colombia-menu.ts  from scripts/data/menu-colombia-2026.csv   (Menú nuevo Colombia Libertario 2026,
+  29-oct-2026; Bogotá and Medellín serve it)
+- src/core/cartagena-menu.ts from scripts/data/menu-cartagena-2026.csv  (menu_ctg_2026.pdf, 10-apr-2026;
+  Cartagena prints its own prices and dishes)
+
+Each CSV is the print transcribed one row per product with its prices and its photograph (`foto_final`),
+checked price by price against the PDF. Run from web/ after editing a CSV:  python3 scripts/colombia-menu.py
 """
 import csv
 import json
@@ -10,8 +14,33 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SOURCE = os.path.join(HERE, "data", "menu-colombia-2026.csv")
-TARGET = os.path.join(os.path.dirname(HERE), "src", "core", "colombia-menu.ts")
+CORE = os.path.join(os.path.dirname(HERE), "src", "core")
+
+MENUS = [
+    {
+        "source": "menu-colombia-2026.csv",
+        "target": "colombia-menu.ts",
+        "prefix": "CO",
+        "header": "The new Colombian menu (Menú nuevo Colombia Libertario 2026, printed 29-oct-2026), served in Bogotá and Medellín.",
+        "chapters": {},
+    },
+    {
+        "source": "menu-cartagena-2026.csv",
+        "target": "cartagena-menu.ts",
+        "prefix": "CTG",
+        "header": "The Cartagena menu (menu_ctg_2026.pdf, printed 10-apr-2026), served in Cartagena only.",
+        # Where the coast's print names or describes a section differently.
+        "chapters": {
+            "co-espresso": ("A base de espresso", "Signature Blend o Single Origin. Bebida vegetal + $4.500.", "Espresso drinks", "Signature Blend or Single Origin. Plant-based milk + $4,500."),
+            "co-matcha": ("Matcha", "Frío o caliente.", "Matcha", "Iced or hot."),
+            "co-signature": ("Bebidas de autor", "Cold brew y sodas de la casa.", "Signature drinks", "House cold brew and sodas."),
+            "co-bakery": ("Pastelería", "Croissants de la casa.", "Pastry", "House croissants."),
+            "co-cakes": ("Postres", "Tortas y dulces de la casa.", "Desserts", "House cakes and sweets."),
+            "co-sandwiches": ("Sándwiches", "En pan ciabatta artesanal, con chips de papa y dip.", "Sandwiches", "On artisan ciabatta, with potato chips and dip."),
+            "co-toast": ("Tostadas", "En pan de masa madre artesanal.", "Toasts", "On artisan sourdough bread."),
+        },
+    },
+]
 
 # The print's sections, as chapters in the Chile layout's order: id, name, intro, English name, English intro.
 CHAPTERS = [
@@ -151,6 +180,39 @@ NAMES = {
     "cold-brew-en-lata": ("Cold Brew en lata", "Canned cold brew"),
     "three-pack-cold-brew": ("Three Pack Cold Brew", "Cold brew three-pack"),
     "capsulas": ("Cápsulas", "Capsules"),
+    # Cartagena's own products (menu_ctg_2026.pdf)
+    "bebida-vegetal": ("Bebida vegetal de almendra o avena", "Almond or oat plant-based drink"),
+    "shot-de-espresso": ("Shot de espresso", "Extra espresso shot"),
+    "cold-brew-en-copa": ("Cold brew en copa", "Cold brew in a glass"),
+    "cerveza": ("Cerveza", "Beer"),
+    "cacerola-de-huevos-gratinados": ("Cacerola de huevos gratinados", "Baked eggs au gratin"),
+    "huevos-con-pastrami": ("Huevos con pastrami", "Eggs with pastrami"),
+    "cacerola-de-huevos": ("Cacerola de huevos", "Baked eggs casserole"),
+    "parfait": ("Parfait", "Parfait"),
+    "croissant-de-mantequilla": ("Croissant de mantequilla", "Butter croissant"),
+    "croissant-de-almendras": ("Croissant de almendras", "Almond croissant"),
+    "croissant-de-chocolate-blanco-y-arandanos": ("Croissant de chocolate blanco y arándanos", "White chocolate and blueberry croissant"),
+    "croissant-de-crema-de-avellanas-y-fresas": ("Croissant de crema de avellanas y fresas", "Hazelnut cream and strawberry croissant"),
+    "torta-de-amapola-y-limon": ("Torta de amapola y limón", "Lemon poppy seed cake"),
+    "torta-de-queso-costeno": ("Torta de queso costeño con caramelo salado", "Costeño cheese cake with salted caramel"),
+    "brownie-de-almendras": ("Brownie de almendras", "Almond brownie"),
+    "financier-de-arandanos": ("Financier de arándanos", "Blueberry financier"),
+    "creme-brulee": ("Crème brûlée", "Crème brûlée"),
+    "galleta-red-velvet": ("Galleta red velvet", "Red velvet cookie"),
+    "galleta-de-chocolate": ("Galleta de chocolate", "Chocolate cookie"),
+    "sandwich-pastrami-de-pavo": ("Sándwich de pastrami de pavo", "Turkey pastrami sandwich"),
+    "bowl-salmon-ahumado": ("Bowl de salmón ahumado", "Smoked salmon bowl"),
+    "bowl-pastrami-de-pavo": ("Bowl de pastrami de pavo", "Turkey pastrami bowl"),
+    "bowl-lentejas": ("Bowl de lentejas", "Lentil bowl"),
+    "adicion-huevos": ("Huevos", "Eggs"),
+    "adicion-queso-mozzarella": ("Queso mozzarella", "Mozzarella cheese"),
+    "adicion-queso-crema": ("Queso crema", "Cream cheese"),
+    "adicion-pastrami": ("Pastrami", "Pastrami"),
+    "adicion-fruta": ("Fruta", "Fruit"),
+    "adicion-miel": ("Miel (5 g)", "Honey (5 g)"),
+    "adicion-helado": ("Helado", "Ice cream"),
+    "adicion-papas-chips-y-dip": ("Papas chips y dip", "Potato chips and dip"),
+    "adicion-yogurt-griego": ("Yogur griego", "Greek yogurt"),
 }
 
 # The same product printed under several sections (the add-ons, sparkling water): one entry, where it first reads best.
@@ -174,8 +236,11 @@ def lines_of(price: str):
     return out
 
 
-def main():
-    rows = list(csv.DictReader(open(SOURCE, encoding="utf-8-sig")))
+def build(menu):
+    source = os.path.join(HERE, "data", menu["source"])
+    target = os.path.join(CORE, menu["target"])
+    prefix = menu["prefix"]
+    rows = list(csv.DictReader(open(source, encoding="utf-8-sig")))
     products = []
     seen = set()
     kinds = {}  # profile -> (trait, origin), from the roasted coffee rows; the filter rows share them
@@ -230,28 +295,34 @@ def main():
     # stable: the print's order inside a chapter. The CSV lists Esencia and Bruma first; the print (p. 17) opens with Into the Cloud.
     first = {"pistacho-crush": 0, "berry-cloud": 1, "maracuya-sun": 2, "vainilla-mood": 3}
     products.sort(key=lambda p: (order[p["chapter"]], first.get(p["id"], 9) if p["chapter"] == "co-signature" else 0))
-    chapters = [{"id": c[0], "name": c[1], "intro": c[2], "en": [c[3], c[4]]} for c in CHAPTERS if any(p["chapter"] == c[0] for p in products)]
+    # the chapters this print has, worded as it words them
+    worded = [(c[0], *menu["chapters"].get(c[0], c[1:])) for c in CHAPTERS]
+    chapters = [{"id": c[0], "name": c[1], "intro": c[2], "en": [c[3], c[4]]} for c in worded if any(p["chapter"] == c[0] for p in products)]
 
-    body = [
-        "/**",
-        " * The new Colombian menu (Menú nuevo Colombia Libertario 2026, printed 29-oct-2026), served in Bogotá and Medellín.",
-        " * Generated by scripts/colombia-menu.py from scripts/data/menu-colombia-2026.csv: edit the CSV and run it again.",
-        " * Prices in Colombian pesos, VAT included, as printed. A line without a price reads «Pregunta en la barra».",
-        " */",
+    types = [
         "export type CoLine = { label?: string; labelEn?: string; price: number };",
         "export type CoProduct = { id: string; chapter: string; name: string; nameEn: string; description: string; descriptionEn: string; pairing?: string; profile?: string; /** What the print says under a coffee profile: «Balanceado & Acaramelado», then «Signature Blend» or «Single Origin». */ trait?: string; origin?: string; lines: CoLine[]; photo?: string; nuts: boolean };",
         "export type CoChapter = { id: string; name: string; intro: string; en: [string, string] };",
+    ] if prefix == "CO" else ['import type { CoChapter, CoProduct } from "./colombia-menu";']
+    body = [
+        "/**",
+        f" * {menu['header']}",
+        f" * Generated by scripts/colombia-menu.py from scripts/data/{menu['source']}: edit the CSV and run it again.",
+        " * Prices in Colombian pesos, VAT included, as printed. A line without a price reads «Pregunta en la barra».",
+        " */",
+        *types,
         "",
-        f"export const CO_CHAPTERS: CoChapter[] = {json.dumps(chapters, ensure_ascii=False, indent=2)};",
+        f"export const {prefix}_CHAPTERS: CoChapter[] = {json.dumps(chapters, ensure_ascii=False, indent=2)};",
         "",
-        f"export const CO_PRODUCTS: CoProduct[] = {json.dumps(products, ensure_ascii=False, indent=2)};",
+        f"export const {prefix}_PRODUCTS: CoProduct[] = {json.dumps(products, ensure_ascii=False, indent=2)};",
         "",
     ]
-    with open(TARGET, "w") as handle:
+    with open(target, "w") as handle:
         handle.write("\n".join(body))
     photos = sorted({p["photo"] for p in products if "photo" in p})
-    print(f"{len(products)} products in {len(chapters)} chapters; {len(photos)} photographs")
+    print(f"{menu['target']}: {len(products)} products in {len(chapters)} chapters; {len(photos)} photographs")
     print("PHOTOS " + " ".join(photos))
 
 
-main()
+for menu in MENUS:
+    build(menu)

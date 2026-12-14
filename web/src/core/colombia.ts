@@ -3,12 +3,12 @@ import { fold } from "@/src/format";
 
 import { CATEGORIES_EN, ITEMS_EN } from "../i18n/menu-en";
 import type { Catalog, CityId } from "./catalog";
-import { catalogFor, registerCatalog, registerTranslations } from "./catalog";
-import "./cities";
+import { registerCatalog, registerTranslations } from "./catalog";
 import type { PhotoSpec } from "../motion/living-photo";
+import { CTG_CHAPTERS, CTG_PRODUCTS } from "./cartagena-menu";
 import { CHILE_COVERS } from "./chile-covers";
 import { CO_COVERS } from "./colombia-covers";
-import { CO_CHAPTERS, CO_PRODUCTS } from "./colombia-menu";
+import { CO_CHAPTERS, CO_PRODUCTS, type CoChapter, type CoProduct } from "./colombia-menu";
 import { baseName } from "./lines";
 
 /** The slugs of the Colombian studio set this menu uses (scripts/colombia-studio.py publishes exactly these). */
@@ -16,8 +16,9 @@ export const usedStudio = (): string[] => [...new Set(Object.values(CO_STUDIO))]
 
 /**
  * The Colombian menu in the Chile layout: Bogotá and Medellín share the
- * printed Bogotá–Medellín menu, Cartagena prints its own prices and dishes
- * (`cities.ts`). Prices stay the Colombian ones, in pesos.
+ * printed Bogotá–Medellín menu (`colombia-menu.ts`), Cartagena prints its
+ * own prices and dishes (`cartagena-menu.ts`). Prices stay the Colombian
+ * ones, in pesos.
  *
  * Each chapter gets a `co-` id; `chileKey()` maps it to the Chile chapter
  * that serves the same thing, so the layout reuses its tint, its cover and
@@ -70,51 +71,6 @@ export function coverOf(chapterId: string): PhotoSpec | undefined {
 export function coverKey(chapterId: string): string {
   return chapterId.startsWith("co-") ? (SHARED_COVERS.has(chapterId) ? chileKey(chapterId) : "") : chapterId;
 }
-
-/**
- * The Chile studio photograph of the same product, by its name here. Only
- * products that are the same drink or the same plate: a Colombian dish that
- * only shares a name with a Chilean one keeps its chapter photograph.
- */
-const STUDIO: Record<string, string> = {
-  paz: "cl-p-paz",
-  libre: "cl-p-libre",
-  rock: "cl-p-rock",
-  punk: "cl-p-punk",
-  "filtrado paz": "cl-p-filtrado-paz",
-  "filtrado libre": "cl-p-filtrado-libre",
-  "filtrado rock": "cl-p-filtrado-rock",
-  "filtrado punk": "cl-p-filtrado-punk",
-  "filtrado decaf": "cl-p-filtrado-paz",
-  "filtrado impacto": "cl-p-filtrado-libre",
-  "filtrado competition": "cl-p-filtrado-rock",
-  espresso: "cl-p-espresso",
-  americano: "cl-p-americano",
-  macchiato: "cl-p-macchiato",
-  latte: "cl-p-latte",
-  cappuccino: "cl-p-cappuccino",
-  mocaccino: "cl-p-mocaccino",
-  "flat white": "cl-p-flat-white",
-  "iced cappuccino": "cl-p-iced-cappuccino",
-  "iced latte": "cl-p-iced-latte",
-  affogato: "cl-p-affogato",
-  "cold brew en copa": "cl-p-cold-brew",
-  "dirty matcha": "cl-p-dirty-matcha",
-  "strawberry matcha": "cl-p-matcha-berry",
-  "matcha lemon spritz": "cl-p-matcha-lemon-spritz",
-  "matcha latte": "cl-p-matcha",
-  "chai tradicional": "cl-p-chai",
-  "chai golden milk": "cl-p-golden-milk",
-  "soda frutos rojos": "cl-p-soda-frutos-rojos",
-  "soda maracuya": "cl-p-soda-maracuya-y-mango",
-  "infusion frutos rojos": "cl-p-infusion-de-frutos-rojos",
-  chocolate: "cl-p-chocolate",
-  babyccino: "cl-p-babyccino",
-  "bowl de granola": "cl-p-granola",
-  "waffle de avena": "cl-p-waffle-de-frutas",
-  brownie: "cl-p-brownie",
-  "volcan de chocolate": "cl-p-volcan-de-chocolate",
-};
 
 /**
  * The Colombian studio photograph of each product, by its name here: the
@@ -214,6 +170,27 @@ export const CO_RECOMMENDED: string[] = [
   "co-soda-frutos-rojos",
 ];
 
+/** The same for Cartagena, whose print has other dishes: by its own group ids. */
+export const CTG_RECOMMENDED: string[] = [
+  "ctg-cappuccino",
+  "ctg-filtrado-paz",
+  "ctg-tostada-salmon",
+  "ctg-iced-latte",
+  "ctg-sandwich-pollo",
+  "ctg-esencia",
+  "ctg-cacerola-de-huevos-gratinados",
+  "ctg-bowl-salmon-ahumado",
+  "ctg-croissant-de-almendras",
+  "ctg-waffle-de-avena",
+  "ctg-soda-frutos-rojos",
+  "ctg-lumina",
+];
+
+/** What a Colombian city's index and search show first. */
+export function recommendedIn(cityId: CityId): string[] {
+  return cityId === "cartagena" ? CTG_RECOMMENDED : CO_RECOMMENDED;
+}
+
 const slug = (text: string) => fold(text).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** A line's name in the Chile form: the product, then its size after " · ". Blends keep the product's name; single origin says so. */
@@ -234,28 +211,16 @@ export function kindOf(itemId: string): { trait: string; origin: string } | unde
 /** Group of every line, by item id: computed on the Spanish names so a favourite survives a change of language. */
 const GROUP_OF: Record<string, string> = {};
 
-function colombian(cityId: CityId): { categories: Category[]; items: MenuItem[] } {
-  const source = catalogFor(cityId);
-  const items = source.items.map((item): MenuItem => {
-    const base = baseName(item.name);
-    GROUP_OF[item.id] = `co-${slug(base)}`;
-    const own = CO_STUDIO[fold(base)];
-    const studio = own ? `co-p-${own}` : STUDIO[fold(base)];
-    return { ...item, name: lineName(item.name), category: chapterOf(item.category), ...(studio ? { studio } : {}) };
-  });
-  const categories = source.categories.map((category) => ({ ...category, id: chapterOf(category.id) }));
-  return { categories, items };
-}
-
 /**
- * Bogotá and Medellín: the new Colombian menu (colombia-menu.ts, printed 29-oct-2026), one line per size or
- * blend, named like the Chile lines. Its own studio photograph when the November 2026 set has one.
+ * A printed menu as a catalog: one line per size or blend, named like the Chile lines, and its own studio
+ * photograph when the November 2026 set has one. The ids carry the print's prefix («co-», «ctg-»), so a
+ * favourite or a kind never crosses from one print to another even where both sell the same cup.
  */
-function newMenu(): { categories: Category[]; items: MenuItem[]; en: Record<string, { name: string; description: string }> } {
+function printed(prefix: string, chapters: CoChapter[], products: CoProduct[]): { categories: Category[]; items: MenuItem[]; en: Record<string, { name: string; description: string }> } {
   const items: MenuItem[] = [];
   const en: Record<string, { name: string; description: string }> = {};
-  for (const product of CO_PRODUCTS) {
-    const group = `co-${product.id}`;
+  for (const product of products) {
+    const group = `${prefix}-${product.id}`;
     const pairing = product.pairing ? ` Maridaje: ${product.pairing}.` : "";
     const pairingEn = product.pairing ? ` Pairing: ${product.pairing.toLowerCase()}.` : "";
     product.lines.forEach((line, index) => {
@@ -283,27 +248,34 @@ function newMenu(): { categories: Category[]; items: MenuItem[]; en: Record<stri
       en[id] = { name: nameEn, description: `${product.descriptionEn || product.description}${pairingEn}`.trim() };
     });
   }
-  const categories = CO_CHAPTERS.map((chapter) => ({ id: chapter.id, name: chapter.name, intro: chapter.intro, photo: "" }));
+  const categories = chapters.map((chapter) => ({ id: chapter.id, name: chapter.name, intro: chapter.intro, photo: "" }));
   return { categories, items, en };
 }
 
 /**
- * Every Colombian city serves the new menu and only its products (Santiago, 24-nov-2026: «deja solo los que
- * están en esa nueva carta»). Cartagena's older printed menu (cities.ts) is no longer served.
+ * Bogotá and Medellín serve the new Colombian menu (printed 29-oct-2026) and only its products (Santiago,
+ * 24-nov-2026: «deja solo los que están en esa nueva carta»). Cartagena serves its own print (menu_ctg_2026.pdf,
+ * 14-dic-2026): other prices, pastrami and costeño cheese instead of chilaquiles and almojábana. The chapters
+ * share their ids, so the tints, covers and search intents are the same book; English for the chapter names
+ * comes from each print, and the Chile chapters' English stays for what both share.
  */
-export const NEW_MENU_CITIES: readonly CityId[] = ["bogota", "medellin", "cartagena"];
-
 {
-  const fresh = newMenu();
-  for (const city of NEW_MENU_CITIES) registerCatalog(city, { categories: fresh.categories, items: fresh.items });
+  const shared = printed("co", CO_CHAPTERS, CO_PRODUCTS);
+  const coast = printed("ctg", CTG_CHAPTERS, CTG_PRODUCTS);
+  registerCatalog("bogota", shared);
+  registerCatalog("medellin", shared);
+  registerCatalog("cartagena", coast);
 
   const categories: Record<string, { name: string; intro: string }> = {};
   for (const [id, text] of Object.entries(CATEGORIES_EN)) categories[chapterOf(id)] = text;
   for (const chapter of CO_CHAPTERS) categories[chapter.id] = { name: chapter.en[0], intro: chapter.en[1] };
   const items: Record<string, { name: string; description: string }> = {};
   for (const [id, text] of Object.entries(ITEMS_EN)) items[id] = { ...text, name: lineName(text.name) };
-  Object.assign(items, fresh.en);
+  Object.assign(items, shared.en, coast.en);
   registerTranslations(categories, items);
+  const coastCategories: Record<string, { name: string; intro: string }> = {};
+  for (const chapter of CTG_CHAPTERS) coastCategories[chapter.id] = { name: chapter.en[0], intro: chapter.en[1] };
+  registerTranslations(coastCategories, {}, "cartagena");
 }
 
 export type ColombiaGroup = { id: string; chapterId: string; lines: MenuItem[] };
