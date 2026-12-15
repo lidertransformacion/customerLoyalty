@@ -127,7 +127,7 @@ export function heroOf(products: MenuItem[][], chapterId: string, cityId?: CityI
  * after it is one sheet, turned with the thumb like the Colombian book, with one
  * product floating alive, its title in the print's type and a quiet list.
  */
-export function MinimalMenu({ catalog, copy, money, lang, setLang, onItem }: { catalog: Catalog; copy: Copy; money: (value: number) => string; lang: Lang; setLang: (lang: Lang) => void; onItem: (item: MenuItem) => void }) {
+export function MinimalMenu({ catalog, copy, money, lang, setLang, onItem, onCity }: { catalog: Catalog; copy: Copy; money: (value: number) => string; lang: Lang; setLang: (lang: Lang) => void; onItem: (item: MenuItem) => void; onCity?: () => void }) {
   const chapters = catalog.categories.filter((category) => productsOf(catalog, category.id).length > 0);
   const total = chapters.length + 3;
   const [page, setPageState] = useState(() => Math.min(memory.page, total - 1));
@@ -230,6 +230,7 @@ export function MinimalMenu({ catalog, copy, money, lang, setLang, onItem }: { c
         query={query}
         onQuery={setQuery}
         onSearching={setSearching}
+        onCity={onCity}
       />
     );
   }
@@ -264,9 +265,15 @@ export function MinimalMenu({ catalog, copy, money, lang, setLang, onItem }: { c
       </div>
       <header className="mn-bar glass lens strong">
         <div className="mn-top">
-          <button className="mn-home" onClick={() => goTo(0)} aria-label={copy.book.toCover} data-testid="book-to-cover">
+          <button
+            className="mn-home"
+            onClick={() => ((onCover || onIndex) && onCity ? onCity() : goTo(0))}
+            aria-label={(onCover || onIndex) && onCity ? copy.cities.change : copy.book.toCover}
+            data-testid={(onCover || onIndex) && onCity ? "menu-city" : "book-to-cover"}
+          >
             <img src="/chile/brujula-azul.webp" srcSet="/chile/brujula-azul.webp 1x, /chile/brujula-azul@2x.webp 2x" alt="" width={28} height={28} decoding="async" />
             {onCover || onIndex ? <span className="mn-city">{catalog.city.name === "Santiago" ? "Santiago de Chile" : catalog.city.name}</span> : null}
+            {(onCover || onIndex) && onCity ? <CityChevron /> : null}
           </button>
           {onIndex || onCover || onEnd ? (
             <span className="mn-spacer" />
@@ -679,6 +686,13 @@ function ChapterPage({
       </section>
       <ScrollHint sheet={sheet} copy={copy} when={category.id} />
     </>
+  );
+}
+
+/** The small arrow after the city's name: it opens the chooser. */
+export function CityChevron() {
+  return (
+    <svg className="mn-city-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
   );
 }
 

@@ -5,10 +5,12 @@ import { Navigate, Route, Routes, useLocation } from "react-router";
 import { productionBlocked } from "@/src/data/program";
 
 import { menuOnly } from "./core/mode";
-import { useCopy } from "./i18n";
+import { useCopy, useLocale } from "./i18n";
 import { ItemScreen } from "./screens/item";
+import { CitiesScreen } from "./screens/cities";
 import { MenuScreen } from "./screens/menu";
 import { useAccount } from "./state/account";
+import { useCity } from "./state/catalog";
 import { LensFilter } from "./ui/glass";
 import { Toast } from "./ui/toast";
 
@@ -34,6 +36,10 @@ export function App() {
   const copy = useCopy();
   const location = useLocation();
   const { note, dismissNote, celebration, account, ready } = useAccount();
+  const { source } = useCity();
+  const { market } = useLocale();
+  // The Colombian menu opens on the city chooser until the guest picks one (a QR with ?ciudad= or ?sede= counts as picking).
+  const front = menuOnly && market.id === "CO" && source !== "chosen" && source !== "url";
 
   useEffect(() => {
     document.documentElement.lang = document.documentElement.lang || "es";
@@ -52,9 +58,10 @@ export function App() {
         <LensFilter />
         {/* No `initial={false}` here: it would block the first animation of everything on the first screen, including the loops (floating bags, steam, bubbles). The first screen skips its own entrance in `Screen`. */}
         <AnimatePresence mode="wait">
-          <Routes location={location} key={location.pathname.split("/")[1] ?? ""}>
-            <Route path="/" element={<MenuScreen />} />
+          <Routes location={location} key={(location.pathname.split("/")[1] ?? "") + (front ? ":cities" : "")}>
+            <Route path="/" element={front ? <CitiesScreen /> : <MenuScreen />} />
             <Route path="/chile" element={<MenuScreen />} />
+            <Route path="/ciudades" element={<CitiesScreen />} />
             <Route path="/menu" element={<Navigate to={{ pathname: "/", search: location.search }} replace />} />
             <Route path="/item/:id" element={<ItemScreen />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -76,6 +83,7 @@ export function App() {
           <Route path="/home" element={<RequireAccount><Home /></RequireAccount>} />
           <Route path="/menu" element={<MenuScreen />} />
           <Route path="/chile" element={<MenuScreen />} />
+          <Route path="/ciudades" element={<CitiesScreen />} />
           <Route path="/item/:id" element={<ItemScreen />} />
           <Route path="/table" element={<OrderScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />

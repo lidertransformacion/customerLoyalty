@@ -307,6 +307,15 @@ export const en: CopyOverride = {
     preparing: "The bar has it.",
   },
 
+  cities: {
+    kicker: "The menu",
+    lead: "Choose your city",
+    size: (chapters: number, products: number) => `${chapters} chapters · ${products} products`,
+    current: "Your menu",
+    open: "See the menu",
+    change: "Change city",
+  },
+
   market: {
     colombia: "Libertario Colombia",
     chile: "Libertario Chile",

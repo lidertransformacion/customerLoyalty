@@ -29,6 +29,8 @@ npm run typecheck  # solo tsc --noEmit
 
 Rutas: `/` (tueste), `/welcome`, `/signup`, `/home`, `/menu`, `/item/:id`, `/table`, `/settings`. `/home` exige cuenta; lo demás se puede mirar sin registrarse.
 
+La carta colombiana abre en el selector de ciudad: en modo `menu` la raíz `/` muestra `/ciudades` hasta que el invitado elige una ciudad (un QR con `?ciudad=` o `?sede=` cuenta como elección y entra directo a la carta); la elección queda guardada y las visitas siguientes abren la carta. `/ciudades` también existe como ruta propia: el chorro de fondo, el logo y una tarjeta de vidrio por ciudad (Bogotá, Medellín, Cartagena) con el tamaño de su carta y un plato suyo flotando (`screens/cities.tsx`, datos puros en `core/cities.ts`): el filtrado LIBRE para Bogotá (recorte propio `co-card-bogota-v1`, hecho con `scripts/colombia-card-plate.py` a partir de la foto de estudio del Drive) y la portada del capítulo de bebidas de la casa para Medellín (Freedom Drinks) y Cartagena (bebidas de autor). Tocar una fija la ciudad como elección del invitado y abre la carta; en la carta, el logo con el nombre de la ciudad (portada e índice) vuelve a esa pantalla, donde la ciudad actual aparece marcada «Tu carta» y tocarla devuelve a la carta (no hay botón de volver aparte). Existe en los dos modos (`menu` y `full`); en Odoo se embebe `/` y la carta misma decide si muestra el selector. Chile no pasa por ahí.
+
 ## Parámetros de URL
 
 | Parámetro | Ejemplo | Qué hace |

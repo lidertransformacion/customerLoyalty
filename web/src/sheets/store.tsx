@@ -19,7 +19,7 @@ import { Beans } from "../motion/beans";
 import { LivingPhoto } from "../motion/living-photo";
 import { Product } from "../motion/product";
 import { Glass } from "../ui/glass";
-import { FORMAT_CUTS, heroOf, LangSwitch, lineLabel, PACK_PROFILES, ProductCard } from "./minimal";
+import { CityChevron, FORMAT_CUTS, heroOf, LangSwitch, lineLabel, PACK_PROFILES, ProductCard } from "./minimal";
 
 import "./store.css";
 
@@ -39,6 +39,7 @@ type Props = {
   query: string;
   onQuery: (text: string) => void;
   onSearching: (on: boolean) => void;
+  onCity?: () => void;
 };
 
 /**
@@ -47,7 +48,7 @@ type Props = {
  * on the page one after another with its hero and its cards four or five across, and
  * the search field and the hearts sit in the bar. Same paper, type, cards and glass.
  */
-export function Store({ chapters, catalog, copy, money, lang, setLang, favorites, onToggleFavorite, favoritesOpen, onFavoritesOpen, query, onQuery, onSearching }: Props) {
+export function Store({ chapters, catalog, copy, money, lang, setLang, favorites, onToggleFavorite, favoritesOpen, onFavoritesOpen, query, onQuery, onSearching, onCity }: Props) {
   const main = useRef<HTMLElement>(null);
   // the product on view, in the panel across from the rail; the page narrows to make room
   const [opened, setOpened] = useState<Group | null>(null);
@@ -140,15 +141,20 @@ export function Store({ chapters, catalog, copy, money, lang, setLang, favorites
         <button
           className="mn-home"
           onClick={() => {
+            if (onCity) {
+              onCity();
+              return;
+            }
             onQuery("");
             onFavoritesOpen(false);
             main.current?.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          aria-label={copy.book.toCover}
-          data-testid="book-to-cover"
+          aria-label={onCity ? copy.cities.change : copy.book.toCover}
+          data-testid={onCity ? "menu-city" : "book-to-cover"}
         >
           <img src="/chile/brujula-azul.webp" srcSet="/chile/brujula-azul.webp 1x, /chile/brujula-azul@2x.webp 2x" alt="" width={28} height={28} decoding="async" />
           <span className="mn-city">{city}</span>
+          {onCity ? <CityChevron /> : null}
         </button>
         <label className="st-search" data-no-turn="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>

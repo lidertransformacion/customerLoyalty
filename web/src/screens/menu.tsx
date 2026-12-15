@@ -75,6 +75,7 @@ export function MenuScreen() {
   }, [view]);
 
   const onItem = useCallback((item: MenuItem) => navigate(`/item/${item.id}`), [navigate]);
+  const onCity = useCallback(() => navigate("/ciudades"), [navigate]);
   const onChapter = useCallback((target: number) => {
     haptics.select();
     setPage(wide ? target - (target % 2) : target);
@@ -122,7 +123,7 @@ export function MenuScreen() {
     return (
       <Screen testId="menu" className="full">
         <ChileDefs />
-        <MinimalMenu catalog={catalog} copy={copy} money={money} lang={lang} setLang={setLang} onItem={onItem} />
+        <MinimalMenu catalog={catalog} copy={copy} money={money} lang={lang} setLang={setLang} onItem={onItem} onCity={catalog.city.market === "CO" ? onCity : undefined} />
       </Screen>
     );
   }

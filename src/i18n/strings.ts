@@ -348,6 +348,15 @@ export const copy = {
     preparing: "La barra ya lo tiene.",
   },
 
+  cities: {
+    kicker: "La carta",
+    lead: "Elige tu ciudad",
+    size: (chapters: number, products: number) => `${chapters} capítulos · ${products} productos`,
+    current: "Tu carta",
+    open: "Ver la carta",
+    change: "Cambiar de ciudad",
+  },
+
   market: {
     colombia: "Libertario Colombia",
     chile: "Libertario Chile",
