@@ -170,6 +170,53 @@
   text-align: center;
 }
 
+/* ===== the agreements: one button each, in its colour ===== */
+.cm-convenios {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--cm-soft);
+  box-shadow: inset 0 1px 2px rgba(29, 46, 84, 0.12);
+}
+.cm-convenios button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cm-muted);
+}
+.cm-convenios button i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--conv, var(--cm-blue));
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+.cm-convenios button b {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(29, 46, 84, 0.1);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.cm-convenios button.on {
+  background: #fff;
+  color: var(--conv, var(--cm-blue));
+  box-shadow: 0 8px 18px -10px rgba(29, 46, 84, 0.55), inset 0 1px 0 #fff;
+}
+.cm-convenios button.on b {
+  background: var(--conv, var(--cm-blue));
+  color: #fff;
+}
+
 .cm-search {
   margin-left: auto;
   display: flex;
@@ -228,6 +275,8 @@
   width: 100%;
   padding: 14px 14px 13px;
   border-radius: 20px;
+  /* the agreement's colour, as a band along the left edge */
+  border-left: 6px solid var(--conv, transparent);
   background: rgba(255, 255, 255, 0.86);
   box-shadow:
     inset 0 1px 0 #fff,
@@ -320,6 +369,28 @@
 }
 .cm-person em:empty {
   display: none;
+}
+/* the agreement and the order's number inside it today: «1 · Chequeos ejecutivos» */
+.cm-person em.cm-conv {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 11px 3px 4px;
+  background: var(--conv, var(--cm-blue));
+  color: #fff;
+}
+.cm-person em.cm-conv b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--conv, var(--cm-blue));
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .cm-items {
@@ -486,6 +557,14 @@
   padding: 2px 8px;
   font-size: 10.5px;
 }
+.cm-person em.cm-conv {
+  padding: 2px 9px 2px 3px;
+}
+.cm-person em.cm-conv b {
+  min-width: 17px;
+  height: 17px;
+  font-size: 11px;
+}
 .cm-items {
   padding: 7px 9px;
   border-radius: 10px;
@@ -595,6 +674,31 @@
 }
 .cm-row-number small {
   font-family: var(--sans);
+}
+.cm-row-conv {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cm-row-conv i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--conv, var(--cm-blue));
+}
+.cm-row-conv b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--conv, var(--cm-blue));
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .cm-row-products {
   color: #3d4a68;
@@ -858,6 +962,10 @@
   .cm-search {
     width: 100%;
     margin-left: 0;
+  }
+  .cm-convenios {
+    width: 100%;
+    border-radius: 22px;
   }
   .cm-row.head {
     display: none;

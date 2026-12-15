@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { callBoard, cleanOrders, cleanPrinterIp, ordersToPrint, ticketLines, validPrinterIp, type BoardError, type BoardOrder, type Paper, type PrintProblem, type PrintResult } from "../core/comandas";
+import { callBoard, cleanOrders, cleanPrinterIp, convenioStamp, ordersToPrint, ticketLines, validPrinterIp, type BoardError, type BoardOrder, type Paper, type PrintProblem, type PrintResult } from "../core/comandas";
 import { drawTicket, printOnEpson, ticketFontsReady } from "../print/ticket";
 import { ORDERS_URL } from "./sura-url";
 
@@ -35,7 +35,9 @@ function readSession(): Session | null {
 function readPrinter(): Printer {
   const value = readJson(PRINTER_KEY) as Partial<Printer> | null;
   const ip = value && typeof value.ip === "string" ? cleanPrinterIp(value.ip) : "";
-  return { ip: validPrinterIp(ip) ? ip : "", paper: value?.paper === "58" ? "58" : "80", auto: value?.auto !== false };
+  // «print by itself» is off until this device has printed once: a phone that only watches the board takes the bar's
+  // printer address from the sheet, and must not try to print every order and fail
+  return { ip: validPrinterIp(ip) ? ip : "", paper: value?.paper === "58" ? "58" : "80", auto: value?.auto === true };
 }
 
 /**
@@ -127,6 +129,19 @@ export function useComandas(labels: Labels) {
     setOffline(false);
     setLoaded(true);
     setOrders(cleanOrders(answer.orders));
+    // each user is a point of sale with its own printer, kept in the sheet: whoever signs in gets that printer
+    // (`own`: the address is this user's. A user without a printer gets none, whatever this device had before.)
+    const shared = answer.printer as { ip?: unknown; paper?: unknown; own?: unknown } | undefined;
+    if (shared && typeof shared.ip === "string" && (validPrinterIp(cleanPrinterIp(shared.ip)) || (shared.own === true && shared.ip === ""))) {
+      const ip = cleanPrinterIp(shared.ip);
+      const paper: Paper = shared.paper === "58" ? "58" : "80";
+      setPrinterState((current) => {
+        if (current.ip === ip && current.paper === paper) return current;
+        const next = { ...current, ip, paper };
+        writeJson(PRINTER_KEY, next);
+        return next;
+      });
+    }
   }, [call, token]);
 
   // the board keeps itself fresh while it is on screen
@@ -146,10 +161,14 @@ export function useComandas(labels: Labels) {
     };
   }, [token, refresh]);
 
+  // the orders as they are now, for a ticket printed from an older closure (the queue that prints by itself)
+  const latest = useRef<BoardOrder[]>([]);
+  latest.current = orders;
+
   const sendToPrinter = useCallback(
     async (order: BoardOrder, copy: boolean): Promise<PrintResult> => {
       await ticketFontsReady();
-      const result = await printOnEpson(drawTicket(ticketLines(order, labels, copy), printer.paper), printer.ip);
+      const result = await printOnEpson(drawTicket(ticketLines(order, labels, copy, convenioStamp(order, latest.current)), printer.paper), printer.ip);
       setUnprinted((current) => {
         const next = { ...current };
         if (result.ok) delete next[order.number];
@@ -255,14 +274,21 @@ export function useComandas(labels: Labels) {
     [printer.ip, sendToPrinter, call, refresh],
   );
 
-  const setPrinter = useCallback((change: Partial<Printer>) => {
-    setPrinterState((current) => {
-      const next = { ...current, ...change };
-      if (change.ip !== undefined) next.ip = cleanPrinterIp(change.ip);
-      writeJson(PRINTER_KEY, next);
-      return next;
-    });
-  }, []);
+  const setPrinter = useCallback(
+    (change: Partial<Printer>) => {
+      setPrinterState((current) => {
+        const next = { ...current, ...change };
+        if (change.ip !== undefined) next.ip = cleanPrinterIp(change.ip);
+        writeJson(PRINTER_KEY, next);
+        // the address and the paper are the bar's, so they go to the sheet for every device; «print by itself» stays a choice of this one
+        if ((change.ip !== undefined || change.paper !== undefined) && (next.ip !== current.ip || next.paper !== current.paper) && (next.ip === "" || validPrinterIp(next.ip))) {
+          void call({ action: "printer", ip: next.ip, paper: next.paper });
+        }
+        return next;
+      });
+    },
+    [call],
+  );
 
   /** A ticket that says the printer is set, so the bar knows before the first order. */
   const testPrint = useCallback(async (): Promise<PrintResult> => {
@@ -270,7 +296,15 @@ export function useComandas(labels: Labels) {
     const now = new Date().toISOString();
     const sample: BoardOrder = { number: 0, at: now, cedula: "0000000000", name: labels.test, area: "", items: [{ name: labels.test, detail: "", quantity: 1 }], delivered: false, deliveredAt: "", printedAt: "" };
     const result = await printOnEpson(drawTicket(ticketLines(sample, labels, false), printer.paper), printer.ip);
-    if (result.ok) setPaperLow(result.paperLow);
+    if (result.ok) {
+      setPaperLow(result.paperLow);
+      // it printed from here: this is a device of the bar, so new orders print by themselves from now on
+      setPrinterState((current) => {
+        const next = { ...current, auto: true };
+        writeJson(PRINTER_KEY, next);
+        return next;
+      });
+    }
     return result;
   }, [labels, printer.ip, printer.paper]);
 

@@ -35,6 +35,7 @@ function devSuraOrders() {
   type Row = { number: number; at: string; cedula: string; name: string; area: string; items: unknown[]; delivered: boolean; deliveredAt: string; printedAt: string };
   const rows: Row[] = [];
   const TOKEN = "dev-token";
+  let printer = { ip: "", paper: "80" };
   const answer = (body: Record<string, unknown>): Record<string, unknown> => {
     if (body.action === undefined) {
       // one order per ID number a day, as the sheet does
@@ -46,7 +47,11 @@ function devSuraOrders() {
     }
     if (body.action === "login") return body.user === "barra" && body.password === "barra" ? { ok: true, token: TOKEN, name: "Barra Calle 100" } : { ok: false, error: "credenciales" };
     if (body.token !== TOKEN) return { ok: false, error: "sesion" };
-    if (body.action === "list") return { ok: true, orders: rows };
+    if (body.action === "list") return { ok: true, orders: rows, printer: { ...printer, own: true } };
+    if (body.action === "printer") {
+      printer = { ip: String(body.ip ?? ""), paper: body.paper === "58" ? "58" : "80" };
+      return { ok: true, printer };
+    }
     const row = rows.find((entry) => entry.number === Number(body.number));
     if (!row) return { ok: false, error: "no existe" };
     if (body.action === "deliver") Object.assign(row, { delivered: true, deliveredAt: new Date().toISOString() });

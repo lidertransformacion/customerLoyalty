@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isFresh, callBoard, cleanOrders, cleanPrinterIp, dayOf, deliveredOrders, eposJob, minutesWaiting, ordersToPrint, pendingOrders, printerAddress, rasterBase64, readPrinterAnswer, searchOrders, ticketLines, validPrinterIp, type BoardOrder } from "./comandas";
+import { isFresh, callBoard, cleanOrders, cleanPrinterIp, convenioNumbers, convenioOf, conveniosOf, convenioStamp, dayOf, ofConvenio, deliveredOrders, eposJob, minutesWaiting, ordersToPrint, pendingOrders, printerAddress, rasterBase64, readPrinterAnswer, searchOrders, ticketLines, validPrinterIp, type BoardOrder } from "./comandas";
 
 const order = (number: number, change: Partial<BoardOrder> = {}): BoardOrder => ({ number, at: "2026-11-25T12:42:00.000Z", cedula: "1020304050", name: "Ana María Gómez", area: "Chequeos ejecutivos", items: [{ name: "Desayuno completo", detail: "Croissant + Parfait + Latte + Huevos revueltos", quantity: 1 }], delivered: false, deliveredAt: "", printedAt: "", ...change });
 const labels = { house: "LIBERTARIO", client: "Convenio Sura", order: "Pedido", cedula: "C.C.", reprint: "Reimpresión" };
@@ -41,6 +41,50 @@ describe("the bar's board", () => {
   it("prints by itself only what is new, unprinted and not tried here", () => {
     const all = [order(1, { printedAt: "x" }), order(2), order(3), order(4, { delivered: true })];
     expect(ordersToPrint(all, new Set([3])).map((o) => o.number)).toEqual([2]);
+  });
+});
+
+describe("the agreements", () => {
+  const all = [
+    order(10, { area: "Calle 100 · Chequeos ejecutivos" }),
+    order(11, { area: "Calle 100 · Toma de muestras" }),
+    order(12, { area: "Calle 100 · Chequeos ejecutivos" }),
+    order(13, { area: "Usaquén · Toma de muestras", at: "2026-11-26T12:00:00.000Z" }),
+    order(14, { area: "Calle 100 · Chequeos ejecutivos", at: "2026-11-26T12:00:00.000Z" }),
+  ];
+
+  it("names an agreement by its service and gives each its own colour", () => {
+    expect(convenioOf("Calle 100 · Chequeos ejecutivos")).toEqual({ key: "Calle 100 · Chequeos ejecutivos", label: "Chequeos ejecutivos", color: "#1d2e54" });
+    expect(convenioOf("Usaquén · Chequeos ARL").color).not.toBe(convenioOf("Calle 100 · Chequeos ejecutivos").color);
+    expect(convenioOf("Usaquén · Toma de muestras").color).not.toBe(convenioOf("Calle 100 · Toma de muestras").color);
+    expect(convenioOf("Algo nuevo").label).toBe("Algo nuevo");
+    expect(convenioOf("Algo nuevo").color).toBe(convenioOf("Algo nuevo").color);
+    expect(convenioOf("").label).toBe("—");
+  });
+
+  it("lists the agreements present once each, and tells two «Toma de muestras» apart", () => {
+    expect(conveniosOf(all).map((c) => c.label)).toEqual(["Chequeos ejecutivos", "Calle 100 · Toma de muestras", "Usaquén · Toma de muestras"]);
+    expect(conveniosOf([])).toEqual([]);
+    expect(ofConvenio(all, "Calle 100 · Chequeos ejecutivos").map((o) => o.number)).toEqual([10, 12, 14]);
+    expect(ofConvenio(all, null)).toHaveLength(5);
+  });
+
+  it("counts each agreement's orders of the day from one, whatever the global number", () => {
+    const numbers = convenioNumbers(all);
+    expect([10, 11, 12, 13, 14].map((n) => numbers.get(n))).toEqual([1, 1, 2, 1, 1]);
+    expect(convenioStamp(all[2]!, all)).toEqual({ label: "Chequeos ejecutivos", number: 2 });
+    expect(convenioStamp(order(99, { area: "Calle 100 · Chequeos ejecutivos" }), all)).toEqual({ label: "Chequeos ejecutivos", number: 3 });
+    expect(convenioStamp(order(0, { area: "" }), all)).toBeNull();
+  });
+
+  it("prints the agreement on a band above the order number", () => {
+    const lines = ticketLines(order(12), labels, false, { label: "Chequeos ejecutivos" });
+    const texts = lines.map((line) => line.text);
+    expect(lines[0]).toMatchObject({ text: "LIBERTARIO", logo: true });
+    expect(lines.filter((line) => line.band).map((line) => line.text)).toEqual(["CHEQUEOS EJECUTIVOS"]);
+    expect(lines.find((line) => line.text.startsWith("Pedido #12 · "))).toMatchObject({ size: "normal", bold: true });
+    expect(texts).toContain("25 de noviembre de 2026");
+    expect(texts.some((text) => text.includes("N.º") || text.includes("Calle 100"))).toBe(false);
   });
 });
 

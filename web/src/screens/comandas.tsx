@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 
-import { dayOf, deliveredOrders, hourOf, isFresh, minutesWaiting, momentOf, pendingOrders, searchOrders, validPrinterIp, type BoardOrder, type PrintProblem } from "../core/comandas";
+import { convenioNumbers, convenioOf, conveniosOf, dayOf, deliveredOrders, hourOf, isFresh, minutesWaiting, momentOf, ofConvenio, pendingOrders, searchOrders, validPrinterIp, type BoardOrder, type PrintProblem } from "../core/comandas";
 import { useCopy } from "../i18n";
 import { useComandas, type Labels } from "../state/comandas";
 import { Glass } from "../ui/glass";
@@ -69,6 +69,8 @@ export function ComandasScreen() {
   const [tab, setTab] = useState<"new" | "delivered">("new");
   const [query, setQuery] = useState("");
   const [range, setRange] = useState<"today" | "all">("today");
+  // one agreement, or all of them: the buttons come from the orders the board holds
+  const [convenio, setConvenio] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
@@ -88,7 +90,10 @@ export function ComandasScreen() {
   const pending = pendingOrders(board.orders);
   const today = dayOf(now.toISOString());
   const delivered = deliveredOrders(board.orders).filter((order) => range === "all" || dayOf(order.deliveredAt) === today);
-  const shown = searchOrders(tab === "new" ? pending : delivered, query);
+  const convenios = conveniosOf(board.orders);
+  const chosen = convenio && convenios.some((entry) => entry.key === convenio) ? convenio : null;
+  const seq = convenioNumbers(board.orders);
+  const shown = searchOrders(ofConvenio(tab === "new" ? pending : delivered, chosen), query);
   const noticeText = board.notice ? (c.notices as Record<string, string>)[board.notice.code] ?? c.notices["print-other"] : "";
 
   return (
@@ -130,6 +135,23 @@ export function ComandasScreen() {
             <Press className={range === "all" ? "on" : ""} onClick={() => setRange("all")} data-testid="comandas-range-all">{c.all}</Press>
           </div>
         ) : null}
+        {convenios.length > 0 ? (
+          <div className="cm-convenios" role="group" aria-label={c.convenios} data-testid="comandas-convenios">
+            <Press className={chosen === null ? "on" : ""} onClick={() => setConvenio(null)} data-testid="comandas-convenio-all">
+              {c.allConvenios}
+            </Press>
+            {convenios.map((entry) => {
+              const count = ofConvenio(tab === "new" ? pending : delivered, entry.key).length;
+              return (
+                <Press key={entry.key} className={chosen === entry.key ? "on" : ""} style={{ "--conv": entry.color } as CSSProperties} onClick={() => setConvenio(entry.key)} data-testid={`comandas-convenio-${entry.key}`}>
+                  <i aria-hidden="true" />
+                  {entry.label}
+                  <b>{count}</b>
+                </Press>
+              );
+            })}
+          </div>
+        ) : null}
         <label className="cm-search">
           <SearchIcon />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={c.search} aria-label={c.search} enterKeyHint="search" autoComplete="off" data-testid="comandas-search" />
@@ -151,7 +173,7 @@ export function ComandasScreen() {
           <div className="cm-grid">
             <AnimatePresence mode="popLayout" initial={false}>
               {shown.map((order) => (
-                <Ticket key={order.number} order={order} now={now} board={board} failed={board.unprinted[order.number]} />
+                <Ticket key={order.number} order={order} seq={seq.get(order.number) ?? 1} now={now} board={board} failed={board.unprinted[order.number]} />
               ))}
             </AnimatePresence>
           </div>
@@ -166,11 +188,11 @@ export function ComandasScreen() {
               <span />
             </div>
             {shown.map((order) => (
-              <div className="cm-row" key={order.number} data-testid={`comandas-delivered-${order.number}`}>
+              <div className="cm-row" key={order.number} style={{ "--conv": convenioOf(order.area).color } as CSSProperties} data-testid={`comandas-delivered-${order.number}`}>
                 <span className="cm-row-number">#{order.number}<small>{hourOf(order.at)}</small></span>
                 <span>{momentOf(order.deliveredAt)}</span>
                 <span className="cm-row-person"><strong>{order.name || "—"}</strong><small>{c.cedula} {order.cedula}</small></span>
-                <span>{order.area}</span>
+                <span className="cm-row-conv" title={order.area}><i aria-hidden="true" />{convenioOf(order.area).label}<b>{seq.get(order.number) ?? 1}</b></span>
                 <span className="cm-row-products">{order.items.map((item) => `${item.quantity} × ${item.name}${item.detail ? ` (${item.detail})` : ""}`).join(" · ")}</span>
                 <span className="cm-row-actions">
                   <Press className="cm-ghost" onClick={() => void board.reprint(order)} disabled={Boolean(board.busy[order.number])} aria-label={`${c.reprint} #${order.number}`} data-testid={`comandas-reprint-${order.number}`}>
@@ -206,8 +228,9 @@ export function ComandasScreen() {
 
 type Board = ReturnType<typeof useComandas>;
 
-function Ticket({ order, now, board, failed }: { order: BoardOrder; now: Date; board: Board; failed: PrintProblem | undefined }) {
+function Ticket({ order, seq, now, board, failed }: { order: BoardOrder; seq: number; now: Date; board: Board; failed: PrintProblem | undefined }) {
   const c = useCopy().comandas;
+  const convenio = convenioOf(order.area);
   const minutes = minutesWaiting(order, now);
   // a ticket is «new» for its first minute on the board
   const fresh = isFresh(order, now);
@@ -223,7 +246,7 @@ function Ticket({ order, now, board, failed }: { order: BoardOrder; now: Date; b
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
       data-testid={`comandas-ticket-${order.number}`}
     >
-      <Glass strong className={`cm-ticket${fresh ? " fresh" : ""}`}>
+      <Glass strong className={`cm-ticket${fresh ? " fresh" : ""}`} style={{ "--conv": convenio.color } as CSSProperties}>
         {fresh ? <span className="cm-fresh" data-testid={`comandas-fresh-${order.number}`}>{c.fresh}</span> : null}
         <header>
           <span className="cm-number">#{order.number}</span>
@@ -235,7 +258,7 @@ function Ticket({ order, now, board, failed }: { order: BoardOrder; now: Date; b
         <div className="cm-person">
           <strong data-testid={`comandas-name-${order.number}`}>{order.name || "—"}</strong>
           <span>{c.cedula} {order.cedula}</span>
-          <em>{order.area}</em>
+          <em className="cm-conv" data-testid={`comandas-convenio-of-${order.number}`}><b>{seq}</b>{convenio.label}</em>
         </div>
         <Items order={order} />
         <p className={`cm-printed${failed ? " failed" : order.printedAt ? " ok" : ""}`} data-testid={`comandas-printstate-${order.number}`}>
@@ -344,10 +367,20 @@ function PrinterSettings({ board, onDone }: { board: Board; onDone: () => void }
         <span>{c.auto}</span>
         <i aria-hidden="true" />
       </Press>
+      <p className="cm-settings-lead" style={{ marginTop: -10, fontSize: 13 }}>{c.autoHint}</p>
       {result ? (
         <p className={`cm-test ${result === "ok" ? "ok" : "bad"}`} role="status" data-testid="comandas-test-result">
           {result === "ok" ? c.testOk : `${(c.notices as Record<string, string>)[`print-${result}`]}${result === "unreachable" && ready ? ` ${c.certificate(ip.trim())}` : ""}`}
         </p>
+      ) : null}
+      {/* the browser only talks to the printer once its certificate was accepted on this device: one tap opens it */}
+      {ready && result !== "ok" ? (
+        <div className="cm-field">
+          <Press className="cm-ghost wide" onClick={() => window.open(`https://${ip.trim()}`, "_blank", "noopener")} data-testid="comandas-open-printer">
+            {c.openPrinter}
+          </Press>
+          <small>{c.openPrinterHint}</small>
+        </div>
       ) : null}
       <div className="cm-settings-actions">
         <Press className="cm-ghost wide" onClick={() => void test()} disabled={!ready || testing} data-testid="comandas-test">

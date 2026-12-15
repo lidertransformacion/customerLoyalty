@@ -94,6 +94,13 @@ export function hourOf(iso: string, zone = "America/Bogota"): string {
   return new Intl.DateTimeFormat("es-CO", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true }).format(date);
 }
 
+/** The day written out, for the ticket: «15 de diciembre de 2026». */
+export function dateOf(iso: string, zone = "America/Bogota"): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("es-CO", { timeZone: zone, day: "numeric", month: "long", year: "numeric" }).format(date);
+}
+
 /** Day and hour for the history: «25 nov, 7:42 a. m.». */
 export function momentOf(iso: string, zone = "America/Bogota"): string {
   const date = new Date(iso);
@@ -122,20 +129,113 @@ export function ordersToPrint(orders: BoardOrder[], tried: ReadonlySet<number>):
   return pendingOrders(orders).filter((order) => !order.printedAt && !tried.has(order.number));
 }
 
+/* ───────────────────────────── the agreements ───────────────────────────── */
+
+/** A service of the agreement, as the board tells them apart: the orders of one area, with their own colour and count. */
+export type Convenio = { key: string; label: string; color: string };
+
+/** Colours by service; an area none of these names takes one from the tail, always the same for the same name. */
+const CONVENIO_COLORS: [RegExp, string][] = [
+  [/ejecutiv/i, "#1d2e54"],
+  [/ensayo/i, "#6b4c9a"],
+  [/arl\b/i, "#7a4328"],
+  [/usaqu.*muestra/i, "#6f8f4b"],
+  [/muestra/i, "#2f7d6b"],
+];
+const SPARE_COLORS = ["#2e7d8c", "#b0722b", "#9a3f5c", "#4f6d7a"];
+
+/** The agreement an order belongs to, from the area the guest ordered from («Calle 100 · Chequeos ejecutivos»). */
+export function convenioOf(area: string): Convenio {
+  const key = area.trim();
+  const label = key.includes(" · ") ? key.slice(key.indexOf(" · ") + 3).trim() : key;
+  const known = CONVENIO_COLORS.find(([match]) => match.test(key));
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return { key, label: label || "—", color: known ? known[1] : SPARE_COLORS[hash % SPARE_COLORS.length]! };
+}
+
+/**
+ * The agreements present in these orders, each once, in the order they are first seen (lowest order number first).
+ * Two agreements that read the same (both sites have a «Toma de muestras») keep their whole area name as label.
+ */
+export function conveniosOf(orders: BoardOrder[]): Convenio[] {
+  const seen = new Map<string, Convenio>();
+  for (const order of [...orders].sort((a, b) => a.number - b.number)) {
+    const convenio = convenioOf(order.area);
+    if (!convenio.key || seen.has(convenio.key)) continue;
+    seen.set(convenio.key, convenio);
+  }
+  const out = [...seen.values()];
+  const labels = new Map<string, number>();
+  for (const convenio of out) labels.set(convenio.label, (labels.get(convenio.label) ?? 0) + 1);
+  return out.map((convenio) => ((labels.get(convenio.label) ?? 0) > 1 ? { ...convenio, label: convenio.key } : convenio));
+}
+
+/** The orders of one agreement, or all of them when none is chosen. */
+export function ofConvenio(orders: BoardOrder[], key: string | null): BoardOrder[] {
+  return key ? orders.filter((order) => convenioOf(order.area).key === key) : orders;
+}
+
+/**
+ * Each order's number inside its agreement for that day: the global number stays (#11), and beside it the ticket says
+ * it is the first of «Chequeos ejecutivos» today. Counted from what the board holds, by order number, so a day's
+ * orders of one agreement go 1, 2, 3… whatever the other agreements did in between.
+ */
+export function convenioNumbers(orders: BoardOrder[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const counters = new Map<string, number>();
+  for (const order of [...orders].sort((a, b) => a.number - b.number)) {
+    const key = `${convenioOf(order.area).key}|${dayOf(order.at)}`;
+    const next = (counters.get(key) ?? 0) + 1;
+    counters.set(key, next);
+    out.set(order.number, next);
+  }
+  return out;
+}
+
+/** What the printed ticket says about the agreement: its name and the order's number in it today; null without an area. */
+export function convenioStamp(order: BoardOrder, all: BoardOrder[]): { label: string; number: number } | null {
+  if (!order.area.trim()) return null;
+  const number = convenioNumbers(all.some((entry) => entry.number === order.number) ? all : [...all, order]).get(order.number) ?? 1;
+  return { label: convenioOf(order.area).label, number };
+}
+
 /* ───────────────────────────── the ticket ───────────────────────────── */
 
-export type TicketLine = { text: string; size: "small" | "normal" | "big" | "huge"; bold?: boolean; align?: "left" | "center"; rule?: boolean; gap?: number };
+export type TicketLine = {
+  text: string;
+  size: "small" | "normal" | "big" | "huge" | "giant";
+  bold?: boolean;
+  align?: "left" | "center";
+  /** A dashed rule instead of text. */
+  rule?: boolean;
+  /** The house's logo instead of text (the text is what prints if the logo is not in). */
+  logo?: boolean;
+  /** White on a black band, for what the bar must see first. */
+  band?: boolean;
+  /** Letters spaced out, for a small caption. */
+  spaced?: boolean;
+  gap?: number;
+};
 
 /** The ticket of an order, top to bottom. `copy` says it is a reprint. */
-export function ticketLines(order: BoardOrder, labels: { house: string; client: string; order: string; cedula: string; reprint: string }, copy = false): TicketLine[] {
+export function ticketLines(order: BoardOrder, labels: { house: string; client: string; order: string; cedula: string; reprint: string }, copy = false, convenio: { label: string } | null = null): TicketLine[] {
   const lines: TicketLine[] = [
-    { text: labels.house, size: "normal", bold: true, align: "center" },
-    { text: labels.client, size: "small", align: "center" },
-    { text: "", size: "small", rule: true, gap: 10 },
-    { text: `${labels.order} #${order.number}`, size: "huge", bold: true, align: "center", gap: 6 },
-    { text: [hourOf(order.at), order.area].filter(Boolean).join(" · "), size: "small", align: "center" },
-    { text: "", size: "small", rule: true, gap: 10 },
+    { text: labels.house, size: "normal", bold: true, align: "center", logo: true },
+    { text: labels.client.toUpperCase(), size: "small", align: "center", spaced: true, gap: 6 },
+    { text: "", size: "small", rule: true, gap: 12 },
   ];
+  if (convenio) {
+    // the agreement first, on a black band, then the order's number as always
+    // (the agreement's own count of the day is for the board, not the paper)
+    lines.push({ text: convenio.label.toUpperCase(), size: "big", bold: true, align: "center", band: true, gap: 4 });
+    lines.push({ text: `${labels.order} #${order.number} · ${hourOf(order.at)}`, size: "normal", bold: true, align: "center", gap: 8 });
+    lines.push({ text: dateOf(order.at), size: "small", align: "center", gap: 2 });
+  } else {
+    lines.push({ text: `${labels.order} #${order.number}`, size: "huge", bold: true, align: "center", gap: 6 });
+    lines.push({ text: [hourOf(order.at), order.area].filter(Boolean).join(" · "), size: "small", align: "center" });
+  }
+  lines.push({ text: "", size: "small", rule: true, gap: 12 });
   if (order.name) lines.push({ text: order.name, size: "big", bold: true });
   lines.push({ text: `${labels.cedula} ${order.cedula}`, size: "normal", gap: 4 });
   lines.push({ text: "", size: "small", rule: true, gap: 10 });

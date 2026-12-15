@@ -16,7 +16,7 @@
  */
 
 /** Qué versión es esta. La dirección de la aplicación web la devuelve, así se sabe desde fuera cuál quedó publicada. */
-var VERSION = "2026-11-25.6";
+var VERSION = "2026-11-26.2";
 
 var ORDERS = "Cola";
 var LINES = "Pedidos";
@@ -42,8 +42,13 @@ var TICKETS_PER_ROW = 5;
 var TICKET_CHECK_ROW = 4;
 var QUEUE_NUMBER_COLUMN = 21;
 
-/** Hoja «usuarios»: quién puede entrar a la página de comandas. Columnas: usuario, clave, nombre, activo. */
+/**
+ * Hoja «usuarios»: quién puede entrar a la página de comandas. Un usuario es un punto de venta: lleva su clave,
+ * la IP y el papel de SU impresora, y la sede que atiende (como está en «areas»). Con sede, solo ve y solo imprime
+ * los pedidos de esa sede; sin sede los ve todos. Sin IP, no imprime.
+ */
 var USERS = "usuarios";
+var USER = { name: 1, password: 2, label: 3, active: 4, printerIp: 5, printerPaper: 6, site: 7 };
 /** En «Pedidos»: la columna estado_odoo (la llena la automatización) y la columna «pedido» (el número del pedido en «Cola»). */
 var LINE_STATE_COLUMN = 14;
 var LINE_ORDER_COLUMN = 18;
@@ -343,9 +348,13 @@ function onEdit(e) {
 /** Una petición de la página: entrar no pide sesión; lo demás sí. Lo que escribe en las hojas va de a uno. */
 function board(request) {
   if (request.action === "login") return login(request);
-  if (!whoIs(request.token)) return { ok: false, error: "sesion" };
+  var user = whoIs(request.token);
+  if (!user) return { ok: false, error: "sesion" };
   var book = SpreadsheetApp.getActive();
-  if (request.action === "list") return { ok: true, orders: listOrders(book) };
+  var me = users()[user];
+  // cada usuario ve los pedidos de su sede y trae su propia impresora
+  if (request.action === "list") return { ok: true, orders: listOrders(book, me.site), printer: { ip: me.printerIp, paper: me.printerPaper, own: true }, site: me.site };
+  if (request.action === "printer") return savePrinter(book, user, request);
 
   var number = Number(request.number);
   if (!(number >= 1)) return { ok: false, error: "no existe" };
@@ -367,6 +376,41 @@ function board(request) {
   }
 }
 
+/**
+ * Guarda la IP y el papel de la impresora en la fila de ese usuario, en la hoja «usuarios»: cada punto de venta
+ * entra con su usuario y tiene su propia impresora. Un usuario sin IP no imprime.
+ */
+function savePrinter(book, user, request) {
+  var ip = String(request.ip || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").slice(0, 80);
+  if (ip !== "" && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{2,5})?$/i.test(ip)) return { ok: false, error: "ip no válida" };
+  var paper = String(request.paper) === "58" ? "58" : "80";
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    var sheet = usersSheet();
+    var names = sheet.getRange(2, 1, Math.max(1, sheet.getLastRow() - 1), 1).getValues();
+    for (var i = 0; i < names.length; i++) {
+      if (String(names[i][0]).trim().toLowerCase() !== user) continue;
+      sheet.getRange(i + 2, USER.printerIp, 1, 2).setValues([[ip, paper]]);
+      SpreadsheetApp.flush();
+      return { ok: true, printer: { ip: ip, paper: paper, own: true } };
+    }
+    return { ok: false, error: "sesion" };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Qué sede atiende cada área, según la hoja «areas»: { "Calle 100 · Chequeos ejecutivos": "Salud Sura Calle 100" }. */
+function sitesByArea(book) {
+  var out = {};
+  var areas = book.getSheetByName(AREAS);
+  if (!areas || areas.getLastRow() < 2) return out;
+  var rows = areas.getRange(2, 1, areas.getLastRow() - 1, 6).getValues();
+  for (var i = 0; i < rows.length; i++) out[String(rows[i][1])] = String(rows[i][5]).trim();
+  return out;
+}
+
 /** «Cola» con la columna «Impreso»: si la hoja todavía no la tiene, se le agrega. */
 function ordersSheet(book) {
   var sheet = book.getSheetByName(ORDERS);
@@ -379,7 +423,8 @@ function moment(value) {
 }
 
 /** Los pedidos para la página: todos los pendientes y los últimos entregados. Sin precios: la barra no los necesita. */
-function listOrders(book) {
+function listOrders(book, site) {
+  var places = site ? sitesByArea(book) : null;
   var sheet = ordersSheet(book);
   var last = sheet.getLastRow();
   if (last < 2) return [];
@@ -391,6 +436,8 @@ function listOrders(book) {
     if (row[COL.number - 1] === "") continue;
     // una comanda eliminada sigue en «Cola» como Anulado, pero la página no la muestra
     if (row[COL.status - 1] === "Anulado") continue;
+    // otra sede: no es de este punto de venta
+    if (places && places[String(row[COL.area - 1])] !== site) continue;
     var done = row[COL.status - 1] === "Entregado";
     if (done && ++delivered > HISTORY) continue;
     var items = [];
@@ -519,17 +566,31 @@ function hidePasswords(sheet) {
 }
 
 /** Los usuarios activos de la hoja: { usuario: { stored, name } }. */
-function users() {
+/** La hoja «usuarios» con todas sus columnas: si le faltan las de impresora y sede, se le agregan. */
+function usersSheet() {
   var sheet = SpreadsheetApp.getActive().getSheetByName(USERS);
+  if (sheet && sheet.getMaxColumns() < USER.site) sheet.insertColumnsAfter(sheet.getMaxColumns(), USER.site - sheet.getMaxColumns());
+  return sheet;
+}
+
+function users() {
+  var sheet = usersSheet();
   var out = {};
   if (!sheet || sheet.getLastRow() < 2) return out;
   hidePasswords(sheet);
-  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues();
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, USER.site).getValues();
   for (var i = 0; i < rows.length; i++) {
     var user = String(rows[i][0]).trim().toLowerCase();
     var active = rows[i][3];
     if (!user || !rows[i][1] || active === false || /^(no|false|0)$/i.test(String(active).trim())) continue;
-    out[user] = { stored: String(rows[i][1]), name: String(rows[i][2] || user) };
+    var ip = String(rows[i][USER.printerIp - 1]).trim();
+    out[user] = {
+      stored: String(rows[i][1]),
+      name: String(rows[i][2] || user),
+      printerIp: /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{2,5})?$/i.test(ip) ? ip : "",
+      printerPaper: String(rows[i][USER.printerPaper - 1]).trim() === "58" ? "58" : "80",
+      site: String(rows[i][USER.site - 1]).trim(),
+    };
   }
   return out;
 }
