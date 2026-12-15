@@ -1,0 +1,174 @@
+<t t-name="website.menu">
+    <t t-call="website.layout">
+        <div id="wrap" class="oe_structure oe_empty">
+            <style>
+                /* Botones de la carta: azul Libertario, oprimibles, como en la app. */
+                .carta-boton {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    min-height: 48px;
+                    padding: 0 26px;
+                    border-radius: 999px;
+                    background: #1E2D54;
+                    color: #ffffff !important;
+                    font-size: 17px;
+                    font-weight: 600;
+                    letter-spacing: 0.01em;
+                    text-decoration: none !important;
+                    box-shadow: 0 10px 24px -12px rgba(30, 45, 84, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+                    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+                    cursor: pointer;
+                }
+                .carta-boton:hover { background: #26386a; box-shadow: 0 14px 28px -12px rgba(30, 45, 84, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+                .carta-boton:active { transform: scale(0.96); box-shadow: 0 4px 12px -8px rgba(30, 45, 84, 0.7); }
+                .carta-boton svg { width: 18px; height: 18px; flex: none; }
+                .carta-ciudad .card { box-shadow: 0 14px 40px -24px rgba(30, 45, 84, 0.35); }
+                .carta-ciudad h3.card-title { margin-bottom: 14px; }
+
+                /* La carta embebida: oculta hasta que se abre. */
+                #carta-colombia { display: none; width: 100%; border: 0; margin: 0; padding: 0; background: #ffffff; }
+
+                /* Computador: al tocar una ciudad, la carta llena lo que queda debajo del encabezado del sitio. */
+                body.carta-abierta #carta-colombia { display: block; }
+                body.carta-abierta #carta-portada { display: none; }
+                html.carta-abierta, body.carta-abierta { overflow: hidden !important; }
+                body.carta-abierta footer, body.carta-abierta #footer, body.carta-abierta .o_footer,
+                body.carta-abierta #website_cookies_bar, body.carta-abierta .o_livechat_button, body.carta-abierta .o-livechat-root, body.carta-abierta .o_cookies_bar { display: none !important; }
+
+                /* Celular y tableta: la carta completa a pantalla, sin encabezado ni pie del sitio. */
+                @media (max-width: 1023px) {
+                    html, body { overflow: hidden !important; }
+                    #carta-portada, header, #top, .o_header_standard, .o_main_navbar, footer, #footer, .o_footer,
+                    #website_cookies_bar, .o_livechat_button, .o-livechat-root, .o_cookies_bar { display: none !important; }
+                    #carta-colombia {
+                        display: block;
+                        position: fixed;
+                        top: 0;
+                        left: 0;
+                        width: 100vw;
+                        height: 100vh;
+                        height: 100dvh;
+                        z-index: 2147483000;
+                    }
+                }
+            </style>
+
+            <div id="carta-portada">
+                <section class="s_text_block pt40 pb40 o_colored_level" data-snippet="s_text_block" data-name="Texto">
+                    <div class="s_allow_columns container">
+                        <p style="text-align: center;"><a href="https://cuentanos-tu-experiencia.xtracking.co/xtracking/eyJicmFuZCI6ImxpYmVydGFyaW9Db2ZmZSIsInN1cnZleV90eXBlIjoyLCJsZXZlbF83X2lkIjpudWxsLCJwb3NzaWJsZV9zdXJ2ZXkiOm51bGx9" target="_blank" class="btn btn-primary rounded-circle">Califica nuestra experiencia</a></p>
+                    </div>
+                </section>
+                <section class="s_three_columns o_cc o_cc2 o_colored_level pt0 pb4" data-vcss="001" data-snippet="s_three_columns" data-name="Columnas" style="background-image: none;">
+                    <div class="container">
+                        <div class="row d-flex o_grid_mode" data-row-count="8">
+                            <div class="s_col_no_bgcolor o_grid_item g-col-lg-6 g-height-4 col-lg-6 carta-ciudad" style="z-index: 2; grid-area: 1 / 1 / 5 / 7;">
+                                <div class="card text-bg-white h-100 rounded" style="border-radius: 10px !important;">
+                                    <div class="card-body">
+                                        <h3 class="card-title" style="text-align: center;">Menú Bogotá</h3>
+                                        <p class="card-title" style="text-align: center;">
+                                            <a class="carta-boton" href="https://libertario-carta-colombia.pages.dev/?ciudad=bogota" data-ciudad="bogota">Ver la carta <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></a>
+                                            <br/><span style="font-size: 18px;">(English / Español)</span>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="s_col_no_bgcolor o_grid_item g-col-lg-6 g-height-4 col-lg-6 carta-ciudad" style="z-index: 4; grid-area: 1 / 7 / 5 / 13;">
+                                <div class="card text-bg-white h-100 rounded" style="border-radius: 10px !important;">
+                                    <div class="card-body">
+                                        <h3 class="card-title" style="text-align: center;">Menú Medellín</h3>
+                                        <p class="card-title" style="text-align: center;">
+                                            <a class="carta-boton" href="https://libertario-carta-colombia.pages.dev/?ciudad=medellin" data-ciudad="medellin">Ver la carta <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></a>
+                                            <br/><span style="font-size: 18px;">(English / Español)</span>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="s_col_no_bgcolor o_grid_item g-col-lg-6 g-height-4 col-lg-6 carta-ciudad" style="z-index: 3; grid-area: 5 / 4 / 9 / 10;">
+                                <div class="card text-bg-white h-100 rounded" style="border-radius: 10px !important;">
+                                    <div class="card-body">
+                                        <h3 class="card-title" style="text-align: center;">Menú Cartagena</h3>
+                                        <p class="card-title" style="text-align: center;">
+                                            <a class="carta-boton" href="https://libertario-carta-colombia.pages.dev/?ciudad=cartagena" data-ciudad="cartagena">Ver la carta <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></a>
+                                            <br/><span style="font-size: 18px;">(English / Español)</span>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- geolocation: deja que la carta ofrezca la sede mas cercana si el invitado lo permite. -->
+            <iframe id="carta-colombia" title="Carta de Libertario Colombia" allow="geolocation; clipboard-write" loading="eager">Carta de Libertario Colombia</iframe>
+
+            <script>
+                (function () {
+                    var carta = document.getElementById("carta-colombia");
+                    if (!carta) { return; }
+                    // La direccion de la carta. Si cambia (por ejemplo a un dominio propio), solo se cambia esta linea y los href de los tres botones.
+                    var CARTA = "https://libertario-carta-colombia.pages.dev/";
+                    var movil = window.matchMedia("(max-width: 1023px)");
+
+                    // Lo que trae el enlace o el QR pasa a la carta: /menu?ciudad=medellin abre la de Medellin.
+                    function direccion(ciudad) {
+                        var paso = [];
+                        try {
+                            var pedido = new URLSearchParams(window.location.search);
+                            ["ciudad", "sede", "lang"].forEach(function (clave) {
+                                var valor = pedido.get(clave);
+                                if (valor) { paso.push(clave + "=" + encodeURIComponent(valor)); }
+                            });
+                        } catch (error) { /* un navegador viejo: la carta elige la ciudad sola */ }
+                        if (ciudad) { paso.unshift("ciudad=" + ciudad); }
+                        return CARTA + (paso.length ? "?" + paso.join("&amp;") : "");
+                    }
+
+                    // En computador la carta mide exactamente lo que queda de ventana debajo del encabezado del sitio.
+                    function ajustar() {
+                        if (movil.matches) { carta.style.height = ""; return; }
+                        var arriba = carta.getBoundingClientRect().top;
+                        carta.style.height = Math.max(320, window.innerHeight - arriba) + "px";
+                    }
+
+                    function abrir(ciudad, recordar) {
+                        var destino = direccion(ciudad);
+                        if (carta.getAttribute("src") !== destino) { carta.src = destino; }
+                        document.documentElement.classList.add("carta-abierta");
+                        document.body.classList.add("carta-abierta");
+                        if (recordar) { try { history.pushState({ carta: ciudad }, ""); } catch (error) { /* sin historial */ } }
+                        ajustar();
+                        setTimeout(ajustar, 600);
+                    }
+
+                    function cerrar() {
+                        document.documentElement.classList.remove("carta-abierta");
+                        document.body.classList.remove("carta-abierta");
+                    }
+
+                    if (movil.matches) {
+                        // Celular: la carta completa de una vez (ella misma ofrece elegir ciudad).
+                        abrir(null, false);
+                    } else {
+                        // Computador: los botones abren la carta de su ciudad debajo del encabezado; Atras vuelve a las tarjetas.
+                        var botones = document.querySelectorAll("#carta-portada .carta-boton");
+                        Array.prototype.forEach.call(botones, function (boton) {
+                            boton.addEventListener("click", function (evento) {
+                                evento.preventDefault();
+                                abrir(boton.getAttribute("data-ciudad"), true);
+                            });
+                        });
+                        window.addEventListener("popstate", function (evento) {
+                            if (evento.state &amp;&amp; evento.state.carta) { abrir(evento.state.carta, false); } else { cerrar(); }
+                        });
+                    }
+                    window.addEventListener("resize", ajustar);
+                    window.addEventListener("load", ajustar);
+                })();
+            </script>
+        </div>
+    </t>
+</t>
