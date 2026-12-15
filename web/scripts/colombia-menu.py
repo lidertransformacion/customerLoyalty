@@ -32,13 +32,18 @@ MENUS = [
         # Where the coast's print names or describes a section differently.
         "chapters": {
             "co-espresso": ("A base de espresso", "Signature Blend o Single Origin. Bebida vegetal + $4.500.", "Espresso drinks", "Signature Blend or Single Origin. Plant-based milk + $4,500."),
-            "co-matcha": ("Matcha", "Frío o caliente.", "Matcha", "Iced or hot."),
+            # The coast's print puts the four chais and the matcha on one page; the list of the other drinks faces it.
+            "co-matcha": ("Chai y matcha", "Fríos o calientes.", "Chai and matcha", "Iced or hot."),
             "co-signature": ("Bebidas de autor", "Cold brew y sodas de la casa.", "Signature drinks", "House cold brew and sodas."),
+            "co-other": ("Otras bebidas", "Aguas, sodas, infusiones, jugo, kombucha y cerveza.", "Other drinks", "Water, sodas, infusions, juice, kombucha and beer."),
             "co-bakery": ("Pastelería", "Croissants de la casa.", "Pastry", "House croissants."),
             "co-cakes": ("Postres", "Tortas y dulces de la casa.", "Desserts", "House cakes and sweets."),
             "co-sandwiches": ("Sándwiches", "En pan ciabatta artesanal, con chips de papa y dip.", "Sandwiches", "On artisan ciabatta, with potato chips and dip."),
             "co-toast": ("Tostadas", "En pan de masa madre artesanal.", "Toasts", "On artisan sourdough bread."),
         },
+        # The coast's book turns its pages in its own order (Santiago, 2026-12-14); a chapter not listed keeps its place after these.
+        "order": ["co-coffee", "co-filter", "co-espresso", "co-cold", "co-signature", "co-matcha", "co-other",
+                  "co-bowls", "co-toast", "co-sandwiches", "co-eggs", "co-bakery", "co-parfait", "co-cakes", "co-cookies", "co-extras"],
     },
 ]
 
@@ -78,7 +83,7 @@ def chapter_of(category: str) -> str | None:
         return "co-espresso"
     if c.startswith("a base de espresso - frío"):
         return "co-cold"
-    if c.startswith("matcha"):
+    if c.startswith("matcha"):  # Bogotá's Matcha Spirit, and Cartagena's «Matcha y chai»
         return "co-matcha"
     if c.startswith("freedom"):
         return "co-signature"
@@ -291,12 +296,14 @@ def build(menu):
             **({"photo": photo} if photo else {}),
             "nuts": "Contiene Nueces" in notes,
         })
-    order = {chapter[0]: i for i, chapter in enumerate(CHAPTERS)}
+    sequence = list(menu.get("order", []))
+    sequence += [chapter[0] for chapter in CHAPTERS if chapter[0] not in sequence]
+    order = {chapter: i for i, chapter in enumerate(sequence)}
     # stable: the print's order inside a chapter. The CSV lists Esencia and Bruma first; the print (p. 17) opens with Into the Cloud.
     first = {"pistacho-crush": 0, "berry-cloud": 1, "maracuya-sun": 2, "vainilla-mood": 3}
     products.sort(key=lambda p: (order[p["chapter"]], first.get(p["id"], 9) if p["chapter"] == "co-signature" else 0))
     # the chapters this print has, worded as it words them
-    worded = [(c[0], *menu["chapters"].get(c[0], c[1:])) for c in CHAPTERS]
+    worded = [(c[0], *menu["chapters"].get(c[0], c[1:])) for c in sorted(CHAPTERS, key=lambda c: order[c[0]])]
     chapters = [{"id": c[0], "name": c[1], "intro": c[2], "en": [c[3], c[4]]} for c in worded if any(p["chapter"] == c[0] for p in products)]
 
     types = [

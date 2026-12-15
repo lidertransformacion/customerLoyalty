@@ -53,14 +53,14 @@ BY_HAND = {
     ]},
 }
 
-# Cartagena's photographs (cut from its print, slugs ctg-…): the same product keeps its class; its own dishes get one
+# Cartagena's photographs (Drive folder «menu-cartagena», slugs ctg-…): the same product keeps its class; its own dishes get one
 _ctg = lambda names: {f"ctg-{n}" for n in names}
-HOT_FOOD |= _ctg(HOT_FOOD) | {"ctg-cacerola-de-huevos-gratinados", "ctg-huevos-con-pastrami", "ctg-cacerola-de-huevos", "ctg-sandwich-pastrami-de-pavo"}
-WARM |= _ctg(WARM) | {"ctg-croissant-de-mantequilla", "ctg-croissant-de-chocolate-blanco-y-arandanos", "ctg-croissant-de-crema-de-avellanas-y-fresas", "ctg-galleta-red-velvet"}
-FOOD |= _ctg(FOOD) | HOT_FOOD | WARM | {"ctg-bowl-salmon-ahumado", "ctg-bowl-pastrami-de-pavo", "ctg-torta-de-amapola-y-limon", "ctg-torta-de-queso-costeno", "ctg-parfait"}
-HOT |= _ctg(HOT)
+HOT_FOOD |= _ctg(HOT_FOOD) | {"ctg-cacerola-de-huevos-gratinados", "ctg-huevos-con-pastrami", "ctg-cacerola-de-huevos", "ctg-sandwich-pastrami-de-pavo", "ctg-adicion-huevos"}
+WARM |= _ctg(WARM) | {"ctg-croissant-de-mantequilla", "ctg-croissant-de-almendras", "ctg-croissant-de-chocolate-blanco-y-arandanos", "ctg-croissant-de-crema-de-avellanas-y-fresas", "ctg-galleta-red-velvet", "ctg-brownie-de-almendras", "ctg-galleta-de-chocolate"}
+FOOD |= _ctg(FOOD) | HOT_FOOD | WARM | {"ctg-bowl-salmon-ahumado", "ctg-bowl-pastrami-de-pavo", "ctg-torta-de-amapola-y-limon", "ctg-torta-de-queso-costeno", "ctg-parfait", "ctg-bowl-lentejas", "ctg-creme-brulee", "ctg-financier-de-arandanos", "ctg-adicion-pastrami", "ctg-adicion-fruta", "ctg-adicion-queso-mozzarella", "ctg-adicion-queso-crema", "ctg-adicion-yogurt-griego", "ctg-adicion-helado", "ctg-adicion-miel", "ctg-adicion-papas-chips-y-dip"}
+HOT |= _ctg(HOT) | {"ctg-matcha", "ctg-shot-de-espresso"}
 FIZZ |= _ctg(FIZZ)
-COLD |= _ctg(COLD) | FIZZ | {"ctg-alquimia"}
+COLD |= _ctg(COLD) | FIZZ | {"ctg-alquimia", "ctg-cold-brew-en-copa", "ctg-cerveza"}
 
 chile.HOT, chile.FIZZ, chile.COLD = HOT | FILTER, FIZZ, COLD
 chile.SCENE = FILTER - POURING
@@ -245,54 +245,61 @@ for slug in slugs:
 
 # The chapter covers: the same product cut off its ground and framed tighter, so it is measured again on the cover
 # itself (laid on white first: the measuring reads a white ground). What was placed by eye is scaled to the cover.
-COVERS = os.path.join(WEB, "src", "core", "colombia-covers.ts")
-covers = open(COVERS).read()
-cover_of = dict(re.findall(r'"(co-[a-z]+)": "([a-z0-9-]+)"', open(os.path.join(HERE, "colombia-covers.py")).read()))
+# Bogotá's covers and Cartagena's (CITY=cartagena colombia-covers.py) are measured alike, each from its own list.
+COVERS_PY = open(os.path.join(HERE, "colombia-covers.py")).read()
+def cover_list(name):
+    block = COVERS_PY[COVERS_PY.index(f"{name} = {{"):]
+    return dict(re.findall(r'"(co-[a-z]+)": "([a-z0-9-]+)"', block[: block.index("}")]))
 import tempfile
 covered, cover_tiles = 0, []
-for chapter, src in re.findall(r'"(co-[a-z]+)": \{ src: "/menu/co/([^"]+)\.webp"', covers):
-    slug = cover_of.get(chapter)
-    if not slug: continue
-    slug = {"filtrado-competition": "filtrado-competition-v2"}.get(slug, slug)
-    cut = Image.open(os.path.join(PUB, f"{src}@2x.webp")).convert("RGBA")
-    flat = Image.new("RGB", cut.size, (255, 255, 255)); flat.paste(cut, mask=cut.getchannel("A"))
-    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle: flat.save(handle.name); tmp = handle.name
-    # how much larger the product is on its cover than on its studio photograph
-    studio = os.path.join(PUB, f"co-p-{slug}@2x.webp")
-    scale = 1.0
-    if os.path.exists(studio):
-        _, (a0, b0, a1, b1) = subject(studio); _, (c0, d0, c1, d1) = subject(tmp)
-        scale = ((d1 - d0) / flat.height) / ((b1 - b0) / Image.open(studio).height)
-    spec = life(slug, tmp, scale)
-    if spec and slug in BY_HAND and os.path.exists(studio):
-        # what was placed by eye on the studio photograph is carried to the cover: the product is the same picture,
-        # framed tighter, so its corners (found without the soft shadow) give the move and the scale
-        def corners(path):
-            rgb = np.asarray(Image.open(path).convert("RGB")); ys, xs = np.where((255 - rgb.min(axis=2)) > 40)
-            return xs.min() / rgb.shape[1] * 100, ys.min() / rgb.shape[0] * 100, xs.max() / rgb.shape[1] * 100, ys.max() / rgb.shape[0] * 100
-        sx0, sy0, sx1, sy1 = corners(studio); cx0, cy0, cx1, cy1 = corners(tmp)
-        kx, ky = (cx1 - cx0) / (sx1 - sx0), (cy1 - cy0) / (sy1 - sy0)
-        move = lambda p: {"x": round(cx0 + (p["x"] - sx0) * kx, 1), "y": round(cy0 + (p["y"] - sy0) * ky, 1)}
-        spec.pop("steam", None)
-        spec["oozes"] = [{"path": [move(p) for p in run["path"]], "width": round(run["width"] * kx, 1)} for run in BY_HAND[slug].get("oozes", [])]
-    os.unlink(tmp)
-    if not spec: continue
-    covers = write(covers, chapter, spec, r", cutout: true, native: \d+ \}")
-    covered += 1
-    if DEBUG:
-        W, H = flat.size; dr = ImageDraw.Draw(flat)
-        P = lambda p: (p["x"] / 100 * W, p["y"] / 100 * H)
-        for p in spec.get("steam", []): x, y = P(p); dr.ellipse((x - 14, y - 14, x + 14, y + 14), outline=(255, 0, 0), width=5)
-        if "shape" in spec: dr.line([P(p) for p in spec["shape"]] + [P(spec["shape"][0])], fill=(255, 0, 0), width=6)
-        for d in spec.get("drips", []): dr.line((*P(d["from"]), *P(d["to"])), fill=(255, 0, 0), width=7)
-        for run in spec.get("oozes", []): dr.line([P(p) for p in run["path"]], fill=(0, 255, 255), width=8)
-        for p in spec.get("glints", []): x, y = P(p); dr.rectangle((x - 8, y - 8, x + 8, y + 8), fill=(255, 200, 0))
-        if "oozes" in spec: flat.save(DEBUG.replace(".png", "-toast.png"))
-        cover_tiles.append(flat.resize((230, 230)))
-cover_note = " * Their life is measured on each cover and written by scripts/colombia-studio-effects.py: run it after this one."
-if cover_note not in covers:
-    covers = covers.replace(" * Generated: run the script again", cover_note + "\n * Generated: run the script again", 1)
-open(COVERS, "w").write(covers)
+for registry_name, list_name in (("colombia-covers.ts", "COVER_OF"), ("cartagena-covers.ts", "COVER_OF_CTG")):
+    COVERS = os.path.join(WEB, "src", "core", registry_name)
+    if not os.path.exists(COVERS): continue
+    covers = open(COVERS).read()
+    cover_of = cover_list(list_name)
+    for chapter, src in re.findall(r'"(co-[a-z]+)": \{ src: "/menu/co/([^"]+)\.webp"', covers):
+        slug = cover_of.get(chapter)
+        if not slug: continue
+        slug = {"filtrado-competition": "filtrado-competition-v2"}.get(slug, slug)
+        cut = Image.open(os.path.join(PUB, f"{src}@2x.webp")).convert("RGBA")
+        flat = Image.new("RGB", cut.size, (255, 255, 255)); flat.paste(cut, mask=cut.getchannel("A"))
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle: flat.save(handle.name); tmp = handle.name
+        # how much larger the product is on its cover than on its studio photograph
+        studio = os.path.join(PUB, f"co-p-{slug}@2x.webp")
+        scale = 1.0
+        if os.path.exists(studio):
+            _, (a0, b0, a1, b1) = subject(studio); _, (c0, d0, c1, d1) = subject(tmp)
+            scale = ((d1 - d0) / flat.height) / ((b1 - b0) / Image.open(studio).height)
+        spec = life(slug, tmp, scale)
+        if spec and slug in BY_HAND and os.path.exists(studio):
+            # what was placed by eye on the studio photograph is carried to the cover: the product is the same picture,
+            # framed tighter, so its corners (found without the soft shadow) give the move and the scale
+            def corners(path):
+                rgb = np.asarray(Image.open(path).convert("RGB")); ys, xs = np.where((255 - rgb.min(axis=2)) > 40)
+                return xs.min() / rgb.shape[1] * 100, ys.min() / rgb.shape[0] * 100, xs.max() / rgb.shape[1] * 100, ys.max() / rgb.shape[0] * 100
+            sx0, sy0, sx1, sy1 = corners(studio); cx0, cy0, cx1, cy1 = corners(tmp)
+            kx, ky = (cx1 - cx0) / (sx1 - sx0), (cy1 - cy0) / (sy1 - sy0)
+            move = lambda p: {"x": round(cx0 + (p["x"] - sx0) * kx, 1), "y": round(cy0 + (p["y"] - sy0) * ky, 1)}
+            spec.pop("steam", None)
+            spec["oozes"] = [{"path": [move(p) for p in run["path"]], "width": round(run["width"] * kx, 1)} for run in BY_HAND[slug].get("oozes", [])]
+        os.unlink(tmp)
+        if not spec: continue
+        covers = write(covers, chapter, spec, r", cutout: true, native: \d+ \}")
+        covered += 1
+        if DEBUG:
+            W, H = flat.size; dr = ImageDraw.Draw(flat)
+            P = lambda p: (p["x"] / 100 * W, p["y"] / 100 * H)
+            for p in spec.get("steam", []): x, y = P(p); dr.ellipse((x - 14, y - 14, x + 14, y + 14), outline=(255, 0, 0), width=5)
+            if "shape" in spec: dr.line([P(p) for p in spec["shape"]] + [P(spec["shape"][0])], fill=(255, 0, 0), width=6)
+            for d in spec.get("drips", []): dr.line((*P(d["from"]), *P(d["to"])), fill=(255, 0, 0), width=7)
+            for run in spec.get("oozes", []): dr.line([P(p) for p in run["path"]], fill=(0, 255, 255), width=8)
+            for p in spec.get("glints", []): x, y = P(p); dr.rectangle((x - 8, y - 8, x + 8, y + 8), fill=(255, 200, 0))
+            if "oozes" in spec: flat.save(DEBUG.replace(".png", "-toast.png"))
+            cover_tiles.append(flat.resize((230, 230)))
+    cover_note = " * Their life is measured on each cover and written by scripts/colombia-studio-effects.py: run it after this one."
+    if cover_note not in covers:
+        covers = covers.replace(" * Generated: run the script again", cover_note + "\n * Generated: run the script again", 1)
+    open(COVERS, "w").write(covers)
 tiles += cover_tiles
 note = " * Their life (steam, bubbles, condensation, the drip, the light on food) is measured and written by scripts/colombia-studio-effects.py."
 if note not in registry:

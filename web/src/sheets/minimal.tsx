@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 
 import type { MenuItem } from "@/src/data/menu";
 
-import type { Catalog } from "../core/catalog";
+import type { Catalog, CityId } from "../core/catalog";
 import { groupsOf, type Group } from "../core/chile";
 import { CHILE_RECOMMENDED } from "../core/chile-data";
 import { chileKey, coverOf, kindOf, recommendedIn } from "../core/colombia";
@@ -107,8 +107,8 @@ function printPhoto(item: MenuItem) {
 }
 
 /** The chapter's star at the top of its sheet: its cover cut-out, else the first product's print cut, else its photograph. */
-export function heroOf(products: MenuItem[][], chapterId: string) {
-  const cover = coverOf(chapterId);
+export function heroOf(products: MenuItem[][], chapterId: string, cityId?: CityId) {
+  const cover = coverOf(chapterId, cityId);
   if (cover) return cover;
   for (const [first] of products) {
     const print = first ? printPhoto(first) : null;
@@ -161,7 +161,7 @@ export function MinimalMenu({ catalog, copy, money, lang, setLang, onItem }: { c
   }, []);
   const turn = (direction: "forward" | "back") => setCommand({ id: Date.now(), direction });
   // what the index shows first: the bags and the first covers, fetched while the cover holds
-  const warm = useMemo(() => [...Object.values(CHILE_PACKS), ...FORMAT_CUTS.map((key) => photoSpec(key).src), ...chapters.slice(0, 6).map((category) => coverOf(category.id)?.src).filter((src): src is string => !!src)], [chapters]);
+  const warm = useMemo(() => [...Object.values(CHILE_PACKS), ...FORMAT_CUTS.map((key) => photoSpec(key).src), ...chapters.slice(0, 6).map((category) => coverOf(category.id, catalog.city.id)?.src).filter((src): src is string => !!src)], [chapters, catalog.city.id]);
 
   const pages = useMemo(
     () => [
@@ -563,7 +563,7 @@ function IndexSheet({
           <div className="mn-grid" data-testid="chapter-grid">
             {chapters.map((category, i) => {
               const groups = groupsOf(catalog, category.id);
-              const hero = heroOf(groups.map((group) => group.lines), category.id);
+              const hero = heroOf(groups.map((group) => group.lines), category.id, catalog.city.id);
               const coffee = chileKey(category.id) === "cl-coffee";
               const formats = chileKey(category.id) === "cl-formats";
               return (
@@ -627,7 +627,7 @@ function ChapterPage({
 }) {
   const sheet = useRef<HTMLElement>(null);
   const groups = groupsOf(catalog, category.id);
-  const hero = heroOf(groups.map((group) => group.lines), category.id);
+  const hero = heroOf(groups.map((group) => group.lines), category.id, catalog.city.id);
   // four bags across the sheet, overlapping a sixth of their width: 2.72 bags of room is what the row takes
   const bag = Math.round(Math.min(150, (Math.min(window.innerWidth, 600) - 76) / 2.72));
   // the drip trio and the capsule boxes, a little smaller than a bag, the trio wider

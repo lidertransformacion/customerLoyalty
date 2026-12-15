@@ -43,15 +43,6 @@ export const CTG_CHAPTERS: CoChapter[] = [
     ]
   },
   {
-    "id": "co-matcha",
-    "name": "Matcha",
-    "intro": "Frío o caliente.",
-    "en": [
-      "Matcha",
-      "Iced or hot."
-    ]
-  },
-  {
     "id": "co-signature",
     "name": "Bebidas de autor",
     "intro": "Cold brew y sodas de la casa.",
@@ -61,12 +52,48 @@ export const CTG_CHAPTERS: CoChapter[] = [
     ]
   },
   {
+    "id": "co-matcha",
+    "name": "Chai y matcha",
+    "intro": "Fríos o calientes.",
+    "en": [
+      "Chai and matcha",
+      "Iced or hot."
+    ]
+  },
+  {
     "id": "co-other",
     "name": "Otras bebidas",
-    "intro": "Calientes, sodas, chai y fríos.",
+    "intro": "Aguas, sodas, infusiones, jugo, kombucha y cerveza.",
     "en": [
       "Other drinks",
-      "Hot drinks, sodas, chai and cold drinks."
+      "Water, sodas, infusions, juice, kombucha and beer."
+    ]
+  },
+  {
+    "id": "co-bowls",
+    "name": "Bowls",
+    "intro": "Lo mejor de la temporada.",
+    "en": [
+      "Bowls",
+      "The best of the season."
+    ]
+  },
+  {
+    "id": "co-toast",
+    "name": "Tostadas",
+    "intro": "En pan de masa madre artesanal.",
+    "en": [
+      "Toasts",
+      "On artisan sourdough bread."
+    ]
+  },
+  {
+    "id": "co-sandwiches",
+    "name": "Sándwiches",
+    "intro": "En pan ciabatta artesanal, con chips de papa y dip.",
+    "en": [
+      "Sandwiches",
+      "On artisan ciabatta, with potato chips and dip."
     ]
   },
   {
@@ -79,21 +106,21 @@ export const CTG_CHAPTERS: CoChapter[] = [
     ]
   },
   {
-    "id": "co-parfait",
-    "name": "Parfait y granola",
-    "intro": "Yogur griego, fruta y granola.",
-    "en": [
-      "Parfait and granola",
-      "Greek yogurt, fruit and granola."
-    ]
-  },
-  {
     "id": "co-bakery",
     "name": "Pastelería",
     "intro": "Croissants de la casa.",
     "en": [
       "Pastry",
       "House croissants."
+    ]
+  },
+  {
+    "id": "co-parfait",
+    "name": "Parfait y granola",
+    "intro": "Yogur griego, fruta y granola.",
+    "en": [
+      "Parfait and granola",
+      "Greek yogurt, fruit and granola."
     ]
   },
   {
@@ -112,33 +139,6 @@ export const CTG_CHAPTERS: CoChapter[] = [
     "en": [
       "Cookies",
       "Freshly baked."
-    ]
-  },
-  {
-    "id": "co-sandwiches",
-    "name": "Sándwiches",
-    "intro": "En pan ciabatta artesanal, con chips de papa y dip.",
-    "en": [
-      "Sandwiches",
-      "On artisan ciabatta, with potato chips and dip."
-    ]
-  },
-  {
-    "id": "co-toast",
-    "name": "Tostadas",
-    "intro": "En pan de masa madre artesanal.",
-    "en": [
-      "Toasts",
-      "On artisan sourdough bread."
-    ]
-  },
-  {
-    "id": "co-bowls",
-    "name": "Bowls",
-    "intro": "Lo mejor de la temporada.",
-    "en": [
-      "Bowls",
-      "The best of the season."
     ]
   },
   {
@@ -177,7 +177,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 69300
       }
     ],
-    "photo": "paz",
+    "photo": "ctg-paz",
     "nuts": false
   },
   {
@@ -204,7 +204,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 80800
       }
     ],
-    "photo": "libre",
+    "photo": "ctg-libre",
     "nuts": false
   },
   {
@@ -223,7 +223,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 79900
       }
     ],
-    "photo": "impacto",
+    "photo": "ctg-impacto",
     "nuts": false
   },
   {
@@ -250,7 +250,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 110000
       }
     ],
-    "photo": "rock",
+    "photo": "ctg-rock",
     "nuts": false
   },
   {
@@ -269,7 +269,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 95200
       }
     ],
-    "photo": "punk",
+    "photo": "ctg-punk",
     "nuts": false
   },
   {
@@ -288,7 +288,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 115500
       }
     ],
-    "photo": "competition-v2",
+    "photo": "ctg-competition",
     "nuts": false
   },
   {
@@ -505,7 +505,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 9800
       }
     ],
-    "photo": "espresso",
+    "photo": "ctg-espresso",
     "nuts": false
   },
   {
@@ -525,7 +525,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 10900
       }
     ],
-    "photo": "americano",
+    "photo": "ctg-americano",
     "nuts": false
   },
   {
@@ -545,7 +545,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 10800
       }
     ],
-    "photo": "macchiato",
+    "photo": "ctg-macchiato",
     "nuts": false
   },
   {
@@ -565,7 +565,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 14500
       }
     ],
-    "photo": "latte",
+    "photo": "ctg-latte",
     "nuts": false
   },
   {
@@ -585,7 +585,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 14500
       }
     ],
-    "photo": "cappuccino",
+    "photo": "ctg-cappuccino",
     "nuts": false
   },
   {
@@ -605,7 +605,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 13800
       }
     ],
-    "photo": "mocaccino",
+    "photo": "ctg-mocaccino",
     "nuts": false
   },
   {
@@ -625,7 +625,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 13500
       }
     ],
-    "photo": "flat-white",
+    "photo": "ctg-flat-white",
     "nuts": false
   },
   {
@@ -640,7 +640,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 17000
       }
     ],
-    "photo": "affogato",
+    "photo": "ctg-affogato",
     "nuts": false
   },
   {
@@ -685,21 +685,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 15800
       }
     ],
-    "nuts": false
-  },
-  {
-    "id": "matcha",
-    "chapter": "co-matcha",
-    "name": "Matcha",
-    "nameEn": "Matcha",
-    "description": "",
-    "descriptionEn": "",
-    "lines": [
-      {
-        "price": 16500
-      }
-    ],
-    "photo": "matcha-latte",
+    "photo": "ctg-cold-brew-en-copa",
     "nuts": false
   },
   {
@@ -748,38 +734,8 @@ export const CTG_PRODUCTS: CoProduct[] = [
     "nuts": false
   },
   {
-    "id": "chai-tradicional",
-    "chapter": "co-other",
-    "name": "Chai tradicional",
-    "nameEn": "Traditional chai",
-    "description": "",
-    "descriptionEn": "",
-    "lines": [
-      {
-        "price": 13500
-      }
-    ],
-    "photo": "chai-tradicional",
-    "nuts": false
-  },
-  {
-    "id": "chai-chocolate",
-    "chapter": "co-other",
-    "name": "Chai de chocolate",
-    "nameEn": "Chocolate chai",
-    "description": "",
-    "descriptionEn": "",
-    "lines": [
-      {
-        "price": 13500
-      }
-    ],
-    "photo": "chai-chocolate",
-    "nuts": false
-  },
-  {
     "id": "golden-milk",
-    "chapter": "co-other",
+    "chapter": "co-matcha",
     "name": "Chai golden milk",
     "nameEn": "Golden milk chai",
     "description": "",
@@ -789,12 +745,12 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 13500
       }
     ],
-    "photo": "golden-milk",
+    "photo": "ctg-golden-milk",
     "nuts": false
   },
   {
     "id": "carbon-activado",
-    "chapter": "co-other",
+    "chapter": "co-matcha",
     "name": "Chai de carbón activado",
     "nameEn": "Activated charcoal chai",
     "description": "",
@@ -804,7 +760,52 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 13500
       }
     ],
-    "photo": "carbon-activado",
+    "photo": "ctg-carbon-activado",
+    "nuts": false
+  },
+  {
+    "id": "chai-chocolate",
+    "chapter": "co-matcha",
+    "name": "Chai de chocolate",
+    "nameEn": "Chocolate chai",
+    "description": "",
+    "descriptionEn": "",
+    "lines": [
+      {
+        "price": 13500
+      }
+    ],
+    "photo": "ctg-chai-chocolate",
+    "nuts": false
+  },
+  {
+    "id": "matcha",
+    "chapter": "co-matcha",
+    "name": "Matcha",
+    "nameEn": "Matcha",
+    "description": "",
+    "descriptionEn": "",
+    "lines": [
+      {
+        "price": 16500
+      }
+    ],
+    "photo": "ctg-matcha",
+    "nuts": false
+  },
+  {
+    "id": "chai-tradicional",
+    "chapter": "co-matcha",
+    "name": "Chai tradicional",
+    "nameEn": "Traditional chai",
+    "description": "",
+    "descriptionEn": "",
+    "lines": [
+      {
+        "price": 13500
+      }
+    ],
+    "photo": "ctg-chai-tradicional",
     "nuts": false
   },
   {
@@ -954,6 +955,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 15800
       }
     ],
+    "photo": "ctg-cerveza",
     "nuts": false
   },
   {
@@ -968,7 +970,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 13800
       }
     ],
-    "photo": "soda-frutos-rojos",
+    "photo": "ctg-soda-frutos-rojos",
     "nuts": false
   },
   {
@@ -983,339 +985,67 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 13800
       }
     ],
-    "photo": "soda-maracuya",
+    "photo": "ctg-soda-maracuya",
     "nuts": false
   },
   {
-    "id": "cacerola-de-huevos-gratinados",
-    "chapter": "co-eggs",
-    "name": "Cacerola de huevos gratinados",
-    "nameEn": "Baked eggs au gratin",
-    "description": "Al horno con queso mozzarella gratinado y jamón serrano. Acompañados con un croissant.",
-    "descriptionEn": "Baked with melted mozzarella and Serrano ham, served with a croissant.",
-    "pairing": "ESPRESSO PUNK",
+    "id": "bowl-salmon-ahumado",
+    "chapter": "co-bowls",
+    "name": "Bowl de salmón ahumado",
+    "nameEn": "Smoked salmon bowl",
+    "description": "Mix de lechugas frescas, salmón ahumado, tomate cherry, aguacate y mango.",
+    "descriptionEn": "A blend of fresh greens with smoked salmon, cherry tomatoes, avocado, and mango.",
     "lines": [
       {
-        "price": 26800
+        "price": 44500
       }
     ],
-    "photo": "ctg-cacerola-de-huevos-gratinados",
+    "photo": "ctg-bowl-salmon-ahumado",
     "nuts": false
   },
   {
-    "id": "huevos-con-pastrami",
-    "chapter": "co-eggs",
-    "name": "Huevos con pastrami",
-    "nameEn": "Eggs with pastrami",
-    "description": "Al horno con pastrami de pavo, acompañados con pan de masa madre y aguacate.",
-    "descriptionEn": "Oven-baked with turkey pastrami, served with sourdough and fresh avocado.",
-    "pairing": "FILTRADO LIBRE",
+    "id": "bowl-pastrami-de-pavo",
+    "chapter": "co-bowls",
+    "name": "Bowl de pastrami de pavo",
+    "nameEn": "Turkey pastrami bowl",
+    "description": "Quinoa y mix de lechugas frescas, pastrami de pavo, tomate cherry, aguacate, mango y almendras tostadas.",
+    "descriptionEn": "Quinoa with fresh mixed greens, turkey pastrami, cherry tomatoes, avocado, mango, and toasted almonds.",
     "lines": [
       {
-        "price": 25800
+        "price": 36800
       }
     ],
-    "photo": "ctg-huevos-con-pastrami",
-    "nuts": false
-  },
-  {
-    "id": "cacerola-de-huevos",
-    "chapter": "co-eggs",
-    "name": "Cacerola de huevos",
-    "nameEn": "Baked eggs casserole",
-    "description": "Al horno sobre una base de tomate casera, queso crema y hogao, acompañados con una arepa de yuca.",
-    "descriptionEn": "Baked over a base of house-made tomato sauce, cream cheese, and traditional Colombian hogao, served with a yuca arepa.",
-    "pairing": "ESPRESSO PAZ",
-    "lines": [
-      {
-        "price": 22200
-      }
-    ],
-    "photo": "ctg-cacerola-de-huevos",
-    "nuts": false
-  },
-  {
-    "id": "parfait",
-    "chapter": "co-parfait",
-    "name": "Parfait",
-    "nameEn": "Parfait",
-    "description": "Capas de yogurt griego artesanal, fruta de temporada y granola artesanal.",
-    "descriptionEn": "Layers of artisanal Greek yogurt with seasonal fruit and house-made granola.",
-    "lines": [
-      {
-        "price": 19800
-      }
-    ],
-    "photo": "ctg-parfait",
-    "nuts": false
-  },
-  {
-    "id": "bowl-de-granola",
-    "chapter": "co-parfait",
-    "name": "Bowl de granola",
-    "nameEn": "Granola bowl",
-    "description": "Con trozos de chocolate 70% cacao, yogurt griego artesanal y fruta de temporada.",
-    "descriptionEn": "Topped with chunks of 70% dark chocolate, artisanal Greek yogurt, and seasonal fruit.",
-    "lines": [
-      {
-        "price": 27200
-      }
-    ],
-    "photo": "bowl-de-granola",
-    "nuts": false
-  },
-  {
-    "id": "waffle-de-avena",
-    "chapter": "co-parfait",
-    "name": "Waffle de avena",
-    "nameEn": "Oat waffle",
-    "description": "A base de avena y banano, servido con yogurt griego artesanal y fruta de temporada.",
-    "descriptionEn": "Oat and banana base, served with artisanal Greek yogurt and seasonal fruit.",
-    "lines": [
-      {
-        "price": 29500
-      }
-    ],
-    "photo": "waffle-de-avena",
-    "nuts": false
-  },
-  {
-    "id": "croissant-de-mantequilla",
-    "chapter": "co-bakery",
-    "name": "Croissant de mantequilla",
-    "nameEn": "Butter croissant",
-    "description": "",
-    "descriptionEn": "",
-    "lines": [
-      {
-        "price": 10000
-      }
-    ],
-    "photo": "croissant-sencillo",
-    "nuts": false
-  },
-  {
-    "id": "croissant-de-almendras",
-    "chapter": "co-bakery",
-    "name": "Croissant de almendras",
-    "nameEn": "Almond croissant",
-    "description": "",
-    "descriptionEn": "",
-    "lines": [
-      {
-        "price": 15500
-      }
-    ],
-    "photo": "croissant-almendra",
+    "photo": "ctg-bowl-pastrami-de-pavo",
     "nuts": true
   },
   {
-    "id": "croissant-de-chocolate-blanco-y-arandanos",
-    "chapter": "co-bakery",
-    "name": "Croissant de chocolate blanco y arándanos",
-    "nameEn": "White chocolate and blueberry croissant",
-    "description": "",
-    "descriptionEn": "",
+    "id": "bowl-lentejas",
+    "chapter": "co-bowls",
+    "name": "Bowl de lentejas",
+    "nameEn": "Lentil bowl",
+    "description": "Arroz jazmín, lentejas crocantes, mango, maíz, tomate y trozos de aguacate.",
+    "descriptionEn": "Jasmine rice with crispy lentils, mango, corn, tomato, and chunks of avocado.",
     "lines": [
       {
-        "price": 17000
+        "price": 36200
       }
     ],
-    "photo": "ctg-croissant-de-chocolate-blanco-y-arandanos",
+    "photo": "ctg-bowl-lentejas",
     "nuts": false
   },
   {
-    "id": "croissant-de-crema-de-avellanas-y-fresas",
-    "chapter": "co-bakery",
-    "name": "Croissant de crema de avellanas y fresas",
-    "nameEn": "Hazelnut cream and strawberry croissant",
-    "description": "",
-    "descriptionEn": "",
-    "pairing": "FILTRADO IMPACTO",
+    "id": "bowl-pollo",
+    "chapter": "co-bowls",
+    "name": "Bowl de pollo",
+    "nameEn": "Chicken bowl",
+    "description": "Pollo horneado sobre una base de mix de lechugas frescas, acompañado de tomate cherry, maíz tierno, aguacate y un aderezo cremoso de cilantro.",
+    "descriptionEn": "Oven-roasted chicken on fresh mixed greens with cherry tomatoes, sweet corn, avocado, and creamy cilantro dressing.",
     "lines": [
       {
-        "price": 17000
+        "price": 34800
       }
     ],
-    "photo": "ctg-croissant-de-crema-de-avellanas-y-fresas",
-    "nuts": true
-  },
-  {
-    "id": "torta-de-amapola-y-limon",
-    "chapter": "co-cakes",
-    "name": "Torta de amapola y limón",
-    "nameEn": "Lemon poppy seed cake",
-    "description": "Pastel de limón con semillas de amapola.",
-    "descriptionEn": "Lemon cake with poppy seeds.",
-    "lines": [
-      {
-        "price": 15200
-      }
-    ],
-    "photo": "ctg-torta-de-amapola-y-limon",
-    "nuts": false
-  },
-  {
-    "id": "torta-de-zanahoria",
-    "chapter": "co-cakes",
-    "name": "Torta de zanahoria",
-    "nameEn": "Carrot cake",
-    "description": "Torta de zanahoria con glaseado de queso crema.",
-    "descriptionEn": "Carrot cake with cream cheese frosting.",
-    "lines": [
-      {
-        "price": 15500
-      }
-    ],
-    "photo": "torta-de-zanahoria",
-    "nuts": false
-  },
-  {
-    "id": "torta-de-queso-costeno",
-    "chapter": "co-cakes",
-    "name": "Torta de queso costeño con caramelo salado",
-    "nameEn": "Costeño cheese cake with salted caramel",
-    "description": "Torta de queso costeño tradicional con un toque de caramelo salado.",
-    "descriptionEn": "Traditional costeño cheese cake with a hint of salted caramel.",
-    "lines": [
-      {
-        "price": 16200
-      }
-    ],
-    "photo": "ctg-torta-de-queso-costeno",
-    "nuts": false
-  },
-  {
-    "id": "brownie-de-almendras",
-    "chapter": "co-cakes",
-    "name": "Brownie de almendras",
-    "nameEn": "Almond brownie",
-    "description": "Brownie de chocolate con una mezcla de marañón y almendra.",
-    "descriptionEn": "Chocolate brownie with cashews and almonds.",
-    "lines": [
-      {
-        "price": 15200
-      }
-    ],
-    "nuts": true
-  },
-  {
-    "id": "financier-de-arandanos",
-    "chapter": "co-cakes",
-    "name": "Financier de arándanos",
-    "nameEn": "Blueberry financier",
-    "description": "Cake de almendra con arándanos. Libre de gluten.",
-    "descriptionEn": "Almond cake with blueberries. Gluten-free.",
-    "lines": [
-      {
-        "price": 13500
-      }
-    ],
-    "nuts": true
-  },
-  {
-    "id": "creme-brulee",
-    "chapter": "co-cakes",
-    "name": "Crème brûlée",
-    "nameEn": "Crème brûlée",
-    "description": "Base suave de crema de vainilla con azúcar caramelizada.",
-    "descriptionEn": "Smooth vanilla custard base with caramelized sugar.",
-    "lines": [
-      {
-        "price": 16000
-      }
-    ],
-    "nuts": false
-  },
-  {
-    "id": "galleta-red-velvet",
-    "chapter": "co-cookies",
-    "name": "Galleta red velvet",
-    "nameEn": "Red velvet cookie",
-    "description": "",
-    "descriptionEn": "",
-    "lines": [
-      {
-        "price": 13200
-      }
-    ],
-    "photo": "ctg-galleta-red-velvet",
-    "nuts": false
-  },
-  {
-    "id": "galleta-de-chocolate",
-    "chapter": "co-cookies",
-    "name": "Galleta de chocolate",
-    "nameEn": "Chocolate cookie",
-    "description": "",
-    "descriptionEn": "",
-    "lines": [
-      {
-        "price": 13200
-      }
-    ],
-    "nuts": false
-  },
-  {
-    "id": "sandwich-de-croissant",
-    "chapter": "co-sandwiches",
-    "name": "Sándwich de croissant",
-    "nameEn": "Croissant sandwich",
-    "description": "Con jamón serrano, mozzarella de búfala, rúgula fresca y reducción de balsámico.",
-    "descriptionEn": "Topped with Serrano ham, buffalo mozzarella, fresh arugula, and balsamic reduction.",
-    "lines": [
-      {
-        "price": 29800
-      }
-    ],
-    "photo": "ctg-sandwich-de-croissant",
-    "nuts": false
-  },
-  {
-    "id": "sandwich-pollo",
-    "chapter": "co-sandwiches",
-    "name": "Sándwich de pollo",
-    "nameEn": "Chicken sandwich",
-    "description": "Pechuga de pollo horneada, queso mozzarella, aguacate, rúgula y aderezo de cilantro.",
-    "descriptionEn": "Oven-roasted chicken breast with mozzarella, avocado, fresh arugula, and cilantro dressing.",
-    "lines": [
-      {
-        "price": 42500
-      }
-    ],
-    "photo": "ctg-sandwich-pollo",
-    "nuts": false
-  },
-  {
-    "id": "sandwich-quesos",
-    "chapter": "co-sandwiches",
-    "name": "Sándwich de quesos",
-    "nameEn": "Cheese sandwich",
-    "description": "Con tomates horneados y una mezcla cremosa de queso mozzarella y holandés.",
-    "descriptionEn": "Served with roasted tomatoes and a creamy blend of mozzarella and Dutch-style cheese.",
-    "pairing": "AMERICANO PAZ",
-    "lines": [
-      {
-        "price": 33200
-      }
-    ],
-    "photo": "ctg-sandwich-quesos",
-    "nuts": false
-  },
-  {
-    "id": "sandwich-pastrami-de-pavo",
-    "chapter": "co-sandwiches",
-    "name": "Sándwich de pastrami de pavo",
-    "nameEn": "Turkey pastrami sandwich",
-    "description": "Pastrami de pavo, queso mozzarella, tomates horneados y aguacate.",
-    "descriptionEn": "Turkey pastrami with mozzarella, roasted tomatoes, and avocado.",
-    "pairing": "FILTRADO ROCK",
-    "lines": [
-      {
-        "price": 35800
-      }
-    ],
-    "photo": "ctg-sandwich-pastrami-de-pavo",
+    "photo": "ctg-bowl-pollo",
     "nuts": false
   },
   {
@@ -1383,63 +1113,339 @@ export const CTG_PRODUCTS: CoProduct[] = [
     "nuts": false
   },
   {
-    "id": "bowl-salmon-ahumado",
-    "chapter": "co-bowls",
-    "name": "Bowl de salmón ahumado",
-    "nameEn": "Smoked salmon bowl",
-    "description": "Mix de lechugas frescas, salmón ahumado, tomate cherry, aguacate y mango.",
-    "descriptionEn": "A blend of fresh greens with smoked salmon, cherry tomatoes, avocado, and mango.",
+    "id": "sandwich-de-croissant",
+    "chapter": "co-sandwiches",
+    "name": "Sándwich de croissant",
+    "nameEn": "Croissant sandwich",
+    "description": "Con jamón serrano, mozzarella de búfala, rúgula fresca y reducción de balsámico.",
+    "descriptionEn": "Topped with Serrano ham, buffalo mozzarella, fresh arugula, and balsamic reduction.",
     "lines": [
       {
-        "price": 44500
+        "price": 29800
       }
     ],
-    "photo": "ctg-bowl-salmon-ahumado",
+    "photo": "ctg-sandwich-de-croissant",
     "nuts": false
   },
   {
-    "id": "bowl-pastrami-de-pavo",
-    "chapter": "co-bowls",
-    "name": "Bowl de pastrami de pavo",
-    "nameEn": "Turkey pastrami bowl",
-    "description": "Quinoa y mix de lechugas frescas, pastrami de pavo, tomate cherry, aguacate, mango y almendras tostadas.",
-    "descriptionEn": "Quinoa with fresh mixed greens, turkey pastrami, cherry tomatoes, avocado, mango, and toasted almonds.",
+    "id": "sandwich-pollo",
+    "chapter": "co-sandwiches",
+    "name": "Sándwich de pollo",
+    "nameEn": "Chicken sandwich",
+    "description": "Pechuga de pollo horneada, queso mozzarella, aguacate, rúgula y aderezo de cilantro.",
+    "descriptionEn": "Oven-roasted chicken breast with mozzarella, avocado, fresh arugula, and cilantro dressing.",
     "lines": [
       {
-        "price": 36800
+        "price": 42500
       }
     ],
-    "photo": "ctg-bowl-pastrami-de-pavo",
+    "photo": "ctg-sandwich-pollo",
+    "nuts": false
+  },
+  {
+    "id": "sandwich-quesos",
+    "chapter": "co-sandwiches",
+    "name": "Sándwich de quesos",
+    "nameEn": "Cheese sandwich",
+    "description": "Con tomates horneados y una mezcla cremosa de queso mozzarella y holandés.",
+    "descriptionEn": "Served with roasted tomatoes and a creamy blend of mozzarella and Dutch-style cheese.",
+    "pairing": "AMERICANO PAZ",
+    "lines": [
+      {
+        "price": 33200
+      }
+    ],
+    "photo": "ctg-sandwich-quesos",
+    "nuts": false
+  },
+  {
+    "id": "sandwich-pastrami-de-pavo",
+    "chapter": "co-sandwiches",
+    "name": "Sándwich de pastrami de pavo",
+    "nameEn": "Turkey pastrami sandwich",
+    "description": "Pastrami de pavo, queso mozzarella, tomates horneados y aguacate.",
+    "descriptionEn": "Turkey pastrami with mozzarella, roasted tomatoes, and avocado.",
+    "pairing": "FILTRADO ROCK",
+    "lines": [
+      {
+        "price": 35800
+      }
+    ],
+    "photo": "ctg-sandwich-pastrami-de-pavo",
+    "nuts": false
+  },
+  {
+    "id": "cacerola-de-huevos-gratinados",
+    "chapter": "co-eggs",
+    "name": "Cacerola de huevos gratinados",
+    "nameEn": "Baked eggs au gratin",
+    "description": "Al horno con queso mozzarella gratinado y jamón serrano. Acompañados con un croissant.",
+    "descriptionEn": "Baked with melted mozzarella and Serrano ham, served with a croissant.",
+    "pairing": "ESPRESSO PUNK",
+    "lines": [
+      {
+        "price": 26800
+      }
+    ],
+    "photo": "ctg-cacerola-de-huevos-gratinados",
+    "nuts": false
+  },
+  {
+    "id": "huevos-con-pastrami",
+    "chapter": "co-eggs",
+    "name": "Huevos con pastrami",
+    "nameEn": "Eggs with pastrami",
+    "description": "Al horno con pastrami de pavo, acompañados con pan de masa madre y aguacate.",
+    "descriptionEn": "Oven-baked with turkey pastrami, served with sourdough and fresh avocado.",
+    "pairing": "FILTRADO LIBRE",
+    "lines": [
+      {
+        "price": 25800
+      }
+    ],
+    "photo": "ctg-huevos-con-pastrami",
+    "nuts": false
+  },
+  {
+    "id": "cacerola-de-huevos",
+    "chapter": "co-eggs",
+    "name": "Cacerola de huevos",
+    "nameEn": "Baked eggs casserole",
+    "description": "Al horno sobre una base de tomate casera, queso crema y hogao, acompañados con una arepa de yuca.",
+    "descriptionEn": "Baked over a base of house-made tomato sauce, cream cheese, and traditional Colombian hogao, served with a yuca arepa.",
+    "pairing": "ESPRESSO PAZ",
+    "lines": [
+      {
+        "price": 22200
+      }
+    ],
+    "photo": "ctg-cacerola-de-huevos",
+    "nuts": false
+  },
+  {
+    "id": "croissant-de-mantequilla",
+    "chapter": "co-bakery",
+    "name": "Croissant de mantequilla",
+    "nameEn": "Butter croissant",
+    "description": "",
+    "descriptionEn": "",
+    "lines": [
+      {
+        "price": 10000
+      }
+    ],
+    "photo": "ctg-croissant-de-mantequilla",
+    "nuts": false
+  },
+  {
+    "id": "croissant-de-almendras",
+    "chapter": "co-bakery",
+    "name": "Croissant de almendras",
+    "nameEn": "Almond croissant",
+    "description": "",
+    "descriptionEn": "",
+    "lines": [
+      {
+        "price": 15500
+      }
+    ],
+    "photo": "ctg-croissant-de-almendras",
     "nuts": true
   },
   {
-    "id": "bowl-lentejas",
-    "chapter": "co-bowls",
-    "name": "Bowl de lentejas",
-    "nameEn": "Lentil bowl",
-    "description": "Arroz jazmín, lentejas crocantes, mango, maíz, tomate y trozos de aguacate.",
-    "descriptionEn": "Jasmine rice with crispy lentils, mango, corn, tomato, and chunks of avocado.",
+    "id": "croissant-de-chocolate-blanco-y-arandanos",
+    "chapter": "co-bakery",
+    "name": "Croissant de chocolate blanco y arándanos",
+    "nameEn": "White chocolate and blueberry croissant",
+    "description": "",
+    "descriptionEn": "",
     "lines": [
       {
-        "price": 36200
+        "price": 17000
       }
     ],
-    "photo": "bowl-vegetariano",
+    "photo": "ctg-croissant-de-chocolate-blanco-y-arandanos",
     "nuts": false
   },
   {
-    "id": "bowl-pollo",
-    "chapter": "co-bowls",
-    "name": "Bowl de pollo",
-    "nameEn": "Chicken bowl",
-    "description": "Pollo horneado sobre una base de mix de lechugas frescas, acompañado de tomate cherry, maíz tierno, aguacate y un aderezo cremoso de cilantro.",
-    "descriptionEn": "Oven-roasted chicken on fresh mixed greens with cherry tomatoes, sweet corn, avocado, and creamy cilantro dressing.",
+    "id": "croissant-de-crema-de-avellanas-y-fresas",
+    "chapter": "co-bakery",
+    "name": "Croissant de crema de avellanas y fresas",
+    "nameEn": "Hazelnut cream and strawberry croissant",
+    "description": "",
+    "descriptionEn": "",
+    "pairing": "FILTRADO IMPACTO",
     "lines": [
       {
-        "price": 34800
+        "price": 17000
       }
     ],
-    "photo": "ctg-bowl-pollo",
+    "photo": "ctg-croissant-de-crema-de-avellanas-y-fresas",
+    "nuts": true
+  },
+  {
+    "id": "parfait",
+    "chapter": "co-parfait",
+    "name": "Parfait",
+    "nameEn": "Parfait",
+    "description": "Capas de yogurt griego artesanal, fruta de temporada y granola artesanal.",
+    "descriptionEn": "Layers of artisanal Greek yogurt with seasonal fruit and house-made granola.",
+    "lines": [
+      {
+        "price": 19800
+      }
+    ],
+    "photo": "ctg-parfait",
+    "nuts": false
+  },
+  {
+    "id": "bowl-de-granola",
+    "chapter": "co-parfait",
+    "name": "Bowl de granola",
+    "nameEn": "Granola bowl",
+    "description": "Con trozos de chocolate 70% cacao, yogurt griego artesanal y fruta de temporada.",
+    "descriptionEn": "Topped with chunks of 70% dark chocolate, artisanal Greek yogurt, and seasonal fruit.",
+    "lines": [
+      {
+        "price": 27200
+      }
+    ],
+    "photo": "ctg-bowl-de-granola",
+    "nuts": false
+  },
+  {
+    "id": "waffle-de-avena",
+    "chapter": "co-parfait",
+    "name": "Waffle de avena",
+    "nameEn": "Oat waffle",
+    "description": "A base de avena y banano, servido con yogurt griego artesanal y fruta de temporada.",
+    "descriptionEn": "Oat and banana base, served with artisanal Greek yogurt and seasonal fruit.",
+    "lines": [
+      {
+        "price": 29500
+      }
+    ],
+    "photo": "ctg-waffle-de-avena",
+    "nuts": false
+  },
+  {
+    "id": "torta-de-amapola-y-limon",
+    "chapter": "co-cakes",
+    "name": "Torta de amapola y limón",
+    "nameEn": "Lemon poppy seed cake",
+    "description": "Pastel de limón con semillas de amapola.",
+    "descriptionEn": "Lemon cake with poppy seeds.",
+    "lines": [
+      {
+        "price": 15200
+      }
+    ],
+    "photo": "ctg-torta-de-amapola-y-limon",
+    "nuts": false
+  },
+  {
+    "id": "torta-de-zanahoria",
+    "chapter": "co-cakes",
+    "name": "Torta de zanahoria",
+    "nameEn": "Carrot cake",
+    "description": "Torta de zanahoria con glaseado de queso crema.",
+    "descriptionEn": "Carrot cake with cream cheese frosting.",
+    "lines": [
+      {
+        "price": 15500
+      }
+    ],
+    "photo": "ctg-torta-de-zanahoria",
+    "nuts": false
+  },
+  {
+    "id": "torta-de-queso-costeno",
+    "chapter": "co-cakes",
+    "name": "Torta de queso costeño con caramelo salado",
+    "nameEn": "Costeño cheese cake with salted caramel",
+    "description": "Torta de queso costeño tradicional con un toque de caramelo salado.",
+    "descriptionEn": "Traditional costeño cheese cake with a hint of salted caramel.",
+    "lines": [
+      {
+        "price": 16200
+      }
+    ],
+    "photo": "ctg-torta-de-queso-costeno",
+    "nuts": false
+  },
+  {
+    "id": "brownie-de-almendras",
+    "chapter": "co-cakes",
+    "name": "Brownie de almendras",
+    "nameEn": "Almond brownie",
+    "description": "Brownie de chocolate con una mezcla de marañón y almendra.",
+    "descriptionEn": "Chocolate brownie with cashews and almonds.",
+    "lines": [
+      {
+        "price": 15200
+      }
+    ],
+    "photo": "ctg-brownie-de-almendras",
+    "nuts": true
+  },
+  {
+    "id": "financier-de-arandanos",
+    "chapter": "co-cakes",
+    "name": "Financier de arándanos",
+    "nameEn": "Blueberry financier",
+    "description": "Cake de almendra con arándanos. Libre de gluten.",
+    "descriptionEn": "Almond cake with blueberries. Gluten-free.",
+    "lines": [
+      {
+        "price": 13500
+      }
+    ],
+    "photo": "ctg-financier-de-arandanos",
+    "nuts": true
+  },
+  {
+    "id": "creme-brulee",
+    "chapter": "co-cakes",
+    "name": "Crème brûlée",
+    "nameEn": "Crème brûlée",
+    "description": "Base suave de crema de vainilla con azúcar caramelizada.",
+    "descriptionEn": "Smooth vanilla custard base with caramelized sugar.",
+    "lines": [
+      {
+        "price": 16000
+      }
+    ],
+    "photo": "ctg-creme-brulee",
+    "nuts": false
+  },
+  {
+    "id": "galleta-red-velvet",
+    "chapter": "co-cookies",
+    "name": "Galleta red velvet",
+    "nameEn": "Red velvet cookie",
+    "description": "",
+    "descriptionEn": "",
+    "lines": [
+      {
+        "price": 13200
+      }
+    ],
+    "photo": "ctg-galleta-red-velvet",
+    "nuts": false
+  },
+  {
+    "id": "galleta-de-chocolate",
+    "chapter": "co-cookies",
+    "name": "Galleta de chocolate",
+    "nameEn": "Chocolate cookie",
+    "description": "",
+    "descriptionEn": "",
+    "lines": [
+      {
+        "price": 13200
+      }
+    ],
+    "photo": "ctg-galleta-de-chocolate",
     "nuts": false
   },
   {
@@ -1469,6 +1475,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 6000
       }
     ],
+    "photo": "ctg-shot-de-espresso",
     "nuts": false
   },
   {
@@ -1498,6 +1505,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 5800
       }
     ],
+    "photo": "ctg-adicion-huevos",
     "nuts": false
   },
   {
@@ -1557,6 +1565,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 5500
       }
     ],
+    "photo": "ctg-adicion-queso-mozzarella",
     "nuts": false
   },
   {
@@ -1571,6 +1580,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 5000
       }
     ],
+    "photo": "ctg-adicion-queso-crema",
     "nuts": false
   },
   {
@@ -1585,6 +1595,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 10500
       }
     ],
+    "photo": "ctg-adicion-pastrami",
     "nuts": false
   },
   {
@@ -1614,6 +1625,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 8800
       }
     ],
+    "photo": "ctg-adicion-fruta",
     "nuts": false
   },
   {
@@ -1628,6 +1640,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 3000
       }
     ],
+    "photo": "ctg-adicion-miel",
     "nuts": false
   },
   {
@@ -1642,6 +1655,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 5800
       }
     ],
+    "photo": "ctg-adicion-helado",
     "nuts": false
   },
   {
@@ -1656,6 +1670,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 7500
       }
     ],
+    "photo": "ctg-adicion-papas-chips-y-dip",
     "nuts": false
   },
   {
@@ -1670,6 +1685,7 @@ export const CTG_PRODUCTS: CoProduct[] = [
         "price": 5500
       }
     ],
+    "photo": "ctg-adicion-yogurt-griego",
     "nuts": false
   }
 ];

@@ -131,7 +131,7 @@ export function Store({ chapters, catalog, copy, money, lang, setLang, favorites
   );
 
   // the chapter's cover; a chapter without one (Colombian dishes Chile does not serve) shows its sheet's star
-  const thumb = (id: string) => (chileKey(id) === "cl-coffee" ? CHILE_PACKS.PAZ : chileKey(id) === "cl-formats" ? photoSpec("cl-drip").src : coverOf(id)?.src ?? heroOf(groupsOf(catalog, id).map((group) => group.lines), id)?.src);
+  const thumb = (id: string) => (chileKey(id) === "cl-coffee" ? CHILE_PACKS.PAZ : chileKey(id) === "cl-formats" ? photoSpec("cl-drip").src : coverOf(id, catalog.city.id)?.src ?? heroOf(groupsOf(catalog, id).map((group) => group.lines), id, catalog.city.id)?.src);
   const city = catalog.city.name === "Santiago" ? "Santiago de Chile" : catalog.city.name;
 
   return (

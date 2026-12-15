@@ -7,6 +7,7 @@ import { registerCatalog, registerTranslations } from "./catalog";
 import type { PhotoSpec } from "../motion/living-photo";
 import { CTG_CHAPTERS, CTG_PRODUCTS } from "./cartagena-menu";
 import { CHILE_COVERS } from "./chile-covers";
+import { CTG_COVERS } from "./cartagena-covers";
 import { CO_COVERS } from "./colombia-covers";
 import { CO_CHAPTERS, CO_PRODUCTS, type CoChapter, type CoProduct } from "./colombia-menu";
 import { baseName } from "./lines";
@@ -63,9 +64,12 @@ export function chileKey(chapterId: string): string {
  */
 const SHARED_COVERS = new Set(["co-filter", "co-espresso", "co-matcha", "co-other", "co-extras"]);
 
-/** The cover of a chapter: the Colombian cut when it has one, else the Chile cover it shares, else none. */
-export function coverOf(chapterId: string): PhotoSpec | undefined {
-  return CO_COVERS[chapterId] ?? CHILE_COVERS[coverKey(chapterId)];
+/**
+ * The cover of a chapter: Cartagena's own cut when the city is Cartagena and it has one (a product the
+ * capital's cover does not serve there), else the Colombian cut, else the Chile cover it shares, else none.
+ */
+export function coverOf(chapterId: string, cityId?: CityId): PhotoSpec | undefined {
+  return (cityId === "cartagena" ? CTG_COVERS[chapterId] : undefined) ?? CO_COVERS[chapterId] ?? CHILE_COVERS[coverKey(chapterId)];
 }
 
 export function coverKey(chapterId: string): string {

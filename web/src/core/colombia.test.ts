@@ -112,11 +112,12 @@ describe("Cartagena serves its own print (menu_ctg_2026.pdf)", () => {
     expect(new Set(CTG_PRODUCTS.map((p) => p.id)).size).toBe(CTG_PRODUCTS.length);
   });
 
-  it("shows its own print's photographs, the capital's only for the same plate, and speaks English", () => {
-    expect(line("cartagena", "ctg-bowl-lentejas")!.studio).toBe("co-p-bowl-vegetariano");
+  it("shows its own studio photographs, the capital's only for a plate it did not shoot, and speaks English", () => {
+    expect(line("cartagena", "ctg-bowl-lentejas")!.studio).toBe("co-p-ctg-bowl-lentejas");
+    expect(line("cartagena", "ctg-chocolate")!.studio).toBe("co-p-chocolate");
     expect(line("cartagena", "ctg-bowl-pastrami-de-pavo")!.studio).toBe("co-p-ctg-bowl-pastrami-de-pavo");
     expect(line("cartagena", "ctg-tostada-salmon")!.studio).toBe("co-p-ctg-tostada-salmon");
-    expect(line("cartagena", "ctg-cerveza")!.studio).toBeUndefined();
+    expect(line("cartagena", "ctg-cerveza")!.studio).toBe("co-p-ctg-cerveza");
     const en = translateCatalog(catalogFor("cartagena"), "en");
     expect(groupsOf(en, "co-bowls").find((group) => group.id === "ctg-bowl-lentejas")!.lines[0]!.name).toBe("Lentil bowl");
     expect(en.categories.find((chapter) => chapter.id === "co-signature")!.name).toBe("Signature drinks");

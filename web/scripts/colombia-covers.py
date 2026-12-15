@@ -5,7 +5,9 @@ public/menu/co/co-cover-<chapter>-<VER>.webp (480 px) and @2x (1100 px), listed 
 The index floats it on the chapter card; the chapter sheet opens with it.
 
 Usage, from web/:  python scripts/colombia-covers.py <folder with the studio PNGs>
-Environment: VER (default v1), PREVIEW=1 (writes the cuts to print/covers-co/ on grey, publishes nothing).
+Environment: VER (default v2), PREVIEW=1 (writes the cuts to print/covers-co/ on grey, publishes nothing),
+CITY=cartagena (Cartagena's own covers, cut from its studio photographs «ctg-<slug>.png»: published as
+co-cover-ctg-<chapter>-<VER>.webp and listed in src/core/cartagena-covers.ts; a chapter missing there keeps the Bogotá cover).
 Needs Python 3.12 with "rembg[cpu]", opencv-python-headless and Pillow.
 A replaced cover gets a new VER: the phones keep the old file 90 days under its old name.
 """
@@ -19,7 +21,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.dirname(HERE)
 OUT = os.path.join(WEB, "public", "menu", "co")
 WORK = os.path.join(WEB, "print", "covers-co")
-REGISTRY = os.path.join(WEB, "src", "core", "colombia-covers.ts")
+CITY = os.environ.get("CITY", "bogota")
+REGISTRY = os.path.join(WEB, "src", "core", "cartagena-covers.ts" if CITY == "cartagena" else "colombia-covers.ts")
 VER = os.environ.get("VER", "v2")
 PREVIEW = os.environ.get("PREVIEW") == "1"
 
@@ -44,8 +47,31 @@ COVER_OF = {
     "co-extras": "adicion-tocineta",
 }
 
+# Cartagena stands its chapters on its own photographs (Drive folder «menu-cartagena»): the Bogotá cover shows a product it
+# does not serve (strawberry matcha, pistacho crush, huevos turcos, French toast…) or one it photographed itself. Filter coffee
+# and cold espresso keep the Bogotá cover: the same product, not photographed in Cartagena.
+COVER_OF_CTG = {
+    "co-espresso": "ctg-cappuccino",
+    "co-matcha": "ctg-matcha",
+    "co-signature": "ctg-lumina",
+    "co-eggs": "ctg-cacerola-de-huevos-gratinados",
+    "co-parfait": "ctg-parfait",
+    "co-bakery": "ctg-croissant-de-almendras",
+    "co-cakes": "ctg-torta-de-zanahoria",
+    "co-cookies": "ctg-galleta-red-velvet",
+    "co-sandwiches": "ctg-sandwich-pollo",
+    "co-toast": "ctg-tostada-salmon",
+    "co-bowls": "ctg-bowl-salmon-ahumado",
+    "co-other": "ctg-soda-frutos-rojos",
+    "co-extras": "ctg-shot-de-espresso",
+}
+if CITY == "cartagena":
+    COVER_OF = COVER_OF_CTG
+PREFIX = "co-cover-ctg-" if CITY == "cartagena" else "co-cover-"
+CONST = "CTG_COVERS" if CITY == "cartagena" else "CO_COVERS"
+
 # Round plates whose rim is almost white: the edge cut bites the rim, so the plate is an ellipse fitted to its lower arc.
-ELLIPSE = {"co-toast"}
+ELLIPSE = set() if CITY == "cartagena" else {"co-toast"}
 
 # Chapters without a product photograph: a cut from the chapter's own photograph, glasses only (no plate, the ground is grey).
 FROM_PHOTO: dict[str, str] = {}
@@ -98,11 +124,11 @@ def main(source: str) -> None:
             print("preview", chapter, slug, piece.size)
             continue
         native = min(1100, piece.width)
-        for name, width, quality in ((f"co-cover-{chapter}-{VER}@2x.webp", 1100, 85), (f"co-cover-{chapter}-{VER}.webp", 480, 80)):
+        for name, width, quality in ((f"{PREFIX}{chapter}-{VER}@2x.webp", 1100, 85), (f"{PREFIX}{chapter}-{VER}.webp", 480, 80)):
             width = min(width, piece.width)
             out = piece.resize((width, round(piece.height * width / piece.width)), Image.LANCZOS)
             out.save(os.path.join(OUT, name), "WEBP", quality=quality, alpha_quality=100, method=6)
-        entries.append(f'  "{chapter}": {{ src: "/menu/co/co-cover-{chapter}-{VER}.webp", mood: "still", cutout: true, native: {native} }},')
+        entries.append(f'  "{chapter}": {{ src: "/menu/co/{PREFIX}{chapter}-{VER}.webp", mood: "still", cutout: true, native: {native} }},')
         print("cover", chapter, "from", slug)
     if PREVIEW:
         return
@@ -110,10 +136,12 @@ def main(source: str) -> None:
         'import type { PhotoSpec } from "../motion/living-photo";',
         "",
         "/**",
+        " * Chapter covers of the Cartagena menu, cut off their ground with their plate (CITY=cartagena scripts/colombia-covers.py)."
+        if CITY == "cartagena" else
         " * Chapter covers of the Colombian menu, cut off their ground with their plate (scripts/colombia-covers.py).",
         " * Generated: run the script again (with a new VER) rather than editing this file.",
         " */",
-        "export const CO_COVERS: Record<string, PhotoSpec> = {",
+        f"export const {CONST}: Record<string, PhotoSpec> = {{",
         *entries,
         "};",
         "",
