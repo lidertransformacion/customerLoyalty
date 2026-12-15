@@ -132,6 +132,14 @@ npx wrangler pages deploy dist --project-name libertario-carta --branch main
 
 `public/_redirects` manda toda ruta al `index.html` (SPA) y `functions/api/where.ts` se despliega como Pages Function. Wrangler está instalado como dependencia de desarrollo y usa la sesión de `wrangler login` del equipo.
 
+La carta de Colombia con el selector de ciudad (rama `menuCiudades`) vive en un proyecto aparte, `libertario-carta-colombia`, en la misma cuenta, URL `https://libertario-carta-colombia.pages.dev` (creado el 2026-12-15; es la URL que se embebe en la página de Odoo). Se construye con el mercado fijo en Colombia:
+
+```bash
+git checkout menuCiudades
+cd web && npm ci && VITE_APP_MODE=menu VITE_MARKET=CO npm run build
+npx wrangler pages deploy dist --project-name libertario-carta-colombia --branch menuCiudades
+```
+
 ## Despliegue del menú de Chile (AWS EC2, automático)
 
 La rama `menuChile` se publica sola: cada push corre `.github/workflows/deploy-chile-menu.yml`, que instala `web/`, corre las pruebas, construye en modo `menu` con `VITE_MARKET=CL` (el sitio abre la carta de Chile aunque el teléfono sea de otro país; `?pais=` y lo elegido antes siguen mandando) y copia `dist/` por rsync sobre SSH al servidor. Si faltan el secreto o las variables de abajo, el workflow construye y prueba pero no publica (lo avisa en el resumen de la corrida).
