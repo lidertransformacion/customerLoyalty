@@ -1,9 +1,11 @@
 import {
   ORDER_CANCEL_REASONS,
   ORDER_MODES,
+  ORDER_PAYMENTS,
   PRINTER_PAPERS,
   type CancelOrderRequest,
   type CreateOrderRequest,
+  type OrderPaymentSandboxRequest,
   type OrdersBoardQuery,
   type PrintOrderRequest,
   type SetStorePrinterRequest,
@@ -69,8 +71,12 @@ export const createOrderBody: z.ZodType<CreateOrderRequest> = z.strictObject({
     .refine((value) => (ORDER_PICKUP_MINUTES as readonly number[]).includes(value), { message: "invalid" })
     .nullable()
     .optional(),
+  // schema 18: left out means at the till, as every order before it
+  payment: z.enum(ORDER_PAYMENTS).optional(),
   lines: z.array(zLine).min(1).max(ORDER_MAX_LINES),
 });
+
+export const payOrderSandboxBody: z.ZodType<OrderPaymentSandboxRequest> = z.strictObject({ outcome: z.enum(["approved", "declined"]) });
 
 export const boardQuery: z.ZodType<OrdersBoardQuery> = z.strictObject({ range: z.enum(["today", "week"]).optional() });
 

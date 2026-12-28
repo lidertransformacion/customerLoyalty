@@ -243,7 +243,7 @@ describe("the member view", () => {
       stampCount: 0,
       visits: 0,
       lastPurchaseAt: null,
-      canRedeem: false,
+      canRedeem: true,
       redemptionsFrozenUntil: null,
       contacts: [],
       nudges: ["add_contact", "show_cedula_at_counter"],
@@ -254,7 +254,8 @@ describe("the member view", () => {
     expect(view.lastLedgerId).toMatch(/^\d+$/);
     const text = JSON.stringify(view);
     expect(text).not.toContain("1032456789");
-    expect(text).not.toMatch(/password|hash|hmac/i);
+    // 0016: `hasPassword` says whether the account has one; the password itself, its hash and the cedula's hmac never appear
+    expect(text).not.toMatch(/"password|_hash|hash"|hmac/i);
   });
 
   it("level 1 opens redemptions, a counter reset freezes them for a day, and contacts are masked", async () => {
@@ -276,9 +277,9 @@ describe("the member view", () => {
 
     const row = await t.db.selectFrom("members").selectAll().where("id", "=", member.row.id).executeTakeFirstOrThrow();
     expect(rewardViews(row, { now, flags, hasActiveRedemption: false, welcomeAvailable: false })).toEqual([
-      { id: "cappuccino", cost: 300, requiredLevel: 1, available: true, blockedBy: null },
-      { id: "invite", cost: 150, requiredLevel: 1, available: true, blockedBy: null },
-      { id: "bagPaz", cost: 1000, requiredLevel: 2, available: false, blockedBy: "verification_required" },
+      { id: "cappuccino", cost: 300, requiredLevel: 0, available: true, blockedBy: null },
+      { id: "invite", cost: 150, requiredLevel: 0, available: true, blockedBy: null },
+      { id: "bagPaz", cost: 1000, requiredLevel: 1, available: false, blockedBy: "insufficient" },
     ]);
     // schema 12: the welcome leads the list while the member has not received it; free, level 0
     expect(rewardViews({ ...row, verification_level: 0, cerezas: 0 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: true })[0]).toEqual({
@@ -289,8 +290,9 @@ describe("the member view", () => {
       blockedBy: null,
     });
     expect(rewardViews(row, { now, flags, hasActiveRedemption: true, welcomeAvailable: false })[0]?.blockedBy).toBe("hold_active");
-    expect(rewardViews({ ...row, cerezas: 149 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: false }).map((reward) => reward.blockedBy)).toEqual(["insufficient", "insufficient", "verification_required"]);
-    expect(rewardViews({ ...row, verification_level: 0 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: false })[1]?.blockedBy).toBe("verification_required");
+    expect(rewardViews({ ...row, cerezas: 149 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: false }).map((reward) => reward.blockedBy)).toEqual(["insufficient", "insufficient", "insufficient"]);
+    // 0016: a phone-only account (level 0) takes the small rewards; the bag (above 300) waits for the cedula to be seen
+    expect(rewardViews({ ...row, verification_level: 0 }, { now, flags, hasActiveRedemption: false, welcomeAvailable: false }).map((reward) => reward.blockedBy)).toEqual([null, null, "verification_required"]);
     expect(rewardViews(row, { now, flags: { ...flags, redeem: false }, hasActiveRedemption: false, welcomeAvailable: false })[1]?.blockedBy).toBe("feature_off");
 
     const frozenUntil = new Date(now.getTime() + 24 * 3_600_000);

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import type { ContactKind, MemberExport, OptionalConsentPurpose } from "@/src/contract/api";
 import { lealToPoints, PASSWORD_MIN_LENGTH } from "@/src/data/program";
 
+import { cardCode } from "../core/account";
 import { errorText } from "../core/api";
 import { CITIES, type CityId } from "../core/catalog";
 import { CLIENT_VERSION } from "../core/client-version";
@@ -153,7 +154,7 @@ export function SettingsScreen() {
             <span className="serif" aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 26, background: "#fff", display: "grid", placeItems: "center", fontSize: 22, color: "var(--roast)", flexShrink: 0, boxShadow: "0 4px 12px -6px rgba(27,22,18,0.3)" }}>{initialOf(account.name)}</span>
             <div className="grow">
               <div className="serif" style={{ fontSize: 21, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{account.name}</div>
-              <div style={{ fontSize: 13, color: "var(--smoke)", letterSpacing: 0.4, marginTop: 2 }} data-testid="settings-cedula">{words.cedulaLine(account.cedulaMasked)}</div>
+              <div style={{ fontSize: 13, color: "var(--smoke)", letterSpacing: 0.4, marginTop: 2 }} data-testid="settings-cedula">{account.hasCedula ? words.cedulaLine(account.cedulaMasked) : words.phoneLine(cardCode(account))}</div>
               <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                 {account.tier ? (
                   <Press quiet type="button" className="settings-pill roast" onClick={() => navigate("/tarjeta")} data-testid="settings-level">{copy.tiers.card(copy.tiers.names[account.tier.current])}</Press>
@@ -234,7 +235,8 @@ export function SettingsScreen() {
                 />
               );
             })}
-            <Row icon="lock" title={words.password} onClick={() => setPasswordOpen(true)} testId="change-password" />
+            {/* an account whose door is its phone (21-Dec) has no password to change */}
+            {account.hasPassword ? <Row icon="lock" title={words.password} onClick={() => setPasswordOpen(true)} testId="change-password" /> : null}
             {/* Gender and birth year: optional, the member decides. With the switch off, only someone who answered before sees it, to erase. */}
             {showProfileSection(profileOn, profile) ? (
               <Row icon="person" title={words.aboutYou} value={aboutValue} valueMuted={aboutState !== "answered"} valueTestId="about-you-value" onClick={() => setAboutOpen(true)} testId="about-you-row" />
@@ -337,7 +339,10 @@ export function SettingsScreen() {
         open={contactKind !== null}
         onClose={() => setContactKind(null)}
         {...(contactKind ? { only: contactKind } : {})}
-        {...(account && contactKind ? { current: contactOf(account.contacts, contactKind), onRemove: onRemoveContact, removing: saving } : {})}
+        // 0016: the phone of an account without a password is its door: it can be changed, not removed
+        {...(account && contactKind
+          ? { current: contactOf(account.contacts, contactKind), ...(contactKind === "phone" && !account.hasPassword ? {} : { onRemove: onRemoveContact }), removing: saving }
+          : {})}
       />
       <PasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <ProfileDetailsSheet open={profileOpen} onClose={() => setProfileOpen(false)} />

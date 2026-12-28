@@ -10,6 +10,7 @@ import type { AppContext } from "../../src/http/context";
 import type { IdentityProvider } from "../../src/identity/types";
 import type { PaymentProvider } from "../../src/payments/types";
 import type { PassSenders } from "../../src/passes";
+import type { LoginCodeSender } from "../../src/login-codes";
 import type { PushProvider } from "../../src/push";
 import { createPasswordHasher, type PasswordHasher } from "../../src/lib/password";
 import { sessionCookieName, type SessionKind } from "../../src/lib/session";
@@ -119,6 +120,11 @@ export type TestAppOptions = {
    * fake that records what would have been sent (`test/push/helpers.ts`); none reaches a network.
    */
   push?: PushProvider | null;
+  /**
+   * 21-Dec: the sender of sign-in codes. Default `null` (none: `POST /auth/code` answers 503). A test
+   * of the sign-in by phone passes a fake that records what would have been sent; none reaches a network.
+   */
+  loginCodes?: LoginCodeSender | null;
 };
 
 let clientCounter = 0;
@@ -156,6 +162,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     passSenders: options.passSenders ?? { apns: null, google: null },
     ...(options.identity !== undefined ? { identity: options.identity } : {}),
     push: options.push ?? null,
+    loginCodes: options.loginCodes ?? null,
     // backoff without waiting
     aiSleep: async () => undefined,
     pushSleep: async () => undefined,

@@ -1,4 +1,4 @@
-import type { LoginRequest, PasswordResetConsumeRequest, SignupRequest } from "@/src/contract/api";
+import type { LoginCodeRequest, LoginRequest, LoginWithCodeRequest, PasswordResetConsumeRequest, SignupRequest } from "@/src/contract/api";
 
 import { z, zCedulaInput, zLocale, zName, zPasswordInput, zStoreId } from "../../lib/validate";
 
@@ -25,8 +25,11 @@ const signupConsents = z.strictObject({
 
 export const signupBody = z.strictObject({
   name: zName,
-  cedula: zCedulaInput,
-  password: zPasswordInput,
+  // 21-Dec: the phone is the door; whether it can be one, and whether the cedula and the password
+  // are needed without it, is judged by the handler (each refusal has its own field and code)
+  phone: z.string().min(1).max(40).optional(),
+  cedula: zCedulaInput.optional(),
+  password: zPasswordInput.optional(),
   // judged against `invite_codes` by the handler; an empty field is "none typed"
   inviteCode: z.string().max(64).optional(),
   policyVersion: z.string().min(1).max(64),
@@ -39,6 +42,16 @@ export const loginBody = z.strictObject({
   cedula: zCedulaInput,
   password: zPasswordInput,
 }) satisfies z.ZodType<LoginRequest>;
+
+export const codeRequestBody = z.strictObject({
+  phone: z.string().min(1).max(40),
+}) satisfies z.ZodType<LoginCodeRequest>;
+
+export const codeLoginBody = z.strictObject({
+  phone: z.string().min(1).max(40),
+  // six digits as sent; spaces are tolerated and stripped before hashing
+  code: z.string().min(1).max(16),
+}) satisfies z.ZodType<LoginWithCodeRequest>;
 
 export const resetConsumeBody = z.strictObject({
   cedula: zCedulaInput,

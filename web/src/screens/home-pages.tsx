@@ -7,7 +7,7 @@ import type { MenuItem } from "@/src/data/menu";
 import type { StampFamily } from "@/src/data/rules";
 import { pointsStillNeeded } from "@/src/data/program";
 
-import { clockTime, type Stamp } from "../core/account";
+import { cardCode, clockTime, type Stamp } from "../core/account";
 import { haptics } from "../core/haptics";
 import { PRODUCT_IMAGES } from "../core/photos";
 import { roadFill, stopAt } from "../core/reward-road";
@@ -42,7 +42,7 @@ export function HomePage({ testId, title, note, children, below }: { testId: str
   const navigate = useNavigate();
   return (
     <Screen direction="right" testId={testId}>
-      <div className="scroll with-tabs">
+      <div className="scroll" style={{ paddingBottom: "calc(var(--sab) + 24px)" }}>
         <div className="pad pad-top">
           <Press quiet className="home-back" onClick={() => navigate("/home")} data-testid="home-back">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -110,6 +110,7 @@ export function MyBrujulaScreen() {
   const [flipped, setFlipped] = useState(false);
   const [counterOpen, setCounterOpen] = useCounterOpen();
   const [params, setParams] = useSearchParams();
+  const walletOn = useFlag("wallet");
 
   // `?qr=1`: opened from the card on the phone's home screen, straight to the code for the counter
   useEffect(() => {
@@ -124,7 +125,9 @@ export function MyBrujulaScreen() {
 
   if (!account) return null;
 
-  const tier = account.tier?.current ?? "cafe";
+  // one card for everyone (15-Dec): Café, whatever the server computed; Plata, Oro and Negra wait for their day
+  const tiersOn = false;
+  const tier = tiersOn ? (account.tier?.current ?? "cafe") : "cafe";
   const tierLine = account.tier ? progressLine(account.tier, copy.tiers, money, copy.months) : null;
 
   /** «Mostrar QR»: the card turns over to its code; once it shows, the code opens full screen for the reader. */
@@ -139,7 +142,7 @@ export function MyBrujulaScreen() {
       <div className="home-top" data-testid="my-card">
         <MemberCard
           name={account.name}
-          code={account.cedulaMasked}
+          code={cardCode(account)}
           points={account.points}
           memberSince={date(account.createdAt)}
           label={copy.tiers.names[tier]}
@@ -156,9 +159,9 @@ export function MyBrujulaScreen() {
             haptics.select();
             setFlipped((shown) => !shown);
           }}
-          onLevels={() => navigate("/tarjeta")}
         />
-        {/* the second row, under QR, balance and levels: «Recargar», and two more on their way */}
+        {/* the second row, only while the prepaid balance is on: «Recargar», and two more on their way */}
+        {walletOn ? (
         <div className="quick-actions card-actions-2" role="group" aria-label={copy.topup.button} data-testid="card-actions-2">
           <Press className="quick-action" onClick={() => navigate("/home/recargar")} data-testid="card-go-topup">
             <span className="quick-action-icon" aria-hidden="true">
@@ -203,9 +206,10 @@ export function MyBrujulaScreen() {
             <span className="quick-action-label">{copy.topup.soon}</span>
           </Press>
         </div>
-        {/* the card's compact progress line, to «Tu tarjeta» */}
+        ) : null}
+        {/* the card's compact progress line, to «Tu tarjeta»: only while the four cards are on (one card, 15-Dec) */}
         <div className="home-tier-slot" data-testid="home-tier-slot">
-          {tierLine ? (
+          {tierLine && tiersOn ? (
             <Press quiet type="button" className="home-tier-line" data-tier={tier} onClick={() => navigate("/tarjeta")} data-testid="home-tier-line">
               <span className="home-tier-dot" aria-hidden="true" />
               <span className="grow">{tierLine}</span>
@@ -591,6 +595,21 @@ export function RewardsScreen() {
           <div className="rw-fine">{play.fine}</div>
           <div className="rw-fine" data-testid="no-expiry">{copy.home.noExpiry}</div>
         </div>
+
+        {/* «Viajes al origen» (27-Dec): inside Premios, on its way */}
+        <Glass flat style={{ padding: 16, marginTop: 18, background: "rgba(122,67,40,0.08)", display: "flex", gap: 14, alignItems: "center" }} data-testid="rewards-trips">
+          <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 20, flexShrink: 0, display: "grid", placeItems: "center", background: "#fff", color: "var(--roast)" }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+              <circle cx="12" cy="10" r="2.4" />
+            </svg>
+          </span>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="kicker" style={{ color: "var(--roast)" }}>{play.tripsKicker} · {copy.oneScreen.soonTag}</div>
+            <div className="serif" style={{ fontSize: 19, lineHeight: 1.1, marginTop: 2 }}>{play.tripsTitle}</div>
+            <div style={{ fontSize: 12.5, color: "var(--smoke)", marginTop: 4, lineHeight: 1.4 }}>{play.tripsBody}</div>
+          </div>
+        </Glass>
 
         {/* the prepaid balance, once the house switches it on */}
         {walletOn ? (

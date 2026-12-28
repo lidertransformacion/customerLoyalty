@@ -41,7 +41,18 @@ export function isOpen(topup: Pick<TopupRow, "status">): boolean {
 
 export async function logPaymentEvent(
   ctx: AppContext,
-  input: { topupId: string | null; provider: string; providerRef: string | null; source: PaymentEventSource; status: ProviderStatus | null; signatureOk: boolean | null; raw: unknown; now: Date },
+  input: {
+    topupId: string | null;
+    /** Schema 18: the order payment the word was about (never together with a top-up). */
+    orderPaymentId?: string | null;
+    provider: string;
+    providerRef: string | null;
+    source: PaymentEventSource;
+    status: ProviderStatus | null;
+    signatureOk: boolean | null;
+    raw: unknown;
+    now: Date;
+  },
   trx: Parameters<typeof postWallet>[0] | null = null,
 ): Promise<void> {
   const db = trx ?? ctx.db;
@@ -49,6 +60,7 @@ export async function logPaymentEvent(
     .insertInto("payment_events")
     .values({
       topup_id: input.topupId,
+      order_payment_id: input.orderPaymentId ?? null,
       provider: input.provider,
       provider_ref: input.providerRef ? input.providerRef.slice(0, 128) : null,
       source: input.source,

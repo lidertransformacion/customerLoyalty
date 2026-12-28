@@ -174,11 +174,19 @@ describe("a route behind a flag", () => {
   it("each kill switch of the pilot closes its route", async () => {
     const member = await memberClient(t, (await makeMember(t, { verificationLevel: 1 })).row.id);
     const cashier = await staffClient(t, (await makeStaff(t, { role: "cashier" })).row.id);
+    // `payments` is off on Monday (FLAG_DEFAULTS): the probe below starts with every switch on
+    await setFlag(t, "payments", true);
     const cases: [RouteId, () => Promise<{ status: number; error: { code: string } | null }>][] = [
       ["auth.signup", () => t.client().post("/auth/signup", {})],
       ["me.createRedemption", () => member.post("/me/redemptions", {}, { idempotencyKey: true })],
       ["counter.registerPurchase", () => cashier.post("/counter/purchases", {}, { idempotencyKey: true })],
       ["counter.consumeRedemption", () => cashier.post("/counter/redemptions/consume", {})],
+      // schema 17 (`feedback`, off by default, is covered in test/feedback/products.test.ts)
+      ["bookings.create", () => member.post("/me/bookings", {})],
+      ["bookings.mine", () => member.get("/me/bookings")],
+      // schema 18: paying an order from the phone (no such order: 404, which is past the door)
+      ["orders.pay", () => member.post("/me/orders/7b0d8c3e-2f4a-4c1b-9e6d-5a1f0c2b3d4e/pay", {})],
+      ["orders.payment", () => member.get("/me/orders/7b0d8c3e-2f4a-4c1b-9e6d-5a1f0c2b3d4e/payment")],
     ];
     for (const [id, send] of cases) {
       const flag = (ROUTES[id] as RouteDef).flag;
@@ -245,6 +253,8 @@ describe("maintenance", () => {
       ["passes.appleLog", "passes.appleRegister", "passes.appleUnregister", "passes.hero"],
       // schema 11: an identity provider's notice settles a decision already taken
       ["identity.webhook"],
+      // 0016: the sign-in by phone is a door, like the sign-in by cedula
+      ["auth.codeRequest", "auth.codeLogin"],
     ).sort());
   });
 });

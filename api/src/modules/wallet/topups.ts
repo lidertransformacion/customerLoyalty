@@ -40,8 +40,9 @@ import { openTopup, toppedUpToday, toTopupView, walletView } from "./views";
 /** No 0/O, 1/I/L or U: read aloud to support without doubt. Same alphabet as the database check. */
 const REFERENCE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-export function newReference(): string {
-  let out = "R-";
+/** `R-` for a top-up; `P-` for an order payment (schema 18), so a notice is told apart by its reference. */
+export function newReference(prefix: "R-" | "P-" = "R-"): string {
+  let out: string = prefix;
   for (let index = 0; index < 6; index += 1) out += REFERENCE_ALPHABET[randomInt(REFERENCE_ALPHABET.length)];
   return out;
 }

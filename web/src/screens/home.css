@@ -202,6 +202,44 @@
   line-height: 1;
 }
 
+/* Under the card (27-Dec): three small quiet pills, so the benefits below are the only big buttons. */
+.card-mini-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.mini-action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: rgba(246, 241, 234, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(27, 22, 18, 0.05);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mini-action svg {
+  color: var(--roast);
+  flex-shrink: 0;
+}
+
+.mini-action.on {
+  background: var(--brujula-blue);
+  color: #fff;
+}
+
+.mini-action.on svg {
+  color: #fff;
+}
+
 /* Three actions under the card, like a bank's. */
 .quick-actions {
   display: grid;
@@ -340,10 +378,10 @@
   z-index: 1;
 }
 
-/* One section at a time: tall enough that switching never yanks the page. */
+/* The foot of the one screen (27-Dec: no tall minimum, so the page ends where its content ends). */
 .home-section {
-  min-height: calc(100dvh - 150px);
   padding-top: 24px;
+  padding-bottom: 8px;
 }
 
 /* «Historial»: a statement grouped by day. */
@@ -1318,6 +1356,36 @@
   margin-top: 10px;
 }
 
+/* two actions when there are no levels to show (one card, 15-Dec) */
+.quick-actions.two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+/* Home's benefits: the card's buttons, three a row, two rows */
+.quick-actions.home-benefits {
+  margin-top: 10px;
+}
+
+/* a benefit on its way: the same button, with a small tag; it still answers a tap */
+.quick-action.soon .quick-action-icon {
+  background: rgba(27, 22, 18, 0.05);
+  color: var(--smoke);
+}
+
+.quick-action-soon {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--roast);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 /* «Lleva tu tarjeta en el Wallet» (Mi Brújula). The buttons are placeholders for the official badges. */
 .wp {
   margin-top: 26px;
@@ -1587,4 +1655,54 @@
   border-radius: 32px;
   background: var(--brujula-blue);
   z-index: -1;
+}
+
+/* The order at the bar (27-Dec): a floating button at the foot of Home, over the page, in the house's blue. */
+.home-order-fab {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: calc(var(--sab) + 16px);
+  z-index: 20;
+}
+
+.home-order-fab .glass {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 10px 14px;
+  background: var(--action);
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: 0 14px 32px -12px rgba(30, 45, 84, 0.55);
+  white-space: nowrap;
+}
+
+.home-order-fab .fab-code {
+  font-size: 18px;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.home-order-fab .fab-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-order-fab .fab-text,
+.home-order-fab .fab-status {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-order-fab .fab-text {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.home-order-fab .fab-status {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
 }

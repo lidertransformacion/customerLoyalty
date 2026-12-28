@@ -7,7 +7,8 @@ import type { CheckoutStart, PaymentProvider, ProviderStatusResult, ProviderTopu
 /**
  * The development provider: no money, no network. Starting a top-up (PSE or card) sends the
  * member to the app's own page `/home/recargar/sandbox?topup=<id>`, where they choose what "the
- * bank" answers (`POST /me/wallet/topups/:id/sandbox`). The decision is kept in memory and read
+ * bank" answers (`POST /me/wallet/topups/:id/sandbox`); an order payment (schema 18) names its own
+ * page in `sandboxPage` (`POST /me/orders/:id/pay/sandbox`). The decision is kept in memory and read
  * back by `fetchStatus`, the same path a real provider's poll takes. It sends no webhooks.
  *
  * Refused at boot when NODE_ENV is production (`env.ts`).
@@ -46,7 +47,7 @@ export function createSandboxProvider(): SandboxProvider {
   const start = (topup: ProviderTopup): CheckoutStart => {
     const providerRef = `sbx_${randomUUID()}`;
     decisions.set(providerRef, { amountCop: topup.amountCop, outcome: null });
-    return { providerRef, redirectUrl: sandboxPagePath(topup.id) };
+    return { providerRef, redirectUrl: topup.sandboxPage ?? sandboxPagePath(topup.id) };
   };
 
   return {

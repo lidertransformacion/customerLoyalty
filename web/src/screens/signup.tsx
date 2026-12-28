@@ -2,8 +2,6 @@ import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
-import { PASSWORD_MIN_LENGTH } from "@/src/data/rules";
-
 import { errorText } from "../core/api";
 import { EMPTY_SIGNUP, signupProblems, signupProblemsFromFailure, type SignupField, type SignupForm, type SignupProblems } from "../core/forms";
 import { haptics } from "../core/haptics";
@@ -11,7 +9,7 @@ import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
 import { useConfig } from "../state/config";
 import { Check } from "../ui/check";
-import { Field, PasswordField } from "../ui/field";
+import { Field } from "../ui/field";
 import { Press } from "../ui/press";
 import { BrandLoader } from "../ui/brand-loader";
 import { Screen } from "../ui/screen";
@@ -20,9 +18,10 @@ import { problemText } from "./form-text";
 type Errors = Partial<Record<SignupField, string>>;
 
 /**
- * One screen: who you are (name, cedula, a password), the invitation while Brújula is by
+ * One screen: who you are (first name, surname, mobile), the invitation while Brújula is by
  * invitation, one box that has to be ticked and, under it, the optional ones, unticked.
- * The server decides; what it refuses lands on the field it is about.
+ * No cedula and no password (21-Dec, Felipe): the mobile is the door. The server decides;
+ * what it refuses lands on the field it is about.
  */
 export function SignupScreen() {
   const copy = useCopy();
@@ -53,7 +52,7 @@ export function SignupScreen() {
     setErrors(next);
     haptics.warn();
     // the first thing that is wrong comes into view
-    const first = (["name", "cedula", "password", "inviteCode", "accept"] as const).find((field) => next[field]);
+    const first = (["name", "lastName", "phone", "inviteCode", "accept"] as const).find((field) => next[field]);
     if (first) scroll.current?.querySelector(`[data-field="${first}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
@@ -82,7 +81,7 @@ export function SignupScreen() {
     const onFields = signupProblemsFromFailure(error);
     if (Object.keys(onFields).length > 0) {
       show(onFields, {
-        ...(error.code === "cedula_taken" ? { cedula: copy.errors.cedulaTaken } : {}),
+        ...(error.code === "phone_taken" ? { phone: copy.errors.phoneTaken } : {}),
         ...(error.code === "policy_outdated" ? { accept: copy.errors.policyOutdated } : {}),
         ...(error.code === "invite_required" ? { inviteCode: copy.errors.inviteRequired } : {}),
       });
@@ -116,39 +115,29 @@ export function SignupScreen() {
           <div ref={scroll} className="scroll pad" style={{ paddingBottom: 150 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 8 }}>
               <div data-field="name">
-                <Field label={copy.signup.name} value={form.name} error={errors.name} onChange={(value) => set("name", value)} autoComplete="name" maxLength={90} testId="signup-name" />
+                <Field label={copy.signup.name} value={form.name} error={errors.name} onChange={(value) => set("name", value)} autoComplete="given-name" maxLength={60} testId="signup-name" />
               </div>
-              <div data-field="cedula">
+              <div data-field="lastName">
+                <Field label={copy.auth.lastName} value={form.lastName} error={errors.lastName} onChange={(value) => set("lastName", value)} autoComplete="family-name" maxLength={60} testId="signup-last-name" />
+              </div>
+              <div data-field="phone">
                 <Field
-                  label={copy.auth.cedula}
-                  hint={copy.auth.cedulaHint}
-                  value={form.cedula}
-                  error={errors.cedula}
-                  onChange={(value) => set("cedula", value)}
-                  inputMode="numeric"
-                  autoComplete="username"
+                  label={copy.signup.phone}
+                  hint={copy.auth.phoneHint}
+                  value={form.phone}
+                  error={errors.phone}
+                  onChange={(value) => set("phone", value)}
+                  inputMode="tel"
+                  autoComplete="tel"
                   maxLength={20}
                   plain
-                  testId="signup-cedula"
+                  testId="signup-phone"
                 />
-                {errors.cedula === copy.errors.cedulaTaken ? (
-                  <Press quiet className="chip" style={{ marginTop: 8, background: "var(--cream)" }} onClick={() => navigate("/login")} data-testid="signup-cedula-login">
+                {errors.phone === copy.errors.phoneTaken ? (
+                  <Press quiet className="chip" style={{ marginTop: 8, background: "var(--cream)" }} onClick={() => navigate("/login")} data-testid="signup-phone-login">
                     {copy.auth.login} →
                   </Press>
                 ) : null}
-              </div>
-              <div data-field="password">
-                <PasswordField
-                  label={copy.auth.password}
-                  hint={copy.auth.passwordRules(PASSWORD_MIN_LENGTH)}
-                  value={form.password}
-                  error={errors.password}
-                  onChange={(value) => set("password", value)}
-                  autoComplete="new-password"
-                  showLabel={copy.auth.show}
-                  hideLabel={copy.auth.hide}
-                  testId="signup-password"
-                />
               </div>
               {inviteRequired ? (
                 <div data-field="inviteCode">

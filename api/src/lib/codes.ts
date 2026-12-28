@@ -23,7 +23,14 @@ export function normaliseCode(input: string): string {
   return input.toUpperCase().replace(/[\s-]/g, "");
 }
 
-export type CodePurpose = "password_reset" | "staff_setup";
+export type CodePurpose = "password_reset" | "staff_setup" | "login_code";
+
+/** The six digits sent to a member's phone (21-Dec): digits only, so the phone's keyboard is the numeric one. */
+export function randomDigits(length = 6): string {
+  let code = "";
+  for (let index = 0; index < length; index += 1) code += String(crypto.randomInt(10));
+  return code;
+}
 
 /**
  * HMAC-SHA256 under a key derived for that purpose, so one kind of code never matches another.
@@ -49,6 +56,11 @@ type CodeKeys = { passwordPepper: Buffer };
 /** The stored form of a member's counter reset code (`password_resets.code_hash`). */
 export function resetCodeHash(keys: CodeKeys, code: string): Buffer {
   return hashCode(keys.passwordPepper, "password_reset", code);
+}
+
+/** The stored form of a member's sign-in code (`login_codes.code_hash`, 0016). */
+export function loginCodeHash(keys: CodeKeys, code: string): Buffer {
+  return hashCode(keys.passwordPepper, "login_code", code);
 }
 
 /** The stored form of a staff setup code (`staff_users.setup_code_hash`). */

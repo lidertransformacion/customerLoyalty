@@ -31,7 +31,9 @@ export function requireReceiptRef(input: string, field = "receiptRef"): string {
  * typed or as padded, are the member's cedula: a document number typed in the wrong box must not be
  * kept in clear on the purchase, in the audit log or in a list.
  */
-export function assertReceiptIsNotCedula(key: Buffer, parts: ReceiptParts, member: { cedula_hmac: Buffer }, field = "receiptRef"): void {
+export function assertReceiptIsNotCedula(key: Buffer, parts: ReceiptParts, member: { cedula_hmac: Buffer | null }, field = "receiptRef"): void {
+  // an account without a cedula (0016) has no number to type in the wrong box
+  if (member.cedula_hmac === null) return;
   for (const candidate of [parts.typedDigits, parts.reference]) {
     const digits = normaliseCedula(candidate);
     if (!digits) continue;

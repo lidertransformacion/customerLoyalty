@@ -56,7 +56,7 @@ describe("POST /me/contacts", () => {
   it("keeps one of each kind: a new one replaces the previous, which stays on file as removed", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
-    const first = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234567" });
+    const first = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234568" });
     await browser.post("/me/contacts", { kind: "email", value: "uno@example.com" });
     const second = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "3109998877" });
     expect(second.status).toBe(201);
@@ -76,8 +76,8 @@ describe("POST /me/contacts", () => {
   it("the same value again is the same contact: nothing is replaced, nothing is written", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
-    const first = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234567" });
-    const again = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "300 123 4567" });
+    const first = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234569" });
+    const again = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "300 123 4569" });
     expect(again.status).toBe(201);
     expect(again.body.contact.id).toBe(first.body.contact.id);
     expect(await t.db.selectFrom("member_contacts").select("id").where("member_id", "=", member.row.id).execute()).toHaveLength(1);
@@ -104,6 +104,19 @@ describe("POST /me/contacts", () => {
     expect((await browser.post("/me/contacts", { kind: "fax", value: "+573001234567" })).error).toMatchObject({ code: "validation_failed", fields: { kind: "invalid" } });
     expect((await browser.post("/me/contacts", { kind: "phone" })).error).toMatchObject({ code: "validation_failed", fields: { value: "required" } });
     expect(await liveContacts(member.row.id)).toHaveLength(0);
+  });
+
+  it("0016: a phone that is another account's live contact is 409 phone_taken, and the previous one stays", async () => {
+    const owner = await makeMember(t);
+    expect((await (await memberClient(t, owner.row.id)).post("/me/contacts", { kind: "phone", value: "+573001234571" })).status).toBe(201);
+    const member = await makeMember(t);
+    const browser = await memberClient(t, member.row.id);
+    expect((await browser.post("/me/contacts", { kind: "phone", value: "+573001234572" })).status).toBe(201);
+    const res = await browser.post("/me/contacts", { kind: "phone", value: "300 123 4571" });
+    expect(res.status).toBe(409);
+    expect(res.error?.code).toBe("phone_taken");
+    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual(["+573001234572"]);
+    expect((await liveContacts(owner.row.id)).map((row) => row.value)).toEqual(["+573001234571"]);
   });
 
   it("several at once for one member leave exactly one live contact of that kind", async () => {
@@ -154,10 +167,29 @@ describe("DELETE /me/contacts/:id", () => {
     expect((await browser.post("/me/contacts", { kind: "email", value: "laura@example.com" })).status).toBe(201);
   });
 
+  it("0016: the phone of an account without a password is its door: 403 forbidden phone_is_door, and a new phone can replace it", async () => {
+    const member = await makeMember(t);
+    await t.db.updateTable("members").set({ password_hash: null }).where("id", "=", member.row.id).execute();
+    const browser = await memberClient(t, member.row.id);
+    const added = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "3009990001" });
+    expect(added.status).toBe(201);
+    const refused = await browser.delete(`/me/contacts/${added.body.contact.id}`);
+    expect(refused.status).toBe(403);
+    expect(refused.error).toMatchObject({ code: "forbidden", details: { reason: "phone_is_door" } });
+    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual(["+573009990001"]);
+    // an email is not the door: it goes
+    const email = await browser.post<AddContactResponse>("/me/contacts", { kind: "email", value: "laura.puerta@example.com" });
+    expect((await browser.delete(`/me/contacts/${email.body.contact.id}`)).status).toBe(204);
+    // a new phone replaces the door, so the account is never left without one
+    const replaced = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "3009990002" });
+    expect(replaced.status).toBe(201);
+    expect(replaced.body.member.contacts.map((contact) => contact.masked)).toEqual(["•••• 0002"]);
+  });
+
   it("somebody else's contact is not found, exactly like one that never existed", async () => {
     const owner = await makeMember(t);
     const ownerBrowser = await memberClient(t, owner.row.id);
-    const added = await ownerBrowser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234567" });
+    const added = await ownerBrowser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234570" });
     const other = await memberClient(t, (await makeMember(t)).row.id);
 
     const theirs = await other.delete(`/me/contacts/${added.body.contact.id}`);

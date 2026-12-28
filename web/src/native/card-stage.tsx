@@ -1,3 +1,4 @@
+import { cardCode } from "../core/account";
 import { useEffect, useRef, useState } from "react";
 
 import type { CardBox, CardShape, CardSide } from "@/src/contract/native";
@@ -152,7 +153,7 @@ export function CardStage() {
               amount={<span className="tier-back__number">{account.points.toLocaleString("es-CO")}</span>}
               unit={copy.home.pointsLabel}
               name={account.name}
-              cedula={account.cedulaMasked}
+              cedula={cardCode(account)}
               since={copy.homeSections.memberSince(date(account.createdAt))}
               action={flip}
               qr={

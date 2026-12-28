@@ -58,7 +58,8 @@ describe("POST /auth/signup", () => {
       lastPurchaseAt: null,
       locale: "es",
       contacts: [],
-      canRedeem: false,
+      // 0016: a new account can take the small rewards at once; the bag waits for the cedula
+      canRedeem: true,
       redemptionsFrozenUntil: null,
       activeRedemptionId: null,
     });
@@ -79,10 +80,10 @@ describe("POST /auth/signup", () => {
 
     const row = await t.db.selectFrom("members").selectAll().where("id", "=", view.id).executeTakeFirstOrThrow();
     expect(row.cedula_last4).toBe(cedula.slice(-4));
-    expect(row.cedula_hmac.equals(cedulaHmac(t.env.cedulaHmacKey, cedula))).toBe(true);
+    expect(row.cedula_hmac?.equals(cedulaHmac(t.env.cedulaHmacKey, cedula))).toBe(true);
     expect(row.password_hash).toMatch(/^\$(argon2id|scrypt)\$/);
     // the number itself is nowhere in the row
-    expect(JSON.stringify({ ...row, cedula_hmac: row.cedula_hmac.toString("hex") })).not.toContain(cedula);
+    expect(JSON.stringify({ ...row, cedula_hmac: row.cedula_hmac?.toString("hex") })).not.toContain(cedula);
 
     const consents = await t.db.selectFrom("consents").selectAll().where("member_id", "=", view.id).execute();
     expect(consents.map((consent) => consent.purpose).sort()).toEqual(["adult", "data_treatment", "terms"]);
@@ -370,7 +371,7 @@ describe("POST /auth/signup", () => {
     expect((await t.client().post("/auth/signup", form)).error?.code).toBe("cedula_taken");
     const logs = t.logText();
     const audit = JSON.stringify(await t.db.selectFrom("audit_log").selectAll().execute());
-    for (const secret of [cedula, "Nombre Muy Privado", form.password]) {
+    for (const secret of [cedula, "Nombre Muy Privado", form.password ?? ""]) {
       expect(logs.includes(secret)).toBe(false);
       expect(audit.includes(secret)).toBe(false);
     }

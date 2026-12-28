@@ -1,3 +1,4 @@
+import { sameHmac } from "../../domain/members";
 import { REDEMPTION_VOID_REASONS, REVERSAL_REASONS, type AdminPurchasesQuery, type AdminRedemptionRow, type AdminRedemptionsQuery } from "@/src/contract/api";
 
 import { withMemberLock, type Queryable } from "../../db/tx";
@@ -240,7 +241,7 @@ export function registerPurchaseRoutes(routes: AdminRoutes): void {
         const redemption = await trx.selectFrom("redemptions").selectAll().where("id", "=", params.id).executeTakeFirstOrThrow();
         if (redemption.status !== "consumed") throw apiError("not_found");
         if (redemption.voided_at !== null) throw apiError("already_voided");
-        if (staff.cedulaHmac && staff.cedulaHmac.length === member.cedula_hmac.length && staff.cedulaHmac.equals(member.cedula_hmac)) {
+        if (sameHmac(staff.cedulaHmac ?? null, member.cedula_hmac)) {
           throw apiError("self_redemption_blocked");
         }
         // nor a hand-over of their own: another admin voids it (30-Nov review, N3)

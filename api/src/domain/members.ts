@@ -48,10 +48,32 @@ export async function findMemberById(db: Queryable, memberId: string): Promise<M
   return row ?? null;
 }
 
-/** Does this typed cedula belong to that member? For "cédula vista": the document in hand against the account. */
+/** Does this typed cedula belong to that member? For "cédula vista": the document in hand against the account. An account without a cedula (0016) matches none. */
 export function cedulaMatchesMember(key: Buffer, input: string, member: Pick<MemberRow, "cedula_hmac">, field = "cedula"): boolean {
   const { hmac } = cedulaParts(key, input, field);
-  return hmac.length === member.cedula_hmac.length && hmac.equals(member.cedula_hmac);
+  return sameHmac(hmac, member.cedula_hmac);
+}
+
+/** Two keyed hashes, the second possibly absent (an account without a cedula, 0016). */
+export function sameHmac(a: Buffer | null, b: Buffer | null): boolean {
+  return a !== null && b !== null && a.length === b.length && a.equals(b);
+}
+
+/**
+ * The live account whose live phone contact is this number (E.164), with that contact, or null.
+ * One at most: `member_contacts_phone_identity` (0016). The door of a sign-in by code.
+ */
+export async function findMemberByPhone(db: Queryable, phone: string): Promise<{ member: MemberRow; contact: { id: string } } | null> {
+  const contact = await db
+    .selectFrom("member_contacts")
+    .select(["id", "member_id"])
+    .where("kind", "=", "phone")
+    .where("value", "=", phone)
+    .where("removed_at", "is", null)
+    .executeTakeFirst();
+  if (!contact) return null;
+  const member = await findMemberById(db, contact.member_id);
+  return member ? { member, contact: { id: contact.id } } : null;
 }
 
 /* ------------------------------------------------------------------ */

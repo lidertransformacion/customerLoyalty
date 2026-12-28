@@ -29,7 +29,6 @@ import { BrandLoader } from "./ui/brand-loader";
 import { LensFilter } from "./ui/glass";
 import { Press } from "./ui/press";
 import { Screen } from "./ui/screen";
-import { TabBar } from "./ui/tabbar";
 import { Toast } from "./ui/toast";
 import { LocationAsk } from "./screens/location-ask";
 
@@ -90,6 +89,11 @@ const IdentityResultScreen = lazyScreen(() => import("./screens/identity"), "Ide
 const IdentitySandboxScreen = lazyScreen(() => import("./screens/identity"), "IdentitySandboxScreen");
 const IdentityScreen = lazyScreen(() => import("./screens/identity"), "IdentityScreen");
 const OrderScreen = lazyScreen(() => import("./screens/order"), "OrderScreen");
+const OrderPayScreen = lazyScreen(() => import("./screens/order-pay"), "OrderPayScreen");
+const OrderPaySandboxScreen = lazyScreen(() => import("./screens/order-pay"), "OrderPaySandboxScreen");
+const PedidosScreen = lazyScreen(() => import("./screens/pedidos"), "PedidosScreen");
+const BookingsScreen = lazyScreen(() => import("./screens/bookings"), "BookingsScreen");
+const CreateScreen = lazyScreen(() => import("./screens/create"), "CreateScreen");
 const SettingsScreen = lazyScreen(() => import("./screens/settings"), "SettingsScreen");
 const TasteQuizScreen = lazyScreen(() => import("./screens/taste-quiz"), "TasteQuizScreen");
 const TierPreviewScreen = lazyScreen(() => import("./screens/tier"), "TierPreviewScreen");
@@ -261,7 +265,8 @@ function MemberApp() {
     if (!maintenance) setCarriedOn(false);
   }, [maintenance]);
 
-  const tabbed = ["/home", "/menu", "/table"].some((path) => location.pathname.startsWith(path));
+  // No tabs (15-Dec; the bar for the table and «Pedidos» went on 27-Dec too): the menu and the order carry
+  // their own way back and on, at their foot.
 
   // The kill switch: one calm screen. The guest can go on looking (reads still work); the server refuses every change.
   if (maintenance && !carriedOn && !OPEN_IN_MAINTENANCE.some((path) => isUnder(location.pathname, path))) {
@@ -306,6 +311,12 @@ function MemberApp() {
           <Route path="/menu" element={<MenuScreen />} />
           <Route path="/item/:id" element={<ItemScreen />} />
           <Route path="/table" element={<OrderScreen />} />
+          {/* the benefits of 27-Dec: the houses first, then the menu; a table held; the menu tastings and the ratings */}
+          <Route path="/pedidos" element={<RequireAccount><PedidosScreen /></RequireAccount>} />
+          <Route path="/pedidos/:id/pago" element={<RequireAccount><OrderPayScreen /></RequireAccount>} />
+          <Route path="/pedidos/:id/pago/sandbox" element={<RequireAccount><OrderPaySandboxScreen /></RequireAccount>} />
+          <Route path="/reservas" element={<RequireAccount><BookingsScreen /></RequireAccount>} />
+          <Route path="/crea" element={<RequireAccount><CreateScreen /></RequireAccount>} />
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/gustos" element={<RequireFlag flag="taste_questions"><RequireAccount><TasteQuizScreen /></RequireAccount></RequireFlag>} />
           {/* the old demo screen of the balance: the real top-up lives under Home */}
@@ -317,7 +328,6 @@ function MemberApp() {
         </Routes>
       </AnimatePresence>
       </Suspense>
-      {tabbed ? <TabBar /> : null}
       <Toast note={note} onDismiss={dismissNote} />
       <Celebrate trigger={celebration} />
       <LocationAsk />

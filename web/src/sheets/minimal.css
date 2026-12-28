@@ -1071,7 +1071,19 @@
 
 /* ===== The house account (loyalty app, not the menu-only build) ===== */
 
-/* the tab bar sits at the foot of the screen: the sheets end above it */
+/* the menu's own dock («Inicio», «Continuar») sits at the foot of the screen: the sheets end above it */
+.menu-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--sab);
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+  padding: 10px 20px 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff 55%);
+}
+
 .mn.with-tabs .mn-stage {
   bottom: calc(var(--tabbar) + var(--sab) + 4px);
   padding-bottom: 8px;

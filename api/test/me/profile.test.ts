@@ -376,7 +376,7 @@ describe("GET /me/export", () => {
 
     // contacts stay masked here too, and no secret of the account is in it
     expect(data.member.contacts.map((contact) => contact.masked)).toEqual(["•••• 6543", "c•••@example.com"]);
-    for (const secret of ["+573009876543", "camila.privada", member.cedula, member.row.password_hash, stranger.row.id, "Otra Persona"]) {
+    for (const secret of ["+573009876543", "camila.privada", member.cedula, member.row.password_hash ?? "", stranger.row.id, "Otra Persona"]) {
       expect(res.text.includes(secret), secret.slice(0, 10)).toBe(false);
     }
 

@@ -73,12 +73,12 @@ describe("GET /me/home", () => {
     expect(home.stamps).toHaveLength(1);
     expect(home.stamps[0]).toMatchObject({ family: "place", key: "place:calle-93", storeId: "calle-93" });
 
-    // level 0: every reward waits for the cedula to be seen, but the welcome (0012) asks for nothing
+    // level 0 (0016): the small rewards are open, short of cerezas; only the bag waits for the cedula to be seen
     expect(home.rewards).toEqual([
       { id: "welcome", cost: 0, requiredLevel: 0, available: true, blockedBy: null },
-      { id: "cappuccino", cost: 300, requiredLevel: 1, available: false, blockedBy: "verification_required" },
-      { id: "invite", cost: 150, requiredLevel: 1, available: false, blockedBy: "verification_required" },
-      { id: "bagPaz", cost: 1000, requiredLevel: 2, available: false, blockedBy: "verification_required" },
+      { id: "cappuccino", cost: 300, requiredLevel: 0, available: false, blockedBy: "insufficient" },
+      { id: "invite", cost: 150, requiredLevel: 0, available: true, blockedBy: null },
+      { id: "bagPaz", cost: 1000, requiredLevel: 1, available: false, blockedBy: "verification_required" },
     ]);
     expect(home.activeRedemption).toBeNull();
 
@@ -90,7 +90,7 @@ describe("GET /me/home", () => {
   });
 
   it("says which rewards can be taken and why the others cannot", async () => {
-    const member = await makeMember(t, { verificationLevel: 1, cerezas: 320 });
+    const member = await makeMember(t, { verificationLevel: 0, cerezas: 320 });
     const browser = await memberClient(t, member.row.id);
     const blocks = async () => Object.fromEntries((await browser.get<HomeDocument>("/me/home")).body.rewards.map((reward) => [reward.id, reward.blockedBy]));
 

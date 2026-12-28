@@ -103,10 +103,14 @@ export function contactProblem(kind: ContactKind, value: string): FieldProblem |
 /* The sign-up form                                                    */
 /* ------------------------------------------------------------------ */
 
+/**
+ * 21-Dec (Felipe): the account is a first name, a surname and a mobile. No cedula and no
+ * password at the door: the phone is the door, a code to it opens the account on another phone.
+ */
 export type SignupForm = {
   name: string;
-  cedula: string;
-  password: string;
+  lastName: string;
+  phone: string;
   inviteCode: string;
   /** The one required box: adult, data treatment and terms together. */
   accept: boolean;
@@ -118,8 +122,8 @@ export type SignupForm = {
 
 export const EMPTY_SIGNUP: SignupForm = {
   name: "",
-  cedula: "",
-  password: "",
+  lastName: "",
+  phone: "",
   inviteCode: "",
   accept: false,
   // the optional ones start unticked, always
@@ -129,7 +133,7 @@ export const EMPTY_SIGNUP: SignupForm = {
   sms: false,
 };
 
-export type SignupField = "name" | "cedula" | "password" | "inviteCode" | "accept";
+export type SignupField = "name" | "lastName" | "phone" | "inviteCode" | "accept";
 
 export type SignupProblems = Partial<Record<SignupField, FieldProblem>>;
 
@@ -137,10 +141,10 @@ export function signupProblems(form: SignupForm, options: { inviteRequired: bool
   const found: SignupProblems = {};
   const name = nameProblem(form.name);
   if (name) found.name = name;
-  const cedula = cedulaProblem(form.cedula);
-  if (cedula) found.cedula = cedula;
-  const password = passwordProblem(form.password, form.cedula);
-  if (password) found.password = password;
+  const lastName = nameProblem(form.lastName);
+  if (lastName) found.lastName = lastName;
+  const phone = contactProblem("phone", form.phone);
+  if (phone) found.phone = phone;
   const invite = inviteProblem(form.inviteCode, options.inviteRequired);
   if (invite) found.inviteCode = invite;
   if (!form.accept) found.accept = "required";
@@ -160,13 +164,12 @@ export function consentsFrom(form: SignupForm): SignupConsents {
   };
 }
 
-/** The request as it is sent. The cedula goes as typed: the server strips its separators. */
+/** The request as it is sent: one name from the two fields, the phone as typed (the server reads it as E.164). */
 export function signupRequest(form: SignupForm, context: { policyVersion: string; inviteRequired: boolean; locale: "es" | "en" }): SignupRequest {
   const invite = cleanInviteCode(form.inviteCode);
   return {
-    name: cleanName(form.name),
-    cedula: form.cedula.trim(),
-    password: form.password,
+    name: cleanName(`${cleanName(form.name)} ${cleanName(form.lastName)}`),
+    phone: form.phone.trim(),
     ...(invite ? { inviteCode: invite } : {}),
     policyVersion: context.policyVersion,
     consents: consentsFrom(form),
@@ -187,10 +190,8 @@ function reasonOf(value: string | undefined): FieldProblem {
 export function signupProblemsFromFailure(error: { code: ErrorCode | string; fields: FieldErrors }): SignupProblems {
   const fields = error.fields ?? {};
   switch (error.code) {
-    case "weak_password":
-      return { password: reasonOf(fields.password) };
-    case "cedula_taken":
-      return { cedula: "invalid" };
+    case "phone_taken":
+      return { phone: "invalid" };
     case "invite_required":
       return { inviteCode: "required" };
     case "invite_invalid":
@@ -201,7 +202,7 @@ export function signupProblemsFromFailure(error: { code: ErrorCode | string; fie
     case "validation_failed": {
       const found: SignupProblems = {};
       for (const [key, reason] of Object.entries(fields)) {
-        if (key === "name" || key === "cedula" || key === "password" || key === "inviteCode") found[key] = reasonOf(reason);
+        if (key === "name" || key === "phone" || key === "inviteCode") found[key] = reasonOf(reason);
         else if (key === "consents" || key.startsWith("consents.") || key === "policyVersion") found.accept = "required";
       }
       return found;

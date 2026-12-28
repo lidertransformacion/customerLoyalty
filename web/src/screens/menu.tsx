@@ -13,6 +13,7 @@ import { MinimalMenu } from "../sheets/minimal";
 import "../sheets/minimal.css";
 import { useAccount } from "../state/account";
 import { useCatalog, useMenuPaper } from "../state/catalog";
+import { Press } from "../ui/press";
 import { Screen } from "../ui/screen";
 import { GuestFlyer } from "./welcome-sheet";
 
@@ -27,7 +28,8 @@ export function MenuScreen() {
   const { money, lang, setLang } = useLocale();
   const navigate = useNavigate();
   const catalog = useCatalog();
-  const { status } = useAccount();
+  const { status, account } = useAccount();
+  const inOrder = account?.order.reduce((sum, line) => sum + line.quantity, 0) ?? 0;
   useMenuPaper();
 
   const onItem = useCallback((item: MenuItem) => navigate(`/item/${item.id}`), [navigate]);
@@ -47,6 +49,19 @@ export function MenuScreen() {
         withTabs={!menuOnly}
         {...(menuOnly ? {} : { panelFoot })}
       />
+      {/* no tab bar (27-Dec): at the foot, back to the start and, once something is in the order, on to it */}
+      {!menuOnly && account ? (
+        <div className="menu-dock" data-testid="menu-dock">
+          <Press className="ghost-button" style={{ width: "auto", padding: "0 16px", minHeight: 44 }} onClick={() => navigate("/home")} data-testid="menu-home">
+            ‹ {copy.menu.dockHome}
+          </Press>
+          {inOrder > 0 ? (
+            <Press className="ink-button" style={{ flex: 1, minHeight: 44 }} onClick={() => navigate("/table")} data-testid="menu-continue">
+              {copy.menu.dockContinue(inOrder)}
+            </Press>
+          ) : null}
+        </div>
+      ) : null}
       {/* a guest only looking: the first premium experience is one account away */}
       {__APP_FULL__ && !menuOnly ? <GuestFlyer enabled={status === "guest"} /> : null}
     </Screen>

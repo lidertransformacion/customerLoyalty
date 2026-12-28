@@ -1,3 +1,4 @@
+import { sameHmac } from "../../domain/members";
 import type { FastifyRequest } from "fastify";
 
 import type { AdminLedgerEntryView, AdminMemberRow, StaffRef } from "@/src/contract/api";
@@ -58,8 +59,7 @@ export function requireReason(raw: string, field = "reason"): string {
  * (30-Nov review, N3): nobody adjusts, restores or suspends their own account from the panel.
  */
 export function assertNotOwnMember(staff: Pick<AuthedStaff, "cedulaHmac">, member: Pick<MemberRow, "cedula_hmac">): void {
-  const own = staff.cedulaHmac;
-  if (own && own.length === member.cedula_hmac.length && own.equals(member.cedula_hmac)) throw apiError("self_redemption_blocked");
+  if (sameHmac(staff.cedulaHmac ?? null, member.cedula_hmac)) throw apiError("self_redemption_blocked");
 }
 
 /** A PATCH that names nothing changes nothing: say so instead of answering 200. */

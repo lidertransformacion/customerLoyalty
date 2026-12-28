@@ -1030,3 +1030,30 @@
   background: var(--cm-fresh);
   color: #fff;
 }
+
+/* ===== schema 18: an order paid from the phone wears where its card payment stands ===== */
+.cm-card {
+  margin: 0;
+  padding: 4px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  width: fit-content;
+}
+.cm-card.paid {
+  background: #e7f1df;
+  color: var(--cm-green);
+}
+.cm-card.pending {
+  background: #fdf0d9;
+  color: #9a5b06;
+}
+.cm-card.failed {
+  background: #fbe4e1;
+  color: #a8281e;
+}
+.cm-row .cm-card {
+  margin-top: 4px;
+  font-size: 11px;
+}

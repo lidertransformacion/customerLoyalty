@@ -49,16 +49,17 @@ describe("resolving a member", () => {
       isNew: true,
       firstTimeAtStore: true,
       purchasesToday: 0,
-      canRedeem: false,
+      canRedeem: true,
       redemptionsFrozenUntil: null,
       activeRedemption: null,
       // 0002: the rewards as the till may start them, and the day's delivered redemptions
       rewards: [
         // 0012: the welcome asks for no verification
         { id: "welcome", cost: 0, requiredLevel: 0, available: true, blockedBy: null },
-        { id: "cappuccino", cost: 300, requiredLevel: 1, available: false, blockedBy: "verification_required" },
-        { id: "invite", cost: 150, requiredLevel: 1, available: false, blockedBy: "verification_required" },
-        { id: "bagPaz", cost: 1000, requiredLevel: 2, available: false, blockedBy: "verification_required" },
+        // 0016: the small rewards no longer wait for the cedula; the bag does
+        { id: "cappuccino", cost: 300, requiredLevel: 0, available: false, blockedBy: "insufficient" },
+        { id: "invite", cost: 150, requiredLevel: 0, available: false, blockedBy: "insufficient" },
+        { id: "bagPaz", cost: 1000, requiredLevel: 1, available: false, blockedBy: "verification_required" },
       ],
       welcomeAvailable: true,
       redeemedToday: 0,

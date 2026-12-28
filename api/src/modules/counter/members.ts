@@ -8,7 +8,7 @@ import type { Db } from "../../db/client";
 import { lockMember, withTransaction, type Queryable, type Trx } from "../../db/tx";
 import type { MemberRow } from "../../db/types";
 import { raiseToLevelTwo } from "../../domain/identity";
-import { cedulaMatchesMember, findMemberByCedula, findMemberById } from "../../domain/members";
+import { cedulaMatchesMember, findMemberByCedula, findMemberById, sameHmac } from "../../domain/members";
 import { expireStaleRedemptions, settleRedemptions } from "../../domain/redemptions";
 import { issuePasswordReset } from "../../domain/resets";
 import { counterName } from "../../domain/views";
@@ -83,8 +83,7 @@ type Acting = { ctx: AppContext; staff: AuthedStaff; storeId: string; request: F
  * (30-Nov review, S5): nobody vouches for their own document nor issues their own reset code.
  */
 function assertNotOwnAccount(staff: Pick<AuthedStaff, "cedulaHmac">, member: Pick<MemberRow, "cedula_hmac">): void {
-  const own = staff.cedulaHmac;
-  if (own && own.length === member.cedula_hmac.length && own.equals(member.cedula_hmac)) throw apiError("self_redemption_blocked");
+  if (sameHmac(staff.cedulaHmac ?? null, member.cedula_hmac)) throw apiError("self_redemption_blocked");
 }
 
 /** The line a typed cedula that matched nobody leaves: who, where and what for. Never the number. */

@@ -19,6 +19,8 @@ function order(over: Partial<BoardOrderView>): BoardOrderView {
       { itemId: "co-croissant", name: "Croissant", size: null, quantity: 2, unitPriceCop: 9_500, note: null },
     ],
     totalCop: 31_900,
+    payment: "till",
+    paymentStatus: "none",
     createdAt: "2026-11-30T15:00:00.000Z",
     deliveredAt: null,
     cancelledAt: null,
@@ -41,6 +43,7 @@ const LABELS: TicketLabels = {
   pickupAt: (hour) => `Recoge ${hour}`,
   total: "Total carta",
   payAtTill: "Se paga en caja",
+  paidByCard: "Pagado con tarjeta",
   reprint: "— Reimpresión —",
   money: (cop) => `$${cop}`,
 };
@@ -147,6 +150,19 @@ describe("printing", () => {
     expect(ticketLines(togo, LABELS).find((line) => line.text.startsWith("Recoge"))).toMatchObject({ size: "big", bold: true, align: "center" });
     // the other modes print no pickup line
     expect(ticketLines(order({}), LABELS).some((line) => line.text.startsWith("Recoge"))).toBe(false);
+  });
+
+  it("schema 18: a card order the provider approved says so instead of «Se paga en caja»; any other is paid at the till", () => {
+    const texts = (over: Partial<BoardOrderView>) => ticketLines(order(over), LABELS).map((line) => line.text);
+    expect(texts({ payment: "card", paymentStatus: "paid" })).toContain("Pagado con tarjeta");
+    expect(texts({ payment: "card", paymentStatus: "paid" })).not.toContain("Se paga en caja");
+    expect(texts({ payment: "card", paymentStatus: "pending" })).toContain("Se paga en caja");
+    expect(texts({ payment: "card", paymentStatus: "failed" })).toContain("Se paga en caja");
+    expect(texts({})).toContain("Se paga en caja");
+  });
+
+  it("where an order is, in the board's words", () => {
+    const togo = order({ code: "B-7", mode: "togo", table: null, createdAt: "2026-11-30T21:05:00.000Z", pickupAt: "2026-11-30T21:35:00.000Z" });
     expect(whereText(togo, LABELS)).toBe("PARA LLEVAR");
     expect(whereText(order({}), LABELS)).toBe("Mesa 4");
     expect(whereText(order({ mode: "pickup", table: null }), LABELS)).toBe("Para recoger");

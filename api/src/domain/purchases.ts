@@ -1,3 +1,4 @@
+import { sameHmac } from "./members";
 import type {
   EarnedBreakdown,
   IdentifiedBy,
@@ -121,7 +122,7 @@ export async function countPurchasesOn(db: Queryable, memberId: string, date: st
 export async function assertPurchaseAllowed(trx: Trx, member: MemberRow, input: Pick<NewPurchase, "store" | "staff" | "amountCop" | "grainAmountCop" | "now">): Promise<void> {
   assertStoreOpen(input.store);
   if (member.status !== "active") throw apiError("account_suspended");
-  if (input.staff.cedulaHmac && input.staff.cedulaHmac.equals(member.cedula_hmac)) throw apiError("self_accrual_blocked");
+  if (sameHmac(input.staff.cedulaHmac ?? null, member.cedula_hmac)) throw apiError("self_accrual_blocked");
   if (!Number.isInteger(input.amountCop) || input.amountCop < TICKET_MIN_COP || input.amountCop > TICKET_MAX_COP) {
     throw apiError("amount_out_of_range", { fields: { amountCop: "out_of_range" } });
   }

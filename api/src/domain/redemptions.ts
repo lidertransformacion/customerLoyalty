@@ -1,3 +1,4 @@
+import { sameHmac } from "./members";
 import type { RedemptionVoidReason, ScanInput, StaffRole } from "@/src/contract/api";
 import type { RewardId } from "@/src/data/rules";
 import {
@@ -282,8 +283,8 @@ export async function releaseAllHolds(trx: Trx, memberId: string, actor: LedgerA
 /* 0002: the daily cap, the redemption at the till, the void           */
 /* ------------------------------------------------------------------ */
 
-function sameCedula(staffCedulaHmac: Buffer | null | undefined, memberCedulaHmac: Buffer): boolean {
-  return !!staffCedulaHmac && staffCedulaHmac.length === memberCedulaHmac.length && staffCedulaHmac.equals(memberCedulaHmac);
+function sameCedula(staffCedulaHmac: Buffer | null | undefined, memberCedulaHmac: Buffer | null): boolean {
+  return sameHmac(staffCedulaHmac ?? null, memberCedulaHmac);
 }
 
 /**

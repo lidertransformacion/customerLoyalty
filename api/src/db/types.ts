@@ -11,6 +11,8 @@ import type {
   ContactKind,
   FeedbackAlertReason,
   FeedbackSentiment,
+  BookingKind,
+  BookingStatus,
   FeedbackSubject,
   FeedbackUrgency,
   Gender,
@@ -23,6 +25,8 @@ import type {
   MemberStatus,
   OrderCancelReason,
   OrderMode,
+  OrderPayment,
+  OrderPaymentStatus,
   OrderStatus,
   PrinterPaper,
   PurchaseStatus,
@@ -35,6 +39,7 @@ import type {
   StaffRole,
   TasteQuestion,
   VerificationLevel,
+  LoginCodeChannel,
 } from "@/src/contract/api";
 import type { RewardId, StampFamily, Tier, TierPerk } from "@/src/data/rules";
 
@@ -137,9 +142,11 @@ export interface MembersTable {
   market: Generated<string>;
   status: Generated<MemberStatus>;
   name: string | null;
-  cedula_hmac: Buffer;
+  /** Null since 0016: an account whose door is its phone, until the cedula is added for the higher levels. */
+  cedula_hmac: Buffer | null;
   cedula_last4: string | null;
-  password_hash: string;
+  /** Null since 0016: the member signs in with a code to their phone (`login_codes`). */
+  password_hash: string | null;
   password_changed_at: TimestampDefault;
   /** Read-only for the API: only a `cereza_ledger` row moves it (see `domain/ledger.ts`). */
   cerezas: ColumnType<number, never, never>;
@@ -213,6 +220,21 @@ export interface PasswordResetsTable {
   expires_at: Timestamp;
   used_at: Timestamp | null;
   cancelled_at: Timestamp | null;
+}
+
+/** 0016: a sign-in code sent to a member's phone. One open per member; updated in place. */
+export interface LoginCodesTable {
+  id: Generated<string>;
+  member_id: string;
+  contact_id: string;
+  code_hash: Buffer;
+  channel: LoginCodeChannel;
+  attempts: Generated<number>;
+  created_at: CreatedAt;
+  expires_at: Timestamp;
+  used_at: Timestamp | null;
+  cancelled_at: Timestamp | null;
+  ip_prefix: string | null;
 }
 
 export interface AuthThrottleTable {
@@ -511,6 +533,10 @@ export interface OrdersTable {
   printed_at: Timestamp | null;
   printed_by: string | null;
   print_count: Generated<number>;
+  /** 0018. How the member chose to pay: at the till (default) or with a card from the phone. Set once. */
+  payment: ColumnType<OrderPayment, OrderPayment | undefined, never>;
+  /** 0018. `none` for a till order; `pending` → `paid` | `failed` for a card order. */
+  payment_status: Generated<OrderPaymentStatus>;
 }
 
 /** 0004. Written once with its order. */
@@ -737,6 +763,8 @@ export interface WalletLedgerTable {
 export interface PaymentEventsTable {
   id: BigIntId;
   topup_id: ColumnType<string | null, string | null | undefined, never>;
+  /** 0018. The order payment the notice was about; never together with `topup_id`. */
+  order_payment_id: ColumnType<string | null, string | null | undefined, never>;
   provider: ColumnType<string, string, never>;
   provider_ref: ColumnType<string | null, string | null | undefined, never>;
   source: ColumnType<PaymentEventSource, PaymentEventSource, never>;
@@ -744,6 +772,26 @@ export interface PaymentEventsTable {
   signature_ok: ColumnType<boolean | null, boolean | null | undefined, never>;
   payload: ColumnType<unknown, string | undefined, never>;
   received_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+/* ---------- 0018: an order paid from the phone ---------- */
+
+/** One attempt to pay an order with a card at the provider. Same statuses and steps as a top-up. */
+export interface OrderPaymentsTable {
+  id: Generated<string>;
+  order_id: ColumnType<string, string, never>;
+  member_id: ColumnType<string, string, never>;
+  provider: ColumnType<string, string, never>;
+  /** `P-XXXXXX`: a top-up's alphabet, another prefix. */
+  reference: ColumnType<string, string, never>;
+  provider_ref: string | null;
+  amount_cop: ColumnType<number, number, never>;
+  status: ColumnType<TopupStatusValue, TopupStatusValue | undefined, TopupStatusValue>;
+  redirect_url: string | null;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+  last_checked_at: Timestamp | null;
+  settled_at: Timestamp | null;
 }
 
 /* ---------- 0010: the card in Apple Wallet and Google Wallet ---------- */
@@ -834,6 +882,31 @@ export interface PushDevicesTable {
   revoked_reason: string | null;
 }
 
+/* ---------- 0017: «Reservas» and «Califica nuestros productos» ---------- */
+
+/** 0017. A table held from the app. Only `status` and `cancelled_at` move (once); never deleted. */
+export interface BookingsTable {
+  id: Generated<string>;
+  member_id: ColumnType<string, string, never>;
+  store_id: ColumnType<string, string, never>;
+  kind: ColumnType<BookingKind, BookingKind, never>;
+  people: ColumnType<number, number, never>;
+  status: Generated<BookingStatus>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  hold_until: ColumnType<Date, Date | string, never>;
+  cancelled_at: Timestamp | null;
+}
+
+/** 0017. Append-only: rating a product again adds a row; the newest one counts. */
+export interface ProductRatingsTable {
+  id: Generated<string>;
+  member_id: ColumnType<string, string, never>;
+  item_id: ColumnType<string, string, never>;
+  rating: ColumnType<number, number, never>;
+  comment: ColumnType<string | null, string | null | undefined, never>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface Database {
   stores: StoresTable;
   policies: PoliciesTable;
@@ -845,6 +918,7 @@ export interface Database {
   member_contacts: MemberContactsTable;
   sessions: SessionsTable;
   password_resets: PasswordResetsTable;
+  login_codes: LoginCodesTable;
   auth_throttle: AuthThrottleTable;
   consents: ConsentsTable;
   member_consents_current: MemberConsentsCurrentView;
@@ -879,12 +953,15 @@ export interface Database {
   topups: TopupsTable;
   wallet_ledger: WalletLedgerTable;
   payment_events: PaymentEventsTable;
+  order_payments: OrderPaymentsTable;
   wallet_passes: WalletPassesTable;
   apple_pass_devices: ApplePassDevicesTable;
   apple_pass_registrations: ApplePassRegistrationsTable;
   identity_sessions: IdentitySessionsTable;
   identity_events: IdentityEventsTable;
   push_devices: PushDevicesTable;
+  bookings: BookingsTable;
+  product_ratings: ProductRatingsTable;
 }
 
 export type MemberRow = Selectable<MembersTable>;
@@ -913,7 +990,10 @@ export type FeedbackAlertRow = Selectable<FeedbackAlertsTable>;
 export type MemberAiProfileRow = Selectable<MemberAiProfilesTable>;
 export type MemberTierRow = Selectable<MemberTiersTable>;
 export type TopupRow = Selectable<TopupsTable>;
+export type OrderPaymentRow = Selectable<OrderPaymentsTable>;
 export type WalletLedgerRow = Selectable<WalletLedgerTable>;
 export type WalletPassRow = Selectable<WalletPassesTable>;
 export type IdentitySessionRow = Selectable<IdentitySessionsTable>;
 export type PushDeviceRow = Selectable<PushDevicesTable>;
+export type BookingRow = Selectable<BookingsTable>;
+export type ProductRatingRow = Selectable<ProductRatingsTable>;

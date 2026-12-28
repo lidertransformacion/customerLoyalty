@@ -4,7 +4,7 @@ import type { FieldProblem } from "../core/forms";
 import type { Copy } from "../i18n";
 
 /** Which field of a form a problem is about, for the sentence that goes under it. */
-export type FormField = "name" | "cedula" | "password" | "newPassword" | "currentPassword" | "inviteCode" | "accept" | "code" | "phone" | "email";
+export type FormField = "name" | "lastName" | "cedula" | "password" | "newPassword" | "currentPassword" | "inviteCode" | "accept" | "code" | "loginCode" | "phone" | "email";
 
 /** From the short word of a problem (`too_short`, `invalid`…) to the sentence under the field. */
 export function problemText(copy: Copy, field: FormField, problem: FieldProblem | undefined): string | undefined {
@@ -20,7 +20,8 @@ export function problemText(copy: Copy, field: FormField, problem: FieldProblem 
     return copy.errors.weakPassword;
   }
   if (problem === "required") return field === "inviteCode" ? texts.invite : texts.required;
-  if (field === "name") return problem === "too_long" ? texts.nameLong : problem === "too_short" ? texts.nameShort : texts.invalid;
+  if (field === "name" || field === "lastName") return problem === "too_long" ? texts.nameLong : problem === "too_short" ? texts.nameShort : texts.invalid;
+  if (field === "loginCode") return texts.loginCode;
   if (field === "cedula") return texts.cedula;
   if (field === "inviteCode") return copy.errors.inviteInvalid;
   if (field === "code") return texts.code;

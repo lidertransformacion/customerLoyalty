@@ -230,15 +230,15 @@ type ActionsProps = {
   balanceShown: boolean;
   onQr: () => void;
   onBalance: () => void;
-  /** «Niveles»: to «Tu tarjeta», the levels and what each one gives. */
-  onLevels: () => void;
+  /** «Niveles»: to «Tu tarjeta», the levels and what each one gives. Left out, the row has two actions (one card, 15-Dec). */
+  onLevels?: () => void;
 };
 
 /** Three things a member does with the card, like a bank's quick actions. */
 export function QuickActions({ balanceShown, onQr, onBalance, onLevels }: ActionsProps) {
   const copy = useCopy();
   return (
-    <div className="quick-actions" role="group" aria-label={copy.homeSections.actions} data-testid="quick-actions">
+    <div className={onLevels ? "quick-actions" : "quick-actions two"} role="group" aria-label={copy.homeSections.actions} data-testid="quick-actions">
       <Press className="quick-action" onClick={onQr} data-testid="action-qr">
         <span className="quick-action-icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -267,6 +267,7 @@ export function QuickActions({ balanceShown, onQr, onBalance, onLevels }: Action
         </span>
         <span className="quick-action-label">{balanceShown ? copy.homeSections.hideBalance : copy.homeSections.showBalance}</span>
       </Press>
+      {onLevels ? (
       <Press className="quick-action" onClick={onLevels} data-testid="action-levels">
         <span className="quick-action-icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -276,6 +277,7 @@ export function QuickActions({ balanceShown, onQr, onBalance, onLevels }: Action
         </span>
         <span className="quick-action-label">{copy.homeSections.levels}</span>
       </Press>
+      ) : null}
     </div>
   );
 }

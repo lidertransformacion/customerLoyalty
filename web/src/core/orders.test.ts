@@ -87,7 +87,7 @@ describe("the status", () => {
   });
 
   it("lists the open ones, oldest first", () => {
-    const base = { storeId: "calle-93", storeName: "Calle 93", businessDate: "2026-11-30", mode: "pickup" as const, table: null, pickupAt: null, lines: [], totalCop: 0, deliveredAt: null, cancelledAt: null };
+    const base = { storeId: "calle-93", storeName: "Calle 93", businessDate: "2026-11-30", mode: "pickup" as const, table: null, pickupAt: null, lines: [], totalCop: 0, payment: "till" as const, paymentStatus: "none" as const, deliveredAt: null, cancelledAt: null };
     const orders = [
       { ...base, id: "b", code: "A-2", status: "received" as const, createdAt: "2026-11-30T15:02:00.000Z" },
       { ...base, id: "a", code: "A-1", status: "received" as const, createdAt: "2026-11-30T15:01:00.000Z" },

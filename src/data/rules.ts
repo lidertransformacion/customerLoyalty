@@ -361,8 +361,17 @@ export function normaliseReceiptRef(input: string): string | null {
   return parseReceiptRef(input)?.reference ?? null;
 }
 
-/** Earning is free; redeeming needs the cedula seen at the counter (verification level 1). */
-export const REDEEM_MIN_VERIFICATION_LEVEL = 1;
+/**
+ * Earning is free, and so is redeeming the basic rewards (21-Dec, Felipe: the basic level asks for
+ * no document). Level 1 (the cedula seen at the counter) is asked only by the larger rewards
+ * (`requiredLevelForReward`).
+ */
+export const REDEEM_MIN_VERIFICATION_LEVEL = 0;
+
+/** 21-Dec: the sign-in code sent to a member's phone: six digits, ten minutes, five tries. */
+export const LOGIN_CODE_LENGTH = 6;
+export const LOGIN_CODE_MINUTES = 10;
+export const LOGIN_CODE_ATTEMPTS = 5;
 
 /** A redemption waits this long at the counter before its cerezas go back. Never shown as a countdown. */
 export const REDEMPTION_HOLD_MINUTES = 10;
@@ -458,13 +467,16 @@ export function canRedeemAt(verificationLevel: number): boolean {
   return verificationLevel >= REDEEM_MIN_VERIFICATION_LEVEL;
 }
 
-/** Rewards that cost more than this wait for identity verification with a provider (level 2). */
+/** Rewards that cost more than this wait for the cedula seen at the counter (level 1). */
 export const LARGE_REDEMPTION_POINTS = 300;
 
-/** The verification level a reward asks for: none for a free one (the welcome), 1 up to 300 cerezas, 2 above. */
+/**
+ * The verification level a reward asks for: none up to 300 cerezas (the basic level, with a phone
+ * and a name; 21-Dec), 1 above (the cedula seen once at the counter). Level 2 (a provider) is for
+ * the prepaid balance, not for a reward.
+ */
 export function requiredLevelForReward(reward: Reward): 0 | 1 | 2 {
-  if (reward.points === 0) return 0;
-  return reward.points > LARGE_REDEMPTION_POINTS ? 2 : 1;
+  return reward.points > LARGE_REDEMPTION_POINTS ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -977,3 +989,24 @@ export const IDENTITY_ATTEMPTS_PER_DAY = 3;
 export const IDENTITY_SESSION_EXPIRY_MINUTES = 60;
 /** Reading an open session asks the provider at most this often (the app polls it every 4 s). */
 export const IDENTITY_POLL_MIN_SECONDS = 5;
+
+/* ---------- «Reservas» (schema 17): a table held from the app ---------- */
+
+/** A table for one to this many. */
+export const BOOKING_MAX_PEOPLE = 12;
+/** The house holds the table this long after the booking. */
+export const BOOKING_HOLD_MINUTES = 90;
+/** One table at a time per member. */
+export const BOOKING_MAX_OPEN_PER_MEMBER = 1;
+/** `GET /me/bookings` shows what closed in the last hours, besides the open one. */
+export const BOOKING_RECENT_HOURS = 12;
+
+/* ---------- «Califica nuestros productos» (schema 17) ---------- */
+
+/** A member rates at most this many products a day. */
+export const PRODUCT_RATING_MAX_PER_DAY = 30;
+
+/* ---------- an order paid from the phone (schema 18) ---------- */
+
+/** A card payment the provider has not decided after this long is `failed`; the till charges as always. */
+export const ORDER_PAYMENT_PENDING_EXPIRY_MINUTES = 30;

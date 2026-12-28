@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { CampaignEventType, ContactKind, MemberExport, OptionalConsentPurpose, SetProfileDetailsRequest, TasteAnswerInput } from "@/src/contract/api";
+import type { CampaignEventType, ContactKind, LoginCodeResponse, MemberExport, OptionalConsentPurpose, SetProfileDetailsRequest, TasteAnswerInput } from "@/src/contract/api";
 import type { RewardId } from "@/src/data/rules";
 
 import type { Account, Action } from "../core/account";
@@ -44,6 +44,10 @@ export type AccountApi = {
 
   signUp: (form: SignupForm) => Promise<Outcome>;
   signIn: (cedula: string, password: string) => Promise<Outcome>;
+  /** 21-Dec: a sign-in code to the phone of an account. The answer says where it went, never whether the number has an account. */
+  requestCode: (phone: string) => Promise<Outcome<LoginCodeResponse>>;
+  /** 21-Dec: the phone and the code it received. */
+  signInWithCode: (phone: string, code: string) => Promise<Outcome>;
   resetPassword: (cedula: string, code: string, newPassword: string) => Promise<Outcome>;
   /** True when the session was closed. False when the server could not be told (no network). */
   signOut: () => Promise<boolean>;
@@ -124,6 +128,8 @@ export const NO_ACCOUNT: AccountApi = {
   dispatch: nothing,
   signUp: async () => clientFailure(),
   signIn: async () => clientFailure(),
+  requestCode: async () => clientFailure(),
+  signInWithCode: async () => clientFailure(),
   resetPassword: async () => clientFailure(),
   signOut: async () => false,
   refresh: async () => {},

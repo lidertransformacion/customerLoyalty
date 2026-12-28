@@ -98,3 +98,37 @@ export function useOrderNotes() {
   const clear = useCallback(() => setNotes(keep({})), []);
   return { notes, setNote, clear };
 }
+
+const PLAN_KEY = "libertario-order-plan-v1";
+
+/** «Consumir aquí» or «Para llevar», chosen on «Pedidos» right after the house. */
+export type OrderWhere = "here" | "togo";
+export type OrderPlan = { storeId: string; where: OrderWhere | null };
+
+/** What was decided on «Pedidos» (27-Dec), kept on this phone for this visit: the house the menu opens for and the order goes to, and where it is had. */
+export function readOrderPlan(): OrderPlan | null {
+  try {
+    const raw = window.sessionStorage.getItem(PLAN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OrderPlan>;
+    if (typeof parsed.storeId !== "string" || !parsed.storeId) return null;
+    return { storeId: parsed.storeId, where: parsed.where === "here" || parsed.where === "togo" ? parsed.where : null };
+  } catch {
+    return null;
+  }
+}
+
+/** The house chosen on «Pedidos», if any. */
+export function readOrderStore(): string | null {
+  return readOrderPlan()?.storeId ?? null;
+}
+
+/** Remember the house (and where) the order is for; `null` forgets it all (the order was sent, or the member starts over). */
+export function chooseOrderStore(storeId: string | null, where: OrderWhere | null = null): void {
+  try {
+    if (storeId) window.sessionStorage.setItem(PLAN_KEY, JSON.stringify({ storeId, where } satisfies OrderPlan));
+    else window.sessionStorage.removeItem(PLAN_KEY);
+  } catch {
+    /* the choice lives until the screen closes */
+  }
+}

@@ -20,6 +20,8 @@ export const ERROR_STATUS = {
   member_ref_invalid: 400,
   /** Wrong, used, expired or exhausted reset or setup code. One answer for all four. */
   reset_code_invalid: 400,
+  /** 21-Dec: the sign-in code is wrong, used or expired, or the phone has no account. One answer for all of them. */
+  login_code_invalid: 400,
   /** The presenceRef is not ours, or belongs to another cashier or store. */
   presence_invalid: 400,
 
@@ -77,6 +79,8 @@ export const ERROR_STATUS = {
   /* 409: the state does not allow it */
   /** That cedula already has an account. Only reachable with a valid invite code. */
   cedula_taken: 409,
+  /** 21-Dec: that phone already has an account. */
+  phone_taken: 409,
   /** That receipt already earned cerezas in this country, or was reversed leaving a debt (then it never earns again). */
   receipt_already_registered: 409,
   /** The sign-up accepted an older policy version than the current one. */
@@ -165,6 +169,8 @@ export const ERROR_STATUS = {
   maintenance: 503,
   /** The database or the hashing queue cannot take the request right now. */
   unavailable: 503,
+  /** 21-Dec: no sender of sign-in codes is configured (`LOGIN_CODE_PROVIDER`): the counter helps instead. */
+  login_code_unavailable: 503,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;
@@ -198,6 +204,7 @@ export type ErrorDetails = {
    *   `staff_cedula_required`  a cashier or lead without their own cedula on file, at any counter route
    *   `reversal_shortfall`     a cashier's reversal would take back cerezas already spent: a lead or the admin does it
    *   `own_cedula`             a staff member clearing or changing their own cedula on file
+   *   `phone_is_door`          0016: removing the phone of an account that has no password; it can be replaced, not removed
    */
   reason?: ForbiddenReason;
   /** `reset_limit`: which allowance ran out. `retryAfter` says when it opens again. */
@@ -221,13 +228,25 @@ export type ErrorDetails = {
    *   `window_closed`     more than `FEEDBACK_WINDOW_HOURS` ago
    */
   feedback?: "already_answered" | "not_delivered" | "reversed" | "window_closed";
+  /**
+   * Schema 17, `409 conflict` on `POST /me/bookings`:
+   *   `already_open`  the member already holds a table (`BOOKING_MAX_OPEN_PER_MEMBER`)
+   */
+  booking?: "already_open";
+  /**
+   * Schema 18, `409 conflict` on `POST /me/orders/:id/pay`:
+   *   `not_card`   the order was sent to be paid at the till
+   *   `paid`       the provider already approved it
+   *   `closed`     the order was handed over or called off
+   */
+  payment?: "not_card" | "paid" | "closed";
 };
 
 /** `details.orderLimit` (schema 4). */
 export type OrderLimit = "open_orders" | "hourly" | "store_day";
 
 /** `details.reason` of a refusal that needs telling apart. Additive since schema 3. */
-export type ForbiddenReason = "staff_cedula_required" | "reversal_shortfall" | "own_cedula";
+export type ForbiddenReason = "staff_cedula_required" | "reversal_shortfall" | "own_cedula" | "phone_is_door";
 
 /**
  * `details.limit` of `429 reset_limit` (schema 3):

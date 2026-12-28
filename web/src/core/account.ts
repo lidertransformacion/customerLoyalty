@@ -125,8 +125,12 @@ export type Account = {
   /* ---------- from the server ---------- */
   id: string;
   name: string;
-  /** `•••• 4321`. The full number is never in the browser after the form is sent. */
+  /** `•••• 4321`, or `••••` for an account whose door is its phone (21-Dec). The full number is never in the browser after the form is sent. */
   cedulaMasked: string;
+  /** 21-Dec: the account has a cedula on file. */
+  hasCedula: boolean;
+  /** 21-Dec: the account has a password; without one it signs in with a code to its phone. */
+  hasPassword: boolean;
   verificationLevel: VerificationLevel;
   /** Cerezas, exactly as the server counts them. */
   points: number;
@@ -313,6 +317,9 @@ export function accountFrom(home: HomeDocument, local: LocalParts, text: Text = 
     id: member.id,
     name: member.name,
     cedulaMasked: member.cedulaMasked,
+    // an older server says nothing about the doors: a masked number means a cedula, and every account had a password
+    hasCedula: member.hasCedula ?? member.cedulaMasked !== "••••",
+    hasPassword: member.hasPassword ?? true,
     verificationLevel: member.verificationLevel,
     points: member.cerezas,
     level: member.level.held,
@@ -521,4 +528,10 @@ export function orderTotal(order: TableLine[]): { price: number; points: number;
     count += line.quantity;
   }
   return { price, points, count };
+}
+
+/** The line under the name on the card's back: the masked cedula, or the masked phone of an account whose door is its phone (21-Dec). */
+export function cardCode(account: Pick<Account, "cedulaMasked" | "hasCedula" | "contacts">): string {
+  if (account.hasCedula) return account.cedulaMasked;
+  return account.contacts.find((contact) => contact.kind === "phone")?.masked ?? "";
 }

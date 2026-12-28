@@ -33,7 +33,8 @@ export const login: Handler<"auth.login"> = async ({ body, ctx, now, request, re
   // the gate and the count, in one statement, BEFORE the hash
   await beginAttempt(ctx.db, subject, "member_login", now);
 
-  const right = member ? await ctx.hasher.verify(body.password, member.password_hash) : await ctx.hasher.verifyDummy(body.password);
+  // an account without a password (0016, its door is its phone) is refused like an unknown cedula, after the same work
+  const right = member?.password_hash ? await ctx.hasher.verify(body.password, member.password_hash) : await ctx.hasher.verifyDummy(body.password);
   if (!member || !right) {
     // Every refused sign-in leaves its line, account or not (the staff sign-in does the same):
     // the two cases cost the same work, and guessing at cedulas nobody has shows in the log too.
@@ -51,7 +52,7 @@ export const login: Handler<"auth.login"> = async ({ body, ctx, now, request, re
   if (member.status !== "active") throw apiError("account_suspended");
 
   // yesterday's parameters: store the hash again with today's, now that the password is in hand
-  if (ctx.hasher.needsRehash(member.password_hash)) {
+  if (member.password_hash && ctx.hasher.needsRehash(member.password_hash)) {
     try {
       const rehashed = await ctx.hasher.hash(body.password);
       await ctx.db

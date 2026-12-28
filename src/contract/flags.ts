@@ -87,6 +87,11 @@ export const FLAG_KEYS = [
    * on the server (`PUSH_PROVIDER`).
    */
   "push_notifications",
+  /**
+   * Schema 17: «Reservas», a table held from the app (`POST /me/bookings`). Off: the routes answer
+   * `403 feature_off` and the app says bookings are on their way.
+   */
+  "bookings",
 ] as const;
 
 export type FlagKey = (typeof FLAG_KEYS)[number];
@@ -97,7 +102,7 @@ export type Flags = Record<FlagKey, boolean>;
  * What is on and off on Monday 30 November 2026. Migration 0001 seeds the first sixteen; 0002
  * seeds the three switches of the counter redemption and the profile details; 0003 seeds
  * `grain_at_counter` (off); 0006 seeds `ai_recommendations` and `ai_sentiment` (off); 0010 seeds
- * `wallet_passes` (off); 0015 seeds `push_notifications` (on).
+ * `wallet_passes` (off); 0015 seeds `push_notifications` (on); 0017 seeds `bookings` (on).
  */
 export const FLAG_DEFAULTS: Flags = {
   signup_open: true,
@@ -124,6 +129,7 @@ export const FLAG_DEFAULTS: Flags = {
   ai_recommendations: false,
   ai_sentiment: false,
   push_notifications: true,
+  bookings: true,
 };
 
 export function isFlagKey(value: string): value is FlagKey {

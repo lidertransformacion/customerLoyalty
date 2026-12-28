@@ -1,3 +1,4 @@
+import { sameHmac } from "./members";
 import { normaliseCedula } from "@/src/data/rules";
 
 import type { Trx } from "../db/tx";
@@ -28,7 +29,7 @@ export function documentMatchesMember(
   const digits = given.map((value) => normaliseCedula(value)).filter((value): value is string => value !== null);
   for (const candidate of digits) {
     const hmac = cedulaHmac(key, candidate);
-    if (hmac.length === member.cedula_hmac.length && hmac.equals(member.cedula_hmac)) return { present: true, matched: true, last4: candidate.slice(-4) };
+    if (sameHmac(hmac, member.cedula_hmac)) return { present: true, matched: true, last4: candidate.slice(-4) };
   }
   const shown = (digits[0] ?? given[0] ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").slice(-4);
   return { present: true, matched: false, last4: shown || null };

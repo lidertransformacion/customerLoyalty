@@ -35,6 +35,8 @@ export function toMemberOrderView(order: OrderRow, lines: OrderLineView[], store
     status: order.status,
     lines,
     totalCop: order.total_cop,
+    payment: order.payment,
+    paymentStatus: order.payment_status,
     createdAt: order.created_at.toISOString(),
     deliveredAt: iso(order.delivered_at),
     cancelledAt: iso(order.cancelled_at),

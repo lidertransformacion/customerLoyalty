@@ -58,6 +58,8 @@ export type ConfigValues = {
   policy: PolicyView | null;
   /** Active stores in display order. Empty until the server answers. */
   stores: StoreView[];
+  /** Schema 18: an order can be paid with a card from the phone (`payments` flag on and a provider on the server). */
+  cardPayments: boolean;
   signup: { open: boolean; inviteRequired: boolean };
 };
 
@@ -80,6 +82,7 @@ export function defaultConfig(status: "loading" | "fallback"): ConfigValues {
     minClientVersion: 0,
     policy: null,
     stores: [],
+    cardPayments: false,
     signup: { open: FLAG_DEFAULTS.signup_open, inviteRequired: FLAG_DEFAULTS.invite_required },
   };
 }
@@ -95,6 +98,7 @@ export function configFromResponse(response: ConfigResponse, clientVersion: numb
     minClientVersion: response.minClientVersion,
     policy: response.policy ?? null,
     stores: Array.isArray(response.stores) ? response.stores : [],
+    cardPayments: response.cardPayments === true,
     signup: {
       open: response.signup?.open ?? flags.signup_open,
       inviteRequired: response.signup?.inviteRequired ?? flags.invite_required,
@@ -110,6 +114,7 @@ const OFF: Config = {
   minClientVersion: 0,
   policy: null,
   stores: [],
+  cardPayments: false,
   signup: { open: false, inviteRequired: false },
   refresh: async () => {},
   updateApp: () => {},

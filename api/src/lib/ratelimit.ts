@@ -132,7 +132,7 @@ export function throttleDelaySeconds(failures: number): number {
  * `password_change`: a signed-in member or staff member proving their current password. Its own
  * kind, so its subject can never collide with a sign-in's and the table says what was guessed at.
  */
-export type ThrottleKind = "member_login" | "staff_login" | "password_reset" | "staff_setup" | "password_change";
+export type ThrottleKind = "member_login" | "staff_login" | "password_reset" | "staff_setup" | "password_change" | "login_code";
 
 /**
  * The row key: a keyed hash of what is being protected, so the table holds no cedula hash,

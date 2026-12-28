@@ -19,6 +19,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   token_invalid: "The counter code is not valid.",
   member_ref_invalid: "The member reference is not valid for this session.",
   reset_code_invalid: "The code is wrong, used or expired.",
+  login_code_invalid: "The sign-in code is wrong, used or expired, or the phone has no account.",
   unauthenticated: "Sign in first.",
   invalid_credentials: "Wrong credentials.",
   forbidden: "Not allowed.",
@@ -38,6 +39,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   not_found: "Not found.",
   member_not_found: "No member with that cedula.",
   cedula_taken: "That cedula already has an account.",
+  phone_taken: "That phone already has an account.",
   receipt_already_registered: "That receipt was already registered.",
   policy_outdated: "The policy version is not the current one.",
   already_reversed: "The purchase was already reversed.",
@@ -80,6 +82,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   not_implemented: "Not implemented yet.",
   maintenance: "The service is in maintenance.",
   unavailable: "The service is busy. Try again.",
+  login_code_unavailable: "No sender of sign-in codes is configured.",
 };
 
 export type ApiErrorOptions = {

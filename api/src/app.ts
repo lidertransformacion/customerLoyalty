@@ -37,6 +37,7 @@ import { IpRateLimiter } from "./lib/ratelimit";
 import { systemClock, type Clock } from "./lib/time";
 import adminModule from "./modules/admin";
 import authModule from "./modules/auth";
+import bookingsModule from "./modules/bookings";
 import campaignsModule from "./modules/campaigns";
 import coreModule from "./modules/core";
 import counterModule from "./modules/counter";
@@ -56,6 +57,7 @@ import type { IdentityProvider } from "./identity/types";
 import { createPaymentProvider } from "./payments";
 import type { PaymentProvider } from "./payments/types";
 import { createPassService, type PassSenders } from "./passes";
+import { createLoginCodeSender, type LoginCodeSender } from "./login-codes";
 import { createPushProvider, createPushService, type PushProvider } from "./push";
 
 /**
@@ -89,6 +91,7 @@ const MODULES: Partial<Record<ApiModule, (app: FastifyInstance) => Promise<void>
   passes: passesModule as (app: FastifyInstance) => Promise<void>,
   identity: identityModule as (app: FastifyInstance) => Promise<void>,
   push: pushModule as (app: FastifyInstance) => Promise<void>,
+  bookings: bookingsModule as (app: FastifyInstance) => Promise<void>,
 };
 
 /** The ALB keeps idle connections for 60 s; Node must outlive it or the ALB reuses a closed socket (sporadic 502). */
@@ -140,6 +143,11 @@ export type AppDeps = {
   push?: PushProvider | null;
   /** FOR TESTS: the pause before a push is tried again. */
   pushSleep?: (ms: number) => Promise<void>;
+  /**
+   * 21-Dec: the sender of sign-in codes. Left out: built from `LOGIN_CODE_PROVIDER` (none or `log`).
+   * Tests pass a fake that records what would have been sent; none reaches a network.
+   */
+  loginCodes?: LoginCodeSender | null;
 };
 
 /** The providers' servers: no Origin, no cookie, proved by their signature over the raw body. */
@@ -324,6 +332,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       log: { info: (object, message) => app.log.info(object, message), warn: (object, message) => app.log.warn(object, message) },
       ...(deps.pushSleep ? { sleep: deps.pushSleep } : {}),
     }),
+    loginCodes: deps.loginCodes !== undefined ? deps.loginCodes : createLoginCodeSender(env, { info: (object, message) => app.log.info(object, message) }),
   };
   app.decorate("ctx", ctx);
   // the background work of the AI layer stops with the app

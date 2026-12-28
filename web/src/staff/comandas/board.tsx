@@ -63,6 +63,7 @@ export function ComandasBoard() {
       pickupAt: copy.pickupAt,
       total: copy.total,
       payAtTill: copy.payAtTill,
+      paidByCard: copy.paidByCard,
       reprint: copy.ticketReprint,
       money,
       test: copy.testTicket,
@@ -227,6 +228,17 @@ function Where({ order }: { order: BoardOrderView }) {
   );
 }
 
+/** Schema 18: where a card payment from the phone stands; nothing for an order paid at the till. */
+function CardPayment({ order }: { order: BoardOrderView }) {
+  const copy = useStaffCopy().comandas;
+  if (order.payment !== "card" || order.paymentStatus === "none") return null;
+  return (
+    <p className={`cm-card ${order.paymentStatus}`} data-testid={`comandas-card-${order.code}`}>
+      {copy.cardPayment[order.paymentStatus]}
+    </p>
+  );
+}
+
 function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView; now: Date; board: Board; failed: PrintProblem | undefined; onCancel: () => void }) {
   const copy = useStaffCopy().comandas;
   const { money } = useLocale();
@@ -270,6 +282,7 @@ function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView
           <span>{copy.total}</span>
           <strong>{money(order.totalCop)}</strong>
         </div>
+        <CardPayment order={order} />
         <p className={`cm-printed${failed ? " failed" : order.printedAt ? " ok" : ""}`} data-testid={`comandas-printstate-${order.code}`}>
           <PrinterIcon />
           {failed ? `${copy.printFailed}` : order.printedAt ? copy.printed(hourOf(order.printedAt)) : copy.notPrinted}
@@ -323,6 +336,7 @@ function History({ orders, board, cancelled }: { orders: BoardOrderView[]; board
           <span className="cm-row-person">
             <strong>{order.memberFirstName || "—"}</strong>
             <small>{[whereText(order, copy), pickupText(order, copy.pickupAt)].filter(Boolean).join(" · ")}</small>
+            <CardPayment order={order} />
           </span>
           <span className="cm-row-products">{order.lines.map((line) => `${lineText(line)}${line.note ? ` (${line.note})` : ""}`).join(" · ")}</span>
           <span className="cm-row-actions">

@@ -44,6 +44,8 @@ export const coreModule: FastifyPluginAsync = async (app) => {
       policy: policy ? toPolicyView(policy) : null,
       stores: stores.map(toStoreView),
       signup: { open: flags.signup_open && !flags.maintenance, inviteRequired: flags.invite_required },
+      // schema 18: a card from the phone needs the flag and a provider (`PAYMENTS_PROVIDER`)
+      cardPayments: flags.payments && ctx.payments !== null,
       serverTime: now.toISOString(),
     };
   });

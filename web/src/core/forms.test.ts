@@ -26,9 +26,9 @@ import {
 
 const GOOD: SignupForm = {
   ...EMPTY_SIGNUP,
-  name: "Ana María Gómez",
-  cedula: "1.032.456.789",
-  password: "cafe-tostado-7",
+  name: "Ana María",
+  lastName: "Gómez",
+  phone: "300 123 4567",
   inviteCode: "amigos-93",
   accept: true,
 };
@@ -152,12 +152,13 @@ describe("the sign-up form", () => {
   });
 
   it("an empty form names every field, and the invitation only while it is required", () => {
-    expect(signupProblems(EMPTY_SIGNUP, { inviteRequired: true })).toEqual({ name: "required", cedula: "required", password: "required", inviteCode: "required", accept: "required" });
+    expect(signupProblems(EMPTY_SIGNUP, { inviteRequired: true })).toEqual({ name: "required", lastName: "required", phone: "required", inviteCode: "required", accept: "required" });
     expect(signupProblems(EMPTY_SIGNUP, { inviteRequired: false })).not.toHaveProperty("inviteCode");
   });
 
-  it("checks the password against the cedula typed in the same form", () => {
-    expect(signupProblems({ ...GOOD, password: "x1032456789x" }, { inviteRequired: true })).toEqual({ password: "contains_cedula" });
+  it("reads the phone the way the server reads it: ten digits, starting with 3", () => {
+    expect(signupProblems({ ...GOOD, phone: "12345" }, { inviteRequired: true })).toEqual({ phone: "invalid" });
+    expect(signupProblems({ ...GOOD, phone: "+57 300 123 4567" }, { inviteRequired: true })).toEqual({});
   });
 
   it("the one required box becomes the three purposes it covers; the optional ones are whatever was ticked", () => {
@@ -176,8 +177,7 @@ describe("the sign-up form", () => {
     const request = signupRequest(GOOD, { policyVersion: "2026-11", inviteRequired: true, locale: "es" });
     expect(request).toEqual({
       name: "Ana María Gómez",
-      cedula: "1.032.456.789",
-      password: "cafe-tostado-7",
+      phone: "300 123 4567",
       inviteCode: "AMIGOS-93",
       policyVersion: "2026-11",
       consents: consentsFrom(GOOD),
@@ -192,13 +192,12 @@ describe("the sign-up form", () => {
 describe("where the server's refusals land", () => {
   const none = {};
 
-  it("a weak password on the password, with the server's reason", () => {
-    expect(signupProblemsFromFailure({ code: "weak_password", fields: { password: "common" } })).toEqual({ password: "common" });
-    expect(signupProblemsFromFailure({ code: "weak_password", fields: none })).toEqual({ password: "invalid" });
+  it("a weak password belongs to no field of the form: there is no password at the door (21-Dec)", () => {
+    expect(signupProblemsFromFailure({ code: "weak_password", fields: { password: "common" } })).toEqual({});
   });
 
-  it("a cedula that already has an account on the cedula", () => {
-    expect(signupProblemsFromFailure({ code: "cedula_taken", fields: none })).toEqual({ cedula: "invalid" });
+  it("a phone that already has an account on the phone", () => {
+    expect(signupProblemsFromFailure({ code: "phone_taken", fields: none })).toEqual({ phone: "invalid" });
   });
 
   it("the invitation on its field", () => {
@@ -212,9 +211,9 @@ describe("where the server's refusals land", () => {
   });
 
   it("validation errors on each field the server named", () => {
-    expect(signupProblemsFromFailure({ code: "validation_failed", fields: { name: "too_short", cedula: "invalid", "consents.terms": "required", something: "unknown" } })).toEqual({
+    expect(signupProblemsFromFailure({ code: "validation_failed", fields: { name: "too_short", phone: "invalid", "consents.terms": "required", something: "unknown" } })).toEqual({
       name: "too_short",
-      cedula: "invalid",
+      phone: "invalid",
       accept: "required",
     });
   });

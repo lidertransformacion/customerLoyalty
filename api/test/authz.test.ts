@@ -149,6 +149,11 @@ describe("what the contract promises, in words", () => {
     expect(ROUTES["orders.mine"].access).toBe("member");
   });
 
+  it("schema 17: the bookings board is the counter's people at their store; holding, listing and giving back a table is the member's", () => {
+    expect(rolesOf("bookings.board")).toEqual(["admin", "cashier", "store_lead"]);
+    for (const id of ["bookings.create", "bookings.mine", "bookings.cancel", "feedback.rateProduct", "feedback.myProductRatings"] as const) expect(ROUTES[id].access, id).toBe("member");
+  });
+
   it("the routes that move value, the one that sends an order, the one that starts a top-up and the one that starts an identity check ask for an idempotency key", () => {
     expect(routes.filter(([, route]) => route.idempotent).map(([id]) => id).sort()).toEqual([
       "admin.adjustMember",
@@ -171,9 +176,9 @@ describe("what the contract promises, in words", () => {
 describe("store scope", () => {
   const storeRoutes = staffRoutes.filter(([, route]) => route.store);
 
-  it("every counter route, every route of the comandas board (schema 4) and the store's feedback alerts (schema 6) act at a store", () => {
+  it("every counter route, every route of the comandas board (schema 4), the store's feedback alerts (schema 6) and the bookings board (schema 17) act at a store", () => {
     expect(storeRoutes.map(([id]) => id).sort()).toEqual(
-      staffRoutes.filter(([id]) => id.startsWith("counter.") || id.startsWith("orders.") || id.startsWith("feedback.")).map(([id]) => id).sort(),
+      staffRoutes.filter(([id]) => id.startsWith("counter.") || id.startsWith("orders.") || id.startsWith("feedback.") || id.startsWith("bookings.")).map(([id]) => id).sort(),
     );
   });
 

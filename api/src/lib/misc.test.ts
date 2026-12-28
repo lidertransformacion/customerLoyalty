@@ -290,16 +290,17 @@ describe("shared rules, as the API reads them", () => {
   it("the pilot limits are the ones in the plan", () => {
     expect(TICKET_MAX_COP).toBe(300_000);
     expect(MEMBER_DAILY_PURCHASES).toBe(3);
-    expect(canRedeemAt(0)).toBe(false);
+    // 0016: a phone-only account (level 0) redeems; only a reward above 300 cerezas waits for the cedula to be seen
+    expect(canRedeemAt(0)).toBe(true);
     expect(canRedeemAt(1)).toBe(true);
-    expect(Object.fromEntries(REWARDS.map((reward) => [reward.id, requiredLevelForReward(reward)]))).toEqual({ welcome: 0, cappuccino: 1, invite: 1, bagPaz: 2 });
+    expect(Object.fromEntries(REWARDS.map((reward) => [reward.id, requiredLevelForReward(reward)]))).toEqual({ welcome: 0, cappuccino: 0, invite: 0, bagPaz: 1 });
   });
 });
 
 describe("contract", () => {
   it("every flag has a Monday default", () => {
     expect(Object.keys(FLAG_DEFAULTS).sort()).toEqual([...FLAG_KEYS].sort());
-    expect(FLAG_KEYS.filter((key) => FLAG_DEFAULTS[key])).toEqual(["signup_open", "invite_required", "earn_counter", "redeem", "events_capture", "counter_search", "counter_redeem", "profile_details", "push_notifications"]);
+    expect(FLAG_KEYS.filter((key) => FLAG_DEFAULTS[key])).toEqual(["signup_open", "invite_required", "earn_counter", "redeem", "events_capture", "counter_search", "counter_redeem", "profile_details", "push_notifications", "bookings"]);
   });
 
   it("no two routes share a method and a path, and every staff route names its roles", () => {

@@ -6,7 +6,7 @@ import { toContactView } from "../../domain/views";
 import { requestOrigin } from "../../http/auth";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
-import { apiError, invalidField } from "../../lib/errors";
+import { apiError, invalidField, isUniqueViolation } from "../../lib/errors";
 import { memberViewNow } from "./view";
 
 /**
@@ -38,11 +38,18 @@ export const addContact: Handler<"me.addContact"> = async ({ member, body, ctx, 
     if (previous?.value === value) return previous;
     if (previous) await trx.updateTable("member_contacts").set({ removed_at: now }).where("id", "=", previous.id).execute();
 
-    const added = await trx
-      .insertInto("member_contacts")
-      .values({ member_id: locked.id, kind: body.kind, value, created_at: now })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    let added: ContactRow;
+    try {
+      added = await trx
+        .insertInto("member_contacts")
+        .values({ member_id: locked.id, kind: body.kind, value, created_at: now })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+    } catch (error) {
+      // 0016: a phone is the door of one account; another member's live number is refused, and the previous one stays (the transaction rolls back)
+      if (isUniqueViolation(error, "member_contacts_phone_identity")) throw apiError("phone_taken");
+      throw error;
+    }
     await audit(trx, {
       action: "member.contact_added",
       actor: { type: "member", id: locked.id },
@@ -60,6 +67,11 @@ export const addContact: Handler<"me.addContact"> = async ({ member, body, ctx, 
 /** `DELETE /me/contacts/:id`. The member's own live contact, or `404`: somebody else's is not found, like one that never was. */
 export const removeContact: Handler<"me.removeContact"> = async ({ member, params, ctx, now, request }) => {
   await withMemberLock(ctx.db, member.id, async (trx, locked) => {
+    // 0016: the phone of an account without a password is its only door; it can be replaced, never removed
+    if (locked.password_hash === null) {
+      const door = await trx.selectFrom("member_contacts").select("kind").where("id", "=", params.id).where("member_id", "=", locked.id).where("removed_at", "is", null).executeTakeFirst();
+      if (door?.kind === "phone") throw apiError("forbidden", { message: "The phone is the door of this account: change it, do not remove it.", details: { reason: "phone_is_door" } });
+    }
     const removed = await trx
       .updateTable("member_contacts")
       .set({ removed_at: now })

@@ -98,9 +98,17 @@ export type Env = {
    * on AWS), never logged.
    */
   push: PushConfig | null;
+  /**
+   * 21-Dec, the sender of sign-in codes (`LOGIN_CODE_PROVIDER`; `src/login-codes`). Null: none, and
+   * `POST /auth/code` answers `503 login_code_unavailable` (the counter helps instead). `log` is
+   * refused in production: it writes the code to the console and sends nothing.
+   */
+  loginCodes: LoginCodesConfig | null;
 };
 
 export type PushConfig = { provider: "log" } | { provider: "expo"; expo: { accessToken: string | null } };
+
+export type LoginCodesConfig = { provider: "log" };
 
 export type IdentityConfig =
   | { provider: "sandbox" }
@@ -509,6 +517,16 @@ export function loadEnv(source: Source = process.env): Env {
   }
   if (rawExpoToken !== undefined && rawPush !== "expo") problems.push("EXPO_ACCESS_TOKEN is set but PUSH_PROVIDER is not expo");
 
+  // 21-Dec, the sender of sign-in codes.
+  let loginCodes: LoginCodesConfig | null = null;
+  const rawLoginCodes = read(source, "LOGIN_CODE_PROVIDER");
+  if (rawLoginCodes === "log") {
+    if (isProduction) problems.push("LOGIN_CODE_PROVIDER=log is for development only: it writes the code to the console and sends nothing");
+    else loginCodes = { provider: "log" };
+  } else if (rawLoginCodes !== undefined) {
+    problems.push('LOGIN_CODE_PROVIDER must be empty or "log" (an SMS or WhatsApp sender is added in api/src/login-codes)');
+  }
+
   const rawRelease = read(source, "RELEASE_ID") ?? read(source, "APP_VERSION");
   const releaseId = rawRelease && /^[\w.:@+-]{1,80}$/.test(rawRelease) ? rawRelease : null;
 
@@ -542,6 +560,7 @@ export function loadEnv(source: Source = process.env): Env {
     walletPasses: { cardCodeKey, apple, google, appleModelDir, stripsDir },
     identity,
     push,
+    loginCodes,
   };
 
   if (!["fatal", "error", "warn", "info", "debug", "trace", "silent"].includes(env.logLevel)) {

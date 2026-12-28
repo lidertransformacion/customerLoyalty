@@ -105,30 +105,27 @@ describe("POST /me/redemptions", () => {
     expect(await redemptionsOf(member.row.id)).toHaveLength(1);
   });
 
-  it("the first redemption waits for the cedula to be seen at the counter", async () => {
-    const member = await makeMember(t, { verificationLevel: 0, cerezas: 600 });
+  it("0016: a phone-only account (level 0) holds the small rewards; the bag waits for the cedula to be seen", async () => {
+    const member = await makeMember(t, { verificationLevel: 0, cerezas: 1500 });
     const browser = await memberClient(t, member.row.id);
-    for (const rewardId of ["invite", "cappuccino"]) {
-      const res = await browser.post("/me/redemptions", { rewardId }, { idempotencyKey: true });
-      expect(res.status).toBe(403);
-      expect(res.error).toMatchObject({ code: "verification_required", details: { requiredLevel: 1, currentLevel: 0 } });
-    }
-    expect(await balanceOf(member.row.id)).toBe(600);
+    const bag = await browser.post("/me/redemptions", { rewardId: "bagPaz" }, { idempotencyKey: true });
+    expect(bag.status).toBe(403);
+    expect(bag.error).toMatchObject({ code: "verification_required", details: { requiredLevel: 1, currentLevel: 0 } });
+    expect(await balanceOf(member.row.id)).toBe(1500);
     expect(await redemptionsOf(member.row.id)).toHaveLength(0);
 
-    // seen at the counter: the same request goes through
-    await t.db.updateTable("members").set({ verification_level: 1, id_seen_at: t.clock.now() }).where("id", "=", member.row.id).execute();
     expect((await browser.post("/me/redemptions", { rewardId: "invite" }, { idempotencyKey: true })).status).toBe(201);
+    expect(await balanceOf(member.row.id)).toBe(1350);
   });
 
-  it("a reward above 300 cerezas waits for identity verification, whatever the balance", async () => {
-    const seen = await makeMember(t, { verificationLevel: 1, cerezas: 1500 });
-    const res = await (await memberClient(t, seen.row.id)).post("/me/redemptions", { rewardId: "bagPaz" }, { idempotencyKey: true });
+  it("a reward above 300 cerezas waits for the cedula to be seen (level 1), whatever the balance", async () => {
+    const unseen = await makeMember(t, { verificationLevel: 0, cerezas: 1500 });
+    const res = await (await memberClient(t, unseen.row.id)).post("/me/redemptions", { rewardId: "bagPaz" }, { idempotencyKey: true });
     expect(res.status).toBe(403);
-    expect(res.error).toMatchObject({ code: "verification_required", details: { requiredLevel: 2, currentLevel: 1 } });
-    expect(await balanceOf(seen.row.id)).toBe(1500);
+    expect(res.error).toMatchObject({ code: "verification_required", details: { requiredLevel: 1, currentLevel: 0 } });
+    expect(await balanceOf(unseen.row.id)).toBe(1500);
 
-    const verified = await makeMember(t, { verificationLevel: 2, cerezas: 1500 });
+    const verified = await makeMember(t, { verificationLevel: 1, cerezas: 1500 });
     const ok = await (await memberClient(t, verified.row.id)).post<CreateRedemptionResponse>("/me/redemptions", { rewardId: "bagPaz" }, { idempotencyKey: true });
     expect(ok.status).toBe(201);
     expect(ok.body.member.cerezas).toBe(500);

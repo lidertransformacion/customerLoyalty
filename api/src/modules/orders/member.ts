@@ -33,6 +33,10 @@ import { linesOf, toMemberOrderView } from "./views";
  *      («Pide y recoge») says when it is collected (`{ pickupInMinutes: "required" }`), and only it
  *      may say so (`{ pickupInMinutes: "not_allowed" }` for `table` and `pickup`). Its `pickup_at`
  *      is this server's clock plus those minutes, never a time the phone computed;
+ *   4b. schema 18: an order sent with `payment: "card"` needs the `payments` flag and a provider
+ *      (`403 feature_off { flag: "payments" }`, the same answer `POST /me/orders/:id/pay` gives) and
+ *      something to charge (`{ payment: "not_allowed" }` for a total of zero). It is born with
+ *      `payment_status = 'pending'`: the app calls `POST /me/orders/:id/pay` right after;
  *   5. at most `ORDER_MAX_OPEN_PER_MEMBER` open orders (`409 conflict`, `details.orderLimit: "open_orders"`);
  *   6. at most `ORDER_MAX_PER_MEMBER_PER_HOUR` in a rolling hour (`429 rate_limited`, `details.orderLimit: "hourly"`);
  *   7. the code of the day: the store's counter, bumped with one upsert (concurrent orders at one store
@@ -52,6 +56,8 @@ function requestHash(body: CreateOrderRequest, table: number | null): Buffer {
     table,
     // schema 13; left out when absent so the hash of a 0004-era body did not change
     ...(body.pickupInMinutes != null ? { pickupInMinutes: body.pickupInMinutes } : {}),
+    // schema 18; only a card order changes the hash, so a till body (with or without `payment`) hashes as before
+    ...(body.payment === "card" ? { payment: "card" } : {}),
     lines: body.lines.map((line) => [line.itemId, line.name, line.size ?? null, line.quantity, line.unitPriceCop, line.note ?? null]),
   };
   return createHash("sha256").update(JSON.stringify(canonical)).digest();
@@ -87,6 +93,13 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
     if (body.mode === "togo" && body.pickupInMinutes == null) throw invalidField("pickupInMinutes", "required");
     if (body.mode !== "togo" && body.pickupInMinutes != null) throw invalidField("pickupInMinutes", "not_allowed");
     const pickupAt = body.mode === "togo" ? addMinutes(now, body.pickupInMinutes!) : null;
+    const payment = body.payment ?? "till";
+    const totalCop = orderTotalCop(body.lines);
+    if (payment === "card") {
+      await ctx.flags.assertOn("payments");
+      if (!ctx.payments) throw apiError("feature_off", { message: "No payment provider is configured on this server.", details: { flag: "payments" } });
+      if (totalCop <= 0) throw invalidField("payment", "not_allowed");
+    }
 
     const open = await trx
       .selectFrom("orders")
@@ -134,7 +147,9 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
         mode: body.mode,
         table_number: table,
         pickup_at: pickupAt,
-        total_cop: orderTotalCop(body.lines),
+        total_cop: totalCop,
+        payment,
+        payment_status: payment === "card" ? "pending" : "none",
         idempotency_key: idempotencyKey,
         request_hash: hash,
         created_at: now,
@@ -168,7 +183,15 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
       storeId: store.id,
       ...requestOrigin(request),
       at: now,
-      details: { orderCode: order.code, mode: order.mode, ...(body.pickupInMinutes != null ? { pickupInMinutes: body.pickupInMinutes } : {}), lineCount: body.lines.length, itemCount: items, totalCop: order.total_cop },
+      details: {
+        orderCode: order.code,
+        mode: order.mode,
+        ...(body.pickupInMinutes != null ? { pickupInMinutes: body.pickupInMinutes } : {}),
+        ...(payment === "card" ? { payment } : {}),
+        lineCount: body.lines.length,
+        itemCount: items,
+        totalCop: order.total_cop,
+      },
     });
 
     return { order: toMemberOrderView(order, (await linesOf(trx, [order.id])).get(order.id) ?? [], store.name) };

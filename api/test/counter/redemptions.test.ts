@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { ConsumeRedemptionResponse } from "@/src/contract/api";
+import type { RewardId } from "@/src/data/rules";
 import { REDEMPTION_HOLD_MINUTES } from "@/src/data/rules";
 
 import { withMemberLock } from "../../src/db/tx";
@@ -25,9 +26,9 @@ function consume(who: Till, memberId: string, redemptionId: string) {
   return who.client.post<ConsumeRedemptionResponse>("/counter/redemptions/consume", { memberRef: refFor(t, who, memberId), redemptionId });
 }
 
-async function holder(options: { cerezas?: number } = {}) {
+async function holder(options: { cerezas?: number; rewardId?: RewardId } = {}) {
   const member = await makeMember(t, { verificationLevel: 1, cerezas: options.cerezas ?? 300 });
-  const held = await makeHeldRedemption(t, member.row.id, { rewardId: "invite" });
+  const held = await makeHeldRedemption(t, member.row.id, { rewardId: options.rewardId ?? "invite" });
   return { member, held };
 }
 
@@ -132,8 +133,8 @@ describe("what is not handed over", () => {
 
   it("403 verification_required when the member is below the level the reward asks for", async () => {
     const cashier = await till(t);
-    const { member, held } = await holder();
-    // the account went back to level 0 after the hold (an admin undoing a wrong "cédula vista")
+    const { member, held } = await holder({ rewardId: "bagPaz", cerezas: 2000 });
+    // the account went back to level 0 after the hold (an admin undoing a wrong "cédula vista"); the bag asks for level 1 (0016)
     await t.db.updateTable("members").set({ verification_level: 0, id_seen_at: null }).where("id", "=", member.row.id).execute();
     const res = await consume(cashier, member.row.id, held.id);
     expect(res.status).toBe(403);

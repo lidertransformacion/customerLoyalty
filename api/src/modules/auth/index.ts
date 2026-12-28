@@ -1,9 +1,10 @@
 import type { FastifyPluginAsync } from "fastify";
 
 import { moduleRoutes } from "../../http/route";
+import { loginWithCode, requestLoginCode } from "./code";
 import { login, logout } from "./login";
 import { consumePasswordReset } from "./reset";
-import { loginBody, resetConsumeBody, signupBody } from "./schemas";
+import { codeLoginBody, codeRequestBody, loginBody, resetConsumeBody, signupBody } from "./schemas";
 import { signup } from "./signup";
 
 /**
@@ -21,6 +22,9 @@ import { signup } from "./signup";
  *   `withMemberLock`. A wrong guess commits its count and answers the uniform
  *   `reset_code_invalid`; a right one closes every session, sets `redemptions_frozen_until` and
  *   signs in.
+ * - `code.ts` (21-Dec): the sign-in by phone for the accounts without a password: a six-digit
+ *   code sent to the member's number (`src/login-codes`), hashed like a reset code, five tries,
+ *   ten minutes; the right one signs in and marks the number verified.
  * - `session.ts`: opening the member session inside those transactions.
  */
 export const authModule: FastifyPluginAsync = async (app) => {
@@ -28,6 +32,8 @@ export const authModule: FastifyPluginAsync = async (app) => {
 
   routes.handle("auth.signup", { body: signupBody }, signup); // POST /auth/signup
   routes.handle("auth.login", { body: loginBody }, login); // POST /auth/login
+  routes.handle("auth.codeRequest", { body: codeRequestBody }, requestLoginCode); // POST /auth/code
+  routes.handle("auth.codeLogin", { body: codeLoginBody }, loginWithCode); // POST /auth/code/login
   routes.handle("auth.logout", {}, logout); // POST /auth/logout
   routes.handle("auth.passwordResetConsume", { body: resetConsumeBody }, consumePasswordReset); // POST /auth/password-reset/consume
 };

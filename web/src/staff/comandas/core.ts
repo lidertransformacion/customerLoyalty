@@ -169,9 +169,16 @@ export type TicketLabels = WhereLabels & {
   pickupAt: (hour: string) => string;
   total: string;
   payAtTill: string;
+  /** Schema 18: the provider approved the card from the phone; the till charges nothing. */
+  paidByCard: string;
   reprint: string;
   money: (cop: number) => string;
 };
+
+/** Schema 18: the bar hands a `paid` card order over without charging; anything else is paid at the till. */
+export function paidByCard(order: Pick<BoardOrderView, "payment" | "paymentStatus">): boolean {
+  return order.payment === "card" && order.paymentStatus === "paid";
+}
 
 /** The ticket of an order, top to bottom. `copy` says it is a reprint. */
 export function ticketLines(order: BoardOrderView, labels: TicketLabels, copy = false): TicketLine[] {
@@ -198,7 +205,7 @@ export function ticketLines(order: BoardOrderView, labels: TicketLabels, copy = 
   }
   lines.push({ text: "", size: "small", rule: true, gap: 10 });
   lines.push({ text: `${labels.total} ${labels.money(order.totalCop)}`, size: "normal", bold: true });
-  lines.push({ text: labels.payAtTill, size: "small" });
+  lines.push({ text: paidByCard(order) ? labels.paidByCard : labels.payAtTill, size: "small", ...(paidByCard(order) ? { bold: true } : {}) });
   if (copy) {
     lines.push({ text: "", size: "small", rule: true, gap: 10 });
     lines.push({ text: labels.reprint, size: "small", align: "center" });
@@ -219,6 +226,8 @@ export function sampleOrder(now: Date, name: string): BoardOrderView {
     status: "received",
     lines: [{ itemId: "test", name, size: null, quantity: 1, unitPriceCop: 0, note: null }],
     totalCop: 0,
+    payment: "till",
+    paymentStatus: "none",
     createdAt: now.toISOString(),
     deliveredAt: null,
     cancelledAt: null,

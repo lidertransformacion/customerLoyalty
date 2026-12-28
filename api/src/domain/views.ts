@@ -279,7 +279,8 @@ export function memberViewFrom(member: MemberRow, parts: MemberViewParts, option
   const lastPurchaseAt = member.last_purchase_at ? member.last_purchase_at.toISOString() : null;
   const nudges: MemberNudge[] = [];
   if (parts.contacts.length === 0) nudges.push("add_contact");
-  if (member.verification_level === 0) nudges.push("show_cedula_at_counter");
+  // an account without a cedula (0016) has nothing to show at the counter yet
+  if (member.verification_level === 0 && member.cedula_hmac !== null) nudges.push("show_cedula_at_counter");
   // schema 5: the quiz asks for the consent in its first step, so it is offered with or without it
   if (options.flags.taste_questions && parts.tasteAnswers === 0) nudges.push("taste_questions");
   if (shouldAskProfileDetails(member, options)) nudges.push("profile_details");
@@ -287,6 +288,8 @@ export function memberViewFrom(member: MemberRow, parts: MemberViewParts, option
     id: member.id,
     name: member.name ?? "",
     cedulaMasked: maskCedula(member.cedula_last4),
+    hasCedula: member.cedula_hmac !== null,
+    hasPassword: member.password_hash !== null,
     verificationLevel: member.verification_level,
     cerezas: member.cerezas,
     level: {

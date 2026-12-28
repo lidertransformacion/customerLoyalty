@@ -479,11 +479,10 @@ describe("a redemption", () => {
   });
 
   it("refuses for each reason, in order, and takes nothing", async () => {
-    const level0 = await makeMember(t, { cerezas: 400 });
-    await expect(hold(level0.row, "invite")).rejects.toMatchObject({ code: "verification_required", status: 403, details: { requiredLevel: 1, currentLevel: 0 } });
+    // 0016: the bag asks for level 1 (the cedula seen); the small rewards ask for nothing
+    const level0 = await makeMember(t, { cerezas: 1200 });
+    await expect(hold(level0.row, "bagPaz")).rejects.toMatchObject({ code: "verification_required", status: 403, details: { requiredLevel: 1, currentLevel: 0 } });
     const level1 = await makeMember(t, { verificationLevel: 1, cerezas: 1200 });
-    // the bag asks for level 2
-    await expect(hold(level1.row, "bagPaz")).rejects.toMatchObject({ code: "verification_required", details: { requiredLevel: 2, currentLevel: 1 } });
     await expect(hold(level1.row, "unicornio")).rejects.toMatchObject({ code: "validation_failed", fields: { rewardId: "invalid" } });
 
     const until = new Date(t.clock.now().getTime() + 3_600_000);
@@ -768,9 +767,9 @@ describe("0002: a redemption started at the till", () => {
 
     const member = await makeMember(t, { verificationLevel: 1, cerezas: 1200 });
     await expect(tillRedeem(member.row.id, cashier.row.id, { rewardId: "unicornio" })).rejects.toMatchObject({ code: "validation_failed", fields: { rewardId: "invalid" } });
-    await expect(tillRedeem(member.row.id, cashier.row.id, { rewardId: "bagPaz" })).rejects.toMatchObject({ code: "verification_required", details: { requiredLevel: 2, currentLevel: 1 } });
-    const level0 = await makeMember(t, { cerezas: 400 });
-    await expect(tillRedeem(level0.row.id, cashier.row.id)).rejects.toMatchObject({ code: "verification_required", details: { requiredLevel: 1, currentLevel: 0 } });
+    // 0016: the bag asks for level 1; a level-0 account is refused the bag, not the small rewards
+    const level0 = await makeMember(t, { cerezas: 1200 });
+    await expect(tillRedeem(level0.row.id, cashier.row.id, { rewardId: "bagPaz" })).rejects.toMatchObject({ code: "verification_required", details: { requiredLevel: 1, currentLevel: 0 } });
 
     const frozen = await makeMember(t, { verificationLevel: 1, cerezas: 400 });
     await t.db.updateTable("members").set({ redemptions_frozen_until: new Date(now.getTime() + HOUR) }).where("id", "=", frozen.row.id).execute();
@@ -785,7 +784,8 @@ describe("0002: a redemption started at the till", () => {
     await expect(tillRedeem(poor.row.id, cashier.row.id, { key })).rejects.toMatchObject({ code: "insufficient_cerezas", details: { missing: 50 } });
     expect(await findRedemptionByIdempotencyKey(t.db, key)).toBeNull();
 
-    for (const id of [suspended.row.id, own.row.id, level0.row.id, frozen.row.id]) expect(await balanceOf(id)).toBe(400);
+    for (const id of [suspended.row.id, own.row.id, frozen.row.id]) expect(await balanceOf(id)).toBe(400);
+    expect(await balanceOf(level0.row.id)).toBe(1200);
     expect(await balanceOf(member.row.id)).toBe(1200);
     expect(await balanceOf(waiting.row.id)).toBe(250);
     expect(await balanceOf(poor.row.id)).toBe(100);

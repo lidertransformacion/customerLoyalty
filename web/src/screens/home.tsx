@@ -2,47 +2,44 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
-import type { CampaignCard, FeedbackDue, HomePick } from "@/src/contract/api";
-import type { MenuItem } from "@/src/data/menu";
+import type { CampaignCard, FeedbackDue } from "@/src/contract/api";
 import { storeName } from "@/src/data/program";
 import { formatMeters } from "@/src/i18n/strings";
 
-import { clockTime, firstNameOf } from "../core/account";
+import { cardCode, clockTime, firstNameOf } from "../core/account";
 import type { CourtesyKind } from "../core/courtesy";
-import { daypartOf, picksFor, resolveItems, type Daypart } from "../core/daypart";
-import { estimatedCerezas } from "../core/earn";
+import { haptics } from "../core/haptics";
+import { readVisit } from "../core/market";
 import { feedbackDueNow } from "../core/feedback-prompt";
 import { DECLINE, showProfileCard } from "../core/profile-details";
 import { bannerDue, bannerShown, localDay, notNow as tasteNotNow, otherSheetShown, sheetDue, sheetShown } from "../core/taste-prompt";
-import { resolvePicks } from "../core/taste-visuals";
-import { BRAND, PHOTOS, photoSpec, PRODUCT_IMAGES } from "../core/photos";
-import { visualFor } from "../core/visuals";
+import { BRAND, PHOTOS, photoSpec } from "../core/photos";
+import { SEALS_PER_COLLECTION, sealCollection } from "../core/seals";
 import { useCopy, useLocale } from "../i18n";
 import { LivingPhoto } from "../motion/living-photo";
-import { Product } from "../motion/product";
 import { useAccount } from "../state/account";
-import { useCatalog } from "../state/catalog";
 import { useFlag } from "../state/config";
 import { useFeedback } from "../state/feedback";
 import { usePresence } from "../state/presence";
 import { useTastePrompt } from "../state/taste-prompt";
-import { Carousel } from "../ui/carousel";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Screen } from "../ui/screen";
+import { Sheet } from "../ui/sheet";
 import { ContactSheet } from "./contact-sheet";
 import { CounterSheet } from "./counter-sheet";
 import { FeedbackSheet } from "./feedback-sheet";
-import { HeldReward, RoastFlash, useUsuals } from "./home-pages";
+import { MemberCard } from "./home-card";
+import { HeldReward, RoastFlash } from "./home-pages";
 import { geoById } from "../core/stores";
 import { whereIs } from "../core/where";
 import { OpenOrderCard } from "./order-status";
+import { HomeBooking } from "./bookings";
 import { ProfileDetailsSheet } from "./profile-details";
 import { RedeemedSheet } from "./redeemed-sheet";
 import { StorePicker } from "./store-picker";
-import { TasteBanner, TasteSheet, WhySheet } from "./taste-home";
+import { TasteBanner, TasteSheet } from "./taste-home";
 import { AskRow, isNewMember, markWelcomeSeen, welcomeSeen, WelcomeSheet } from "./welcome-sheet";
-import { reasonText } from "./taste-parts";
 import "./taste.css";
 import "./home.css";
 
@@ -60,14 +57,22 @@ function greeting(copy: Copy): string {
   return m === "morning" ? copy.greeting.morning : m === "afternoon" ? copy.greeting.afternoon : copy.greeting.evening;
 }
 
-const ROASTS = ["co-paz-340-g", "co-libre-340-g", "co-rock-340-g", "co-punk", "co-impacto"];
 
-/** The three pages Home opens, each with its little icon: «Mi Brújula», «Premios», «Historial». */
-const SHORTCUTS = [
-  { to: "/home/brujula", key: "card", testId: "home-go-brujula" },
-  { to: "/home/premios", key: "rewards", testId: "home-go-rewards" },
-  { to: "/home/historial", key: "history", testId: "home-go-history" },
-] as const;
+/**
+ * The benefits of the one screen (27-Dec, Santiago's order): Premios, Reservas, Pedidos and «Crea
+ * con nosotros» open their pages; Retos and «Aprende con nosotros» are on their way and say so in a
+ * sheet. «Viajes» lives inside Premios; «Historial» is the card's third action.
+ */
+export type BenefitKey = "rewards" | "bookings" | "orders" | "challenges" | "create" | "learn";
+export type SoonKey = "bookings" | "challenges" | "trips" | "create" | "learn" | "barista";
+const BENEFITS: { key: BenefitKey; to?: string }[] = [
+  { key: "rewards", to: "/home/premios" },
+  { key: "bookings", to: "/reservas" },
+  { key: "orders", to: "/pedidos" },
+  { key: "challenges" },
+  { key: "create", to: "/crea" },
+  { key: "learn" },
+];
 
 /**
  * Messages of the house already reported as shown, and the ones the member closed or followed,
@@ -91,19 +96,18 @@ function campaignPhoto(key: string | null) {
 }
 
 /**
- * The house, by sections. The member's initial (to the settings) and the house's wordmark on top,
- * the greeting and the store, what needs attention now (an order at the bar, a reward waiting, a
- * word from the house), and then one section at a time: «Para ti» first (the moment of the day,
- * the member's own picks, the house coffees), «Mi tarjeta» (the card bank-style: a clean front with
- * ten seals; the balance and the code on its back; QR, balance and levels under it), the rewards
- * and the history.
+ * The house on one screen (15-Dec, Felipe's order). The member's initial (to the settings) and the
+ * house's wordmark on top, the greeting and the store, the one card (Café: a clean front with ten
+ * seals; the balance and the code on its back; QR, balance and the logbook under it), the benefits
+ * as a grid, what needs attention now (an order at the bar, a reward waiting, a word from the
+ * house), the table when a QR was scanned, the barista of the day, and the origin of the coffee.
+ * No tabs: the menu is not part of the app any more, it lives on the table's QR.
  */
 export function Home() {
   const copy = useCopy();
-  const { money, market, lang } = useLocale();
+  const { market, date } = useLocale();
   const navigate = useNavigate();
   const { account, status, dispatch, flash, celebration, cancelRedemption, track, trackCampaign, justJoined, clearJoined, receipt, closeReceipt, setProfileDetails } = useAccount();
-  const catalog = useCatalog();
   const presence = usePresence();
   const profileOn = useFlag("profile_details");
   const tasteOn = useFlag("taste_questions");
@@ -115,11 +119,13 @@ export function Home() {
   const grainDouble = useFlag("grain_at_counter");
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileDismissed, setProfileDismissed] = useState(false);
-  const [whyOpen, setWhyOpen] = useState(false);
+  // the card turned to its back (the balance and the code), and the benefit on its way being explained
+  const [flipped, setFlipped] = useState(false);
+  const [soon, setSoon] = useState<SoonKey | null>(null);
+  // «Mesa» only when the table's QR was scanned (`/?sede=…&mesa=…`)
+  const visit = readVisit();
   const [tasteSheetOpen, setTasteSheetOpen] = useState(false);
   const taste = useTastePrompt(account?.id ?? null);
-  // «¿Lo de siempre?»: the line shows once the member has ordered or looked at something
-  const { usuals } = useUsuals(account?.id ?? null);
   // the house Home names: the one the phone is in, the nearest, or the member's own (core/where.ts)
   const where = useMemo(() => whereIs(presence.simulated ? geoById(presence.simulated) : presence.position), [presence.position, presence.simulated]);
   const [storesOpen, setStoresOpen] = useState(false);
@@ -128,17 +134,6 @@ export function Home() {
   const [, setClosedCount] = useState(0);
   const [greeted, setGreeted] = useState(false);
 
-  // the moment of the day, from the phone's clock: the house picks for it on its own, no chooser
-  const now = new Date();
-  const part: Daypart = daypartOf(now.getHours());
-  const day = now.getDay();
-  const picks = useMemo(() => resolveItems(picksFor(part, day), catalog.items), [catalog, part, day]);
-  // «Para ti»: the member's own picks, when their answers and the permission allow it (schema 5)
-  const forYou = useMemo(() => (account?.personalised ? resolvePicks(account.picks, catalog.items) : []), [account?.personalised, account?.picks, catalog]);
-  // schema 6: picks ranked by the AI profile carry their own Spanish reason
-  const byAi = forYou.some(({ pick }) => pick.source === "ai");
-  const pickReason = (pick: HomePick) => (pick.source === "ai" && pick.note && lang === "es" ? pick.note : reasonText(copy, pick.reason));
-  const roasts = useMemo(() => resolveItems(ROASTS, catalog.items), [catalog]);
 
 
   // A new member sees the house and the welcome first; the offer to leave a contact comes a moment later.
@@ -203,7 +198,7 @@ export function Home() {
   const atFirst = true;
   const tasteInput = taste.memory ? { flagOn: tasteOn, answered: (account?.tasteAnswers.length ?? 0) > 0, memory: taste.memory, today } : null;
   const tasteBanner = !!tasteInput && atFirst && !courtesyLive && !campaignCard && !contactDue && bannerDue(tasteInput);
-  const otherSheet = !!receipt || contactOpen || profileOpen || !!campaignSheet || counterOpen || storesOpen || !!feedbackOpen;
+  const otherSheet = !!receipt || contactOpen || profileOpen || !!campaignSheet || counterOpen || storesOpen || !!feedbackOpen || soon !== null;
   // «¿Cómo estuvo?»: once per visit, never beside another sheet (core/feedback-prompt.ts)
   const feedbackNow =
     !!feedback.memory &&
@@ -212,7 +207,7 @@ export function Home() {
       flagOn: feedbackOn,
       due: feedback.due,
       memory: feedback.memory,
-      otherSheet: !!receipt || contactOpen || profileOpen || !!campaignSheet || counterOpen || storesOpen || tasteSheetOpen || whyOpen || !!flash,
+      otherSheet: !!receipt || contactOpen || profileOpen || !!campaignSheet || counterOpen || storesOpen || tasteSheetOpen || soon !== null || !!flash,
       justJoined,
       now: Date.now(),
     });
@@ -295,27 +290,14 @@ export function Home() {
     setWorking(null);
   };
 
-  const pickCard = (item: MenuItem, where: "today" | "for_you", reason?: string) => (
-    <PickCard
-      key={item.id}
-      item={item}
-      price={item.price > 0 ? money(item.price) : copy.menu.askAtBar}
-      inOrder={account.order.find((line) => line.itemId === item.id)?.quantity ?? 0}
-      earns={item.price > 0 ? copy.menu.earns(estimatedCerezas(item, grainDouble)) : ""}
-      {...(reason ? { reason, testPrefix: "foryou-" } : {})}
-      onOpen={() => {
-        track({ type: "pick_tap", itemId: item.id, surface: "/home", section: where });
-        navigate(`/item/${item.id}`);
-      }}
-      onAdd={() => dispatch({ type: "addToTable", itemId: item.id })}
-    />
-  );
+  const seals = sealCollection(account.stamps);
 
-  const toMenu = (
-    <Press quiet onClick={() => navigate("/menu")} style={{ color: "var(--roast)", fontWeight: 500, fontSize: 14, minHeight: 34 }} data-testid="start-order">
-      {copy.casa.openMenu} →
-    </Press>
-  );
+  /** «Mostrar QR»: the card turns over to its code; once it shows, the code opens full screen for the reader. */
+  const showQr = () => {
+    haptics.select();
+    if (flipped) setCounterOpen(true);
+    else setFlipped(true);
+  };
 
   /** The optional ask of the moment («Déjanos conocerte», the optional details), at the head of the first section. */
   const nudgeSlot = (
@@ -342,61 +324,9 @@ export function Home() {
     </AnimatePresence>
   );
 
-  /** «Para ti»: the moment of the day, the member's own picks, the house coffees. */
-  const forYouBody = (
-      <div data-testid="for-you-home">
-        {/* the moment of the day: to start it, a pause, lunch… */}
-        <div data-testid="now">
-          <div className="kicker">{copy.homeSections.moments[part]}</div>
-          <h2 className="serif" style={{ fontSize: 26, margin: "2px 0 0" }} data-testid="now-title" data-daypart={part}>{copy.homeSections.momentTitles[part]}</h2>
-          <Carousel key={part} testId="today-carousel">{picks.map((item) => pickCard(item, "today"))}</Carousel>
-        </div>
-
-        {/* the member's own picks, when their answers and the permission allow it */}
-        {forYou.length > 0 ? (
-          <div data-testid="for-you" style={{ marginTop: 40 }}>
-            <div className="kicker" style={{ color: "var(--roast)" }}>{copy.taste.forYouKicker}</div>
-            <h2 className="serif" style={{ fontSize: 26, margin: "2px 0 0" }} data-testid="for-you-title" data-source={byAi ? "ai" : "rules"}>{byAi ? copy.taste.forYouTitleAi : copy.taste.forYouTitle}</h2>
-            <Press quiet onClick={() => setWhyOpen(true)} className="row" style={{ gap: 6, color: "var(--roast)", fontSize: 13, fontWeight: 500, minHeight: 34, marginTop: 2 }} data-testid="for-you-why">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-              {copy.taste.why}
-            </Press>
-            <Carousel testId="for-you-carousel">{forYou.map(({ item, pick }) => pickCard(item, "for_you", pickReason(pick)))}</Carousel>
-          </div>
-        ) : null}
-
-        {/* the house coffees */}
-        <div data-testid="coffees" style={{ marginTop: 40 }}>
-          <div className="kicker">{copy.casa.roasting}</div>
-          <h2 className="serif" style={{ fontSize: 26, margin: "2px 0 0" }}>{copy.homeSections.coffeesTitle}</h2>
-          <div style={{ fontSize: 13, color: "var(--smoke)", marginTop: 4 }}>{grainDouble ? copy.casa.roastingNote : copy.casa.roastingNotePlain}</div>
-          <Carousel testId="roast-carousel">
-            {roasts.map((item) => (
-              <Press
-                key={item.id}
-                quiet
-                onClick={() => {
-                  track({ type: "pick_tap", itemId: item.id, surface: "/home", section: "roasts" });
-                  navigate(`/item/${item.id}`);
-                }}
-                data-testid={`roast-${item.id}`}
-                style={{ width: 150, textAlign: "center" }}
-              >
-                <Product src={PRODUCT_IMAGES[item.profile ?? "PAZ"] ?? PRODUCT_IMAGES.PAZ!} size={130} style={{ margin: "0 auto" }} />
-                <div className="serif" style={{ fontSize: 17, marginTop: 2 }}>{item.profile}</div>
-                <div style={{ fontSize: 12, color: "var(--smoke)" }}>{item.description.split(".")[0]}</div>
-                <div style={{ fontSize: 13, fontWeight: 500, marginTop: 2 }}>{money(item.price)}</div>
-              </Press>
-            ))}
-          </Carousel>
-          {toMenu}
-        </div>
-      </div>
-  );
-
   return (
     <Screen testId="home">
-      <div className="scroll with-tabs">
+      <div className="scroll" style={{ paddingBottom: "calc(var(--sab) + 24px)" }}>
         {/* header: the member's initial (to the settings) on the left, the house's wordmark on the right */}
         <div className="pad pad-top row" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <button onClick={() => navigate("/settings")} aria-label={copy.casa.settings} data-testid="open-settings" style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", display: "grid", placeItems: "center", background: "var(--cream)", flexShrink: 0 }}>
@@ -475,27 +405,69 @@ export function Home() {
           </div>
         </div>
 
-        {/* the three pages of the member's Brújula, each with its icon: the card, the rewards, the history */}
-        <div className="pad" style={{ marginTop: 16 }}>
-          <nav className="quick-actions home-shortcuts" aria-label={copy.homeSections.sectionsLabel} data-testid="home-shortcuts">
-            {SHORTCUTS.map((shortcut) => (
-              <Press key={shortcut.key} className="quick-action" onClick={() => navigate(shortcut.to)} data-testid={shortcut.testId}>
+        {/* the one card: Café. A tap turns it to the balance and the code for the counter; under it, what is done with it */}
+        <div className="pad home-top" style={{ marginTop: 16 }} data-testid="home-card">
+          <MemberCard
+            name={account.name}
+            code={cardCode(account)}
+            points={account.points}
+            memberSince={date(account.createdAt)}
+            label={copy.tiers.names.cafe}
+            tier="cafe"
+            stamps={account.stamps}
+            flipped={flipped}
+            onFlip={setFlipped}
+            onOpenQr={() => setCounterOpen(true)}
+          />
+          <CardActions
+            balanceShown={flipped}
+            onQr={showQr}
+            onBalance={() => {
+              haptics.select();
+              setFlipped((shown) => !shown);
+            }}
+            onHistory={() => navigate("/home/historial")}
+          />
+          {/* «La Brújula»: the seals of the collection in hand, one tap to the logbook */}
+          <div className="home-tier-slot">
+            <Press quiet type="button" className="home-tier-line" data-tier="cafe" onClick={() => navigate("/home/brujula")} data-testid="home-brujula-line">
+              <span className="home-tier-dot" aria-hidden="true" />
+              <span className="grow">{copy.oneScreen.brujulaRow(seals.filled, SEALS_PER_COLLECTION)}</span>
+              <span className="home-tier-go" aria-hidden="true">›</span>
+            </Press>
+          </div>
+        </div>
+
+        {/* the benefits, as a grid of the card's own buttons: two open their pages, the rest are on their way */}
+        <div className="pad" style={{ marginTop: 22 }}>
+          <div className="kicker">{copy.oneScreen.benefitsLabel}</div>
+          <nav className="quick-actions home-benefits" aria-label={copy.oneScreen.benefitsLabel} data-testid="home-benefits">
+            {BENEFITS.map((benefit) => (
+              <Press
+                key={benefit.key}
+                className={benefit.to ? "quick-action" : "quick-action soon"}
+                onClick={() => (benefit.to ? navigate(benefit.to) : setSoon(benefit.key as SoonKey))}
+                data-testid={`home-benefit-${benefit.key}`}
+                data-soon={benefit.to ? undefined : "1"}
+              >
                 <span className="quick-action-icon" aria-hidden="true">
-                  <ShortcutIcon kind={shortcut.key} />
+                  <BenefitIcon kind={benefit.key} />
                 </span>
-                <span className="quick-action-label">{copy.homeSections.tabs[shortcut.key]}</span>
-                {shortcut.key === "rewards" && readyRewards > 0 ? (
+                <span className="quick-action-label">{copy.oneScreen.benefits[benefit.key]}</span>
+                {benefit.key === "rewards" && readyRewards > 0 ? (
                   <motion.span key={readyRewards} className="quick-action-badge" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 520, damping: 22 }} aria-label={copy.homeSections.readyBadge(readyRewards)} data-testid="home-rewards-badge">
                     {readyRewards}
                   </motion.span>
                 ) : null}
+                {!benefit.to ? <span className="quick-action-soon" aria-hidden="true">{copy.oneScreen.soonTag}</span> : null}
               </Press>
             ))}
           </nav>
         </div>
 
         {/* an order sent from the menu, while the bar still has it (schema 4) */}
-        <OpenOrderCard onClosed={() => void feedback.refresh()} />
+        {/* a table reserved from the app, while the house holds it (schema 17) */}
+        <HomeBooking />
 
         {/* a reward waiting at the counter: it stays in sight until it is handed over */}
         <AnimatePresence initial={false}>
@@ -543,37 +515,24 @@ export function Home() {
           ) : null}
         </AnimatePresence>
 
-        {/* «Para ti»: the start page itself */}
+        {/* the rest of the one screen: the table when its QR was scanned, one quiet ask, the barista */}
         <div className="pad home-section" data-testid="home-for-you">
-          {usuals.length > 0 ? (
-            <Press quiet className="home-usual" onClick={() => navigate("/home/lo-de-siempre")} data-testid="home-usuals">
-              <span className="home-usual-thumbs" aria-hidden="true">
-                {usuals.slice(0, 3).map(({ item }) => {
-                  const visual = visualFor(item);
-                  return <img key={item.id} src={visual.kind === "photo" ? visual.photo.src : visual.src} alt="" />;
-                })}
-              </span>
-              <span className="grow" style={{ minWidth: 0 }}>
-                <span className="home-usual-ask">{copy.homeSections.usuals.ask}</span>
-                <span className="home-usual-names">{usuals.slice(0, 3).map(({ item }) => item.name).join(" · ")}</span>
-              </span>
-              <span className="home-usual-go" aria-hidden="true">›</span>
-            </Press>
+          {/* «Mesa»: only on a visit that began at a table's QR */}
+          {visit.table ? (
+            <AskRow icon="cup" title={copy.oneScreen.tableTitle(visit.table)} body={copy.oneScreen.tableBody} onClick={() => navigate("/table")} testId="home-ask-table" />
           ) : null}
-          {/* one quiet ask at a time, under «¿Lo de siempre?»: first their tastes, then their identity */}
+          {/* one quiet ask at a time: their tastes (data is what unlocks more) */}
           {tasteOn && (account?.tasteAnswers.length ?? 0) === 0 && !tasteBanner ? (
             <AskRow icon="sparkle" title={copy.nudges.tasteTitle} body={copy.nudges.tasteBody} onClick={() => navigate("/gustos")} testId="home-ask-taste" />
-          ) : identityOn && account && account.verificationLevel < 2 ? (
-            <AskRow icon="shield" title={copy.nudges.identityTitle} body={copy.nudges.identityBody} onClick={() => navigate("/home/verificar")} testId="home-ask-identity" />
           ) : null}
-          {/* «Pide y recoge»: the members' benefit, one tap from Home while ordering is on */}
-          {orderOn ? (
-            <AskRow icon="cup" title={copy.orderLive.togoHomeTitle} body={copy.orderLive.togoHomeBody} onClick={() => navigate("/table")} testId="home-ask-togo" />
-          ) : null}
+          {/* «Tu barista de hoy»: thanks and a tip for the person who served, on its way (phase 2) */}
+          <AskRow icon="person" title={copy.oneScreen.baristaTitle} body={copy.oneScreen.baristaBody} onClick={() => setSoon("barista")} testId="home-ask-barista" />
           {nudgeSlot}
-          {forYouBody}
         </div>
       </div>
+
+      {/* an order at the bar: a floating button over the page, to its timeline */}
+      <OpenOrderCard onClosed={() => void feedback.refresh()} />
 
       <RoastFlash />
 
@@ -586,7 +545,11 @@ export function Home() {
 
       <ProfileDetailsSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
 
-      <WhySheet open={whyOpen} byAi={byAi} onClose={() => setWhyOpen(false)} onChange={() => { setWhyOpen(false); navigate("/gustos"); }} />
+      {/* a benefit on its way: what it will be, in one sentence */}
+      <Sheet open={soon !== null} onClose={() => setSoon(null)} kicker={copy.oneScreen.soonKicker} title={soon ? copy.oneScreen.soonTitles[soon] : ""}>
+        <div style={{ fontSize: 15, color: "var(--smoke)", lineHeight: 1.45 }} data-testid="soon-body">{soon ? copy.oneScreen.soonBody[soon] : ""}</div>
+        <Press className="ink-button" style={{ marginTop: 16 }} onClick={() => setSoon(null)} data-testid="soon-ok">{copy.oneScreen.soonOk}</Press>
+      </Sheet>
 
       {/* «¿Cómo estuvo?»: once per visit, after a delivered order or a registered purchase */}
       <FeedbackSheet due={feedbackOpen} onSend={feedback.send} onClose={() => setFeedbackOpen(null)} />
@@ -672,72 +635,102 @@ function visualForCourtesy(kind: CourtesyKind) {
   return kind === "firstVisit" ? photoSpec("espresso.jpg") : photoSpec("filter.jpg");
 }
 
-function PickCard({ item, price, earns, inOrder, onOpen, onAdd, reason, testPrefix = "" }: { item: MenuItem; price: string; earns: string; inOrder: number; onOpen: () => void; onAdd: () => void; /** «Para ti»: why it is there, over the photograph. */ reason?: string; testPrefix?: string }) {
-  const visual = visualFor(item);
-  const why = reason ? (
-    <span className="tq-reason-glass" data-testid={`${testPrefix}reason-${item.id}`}>{reason}</span>
-  ) : null;
+type CardActionsProps = {
+  balanceShown: boolean;
+  onQr: () => void;
+  onBalance: () => void;
+  /** «Historial»: the statement of cerezas (`/home/historial`). */
+  onHistory: () => void;
+};
+
+/**
+ * Three things a member does with the card, as small quiet pills right under it (27-Dec): the
+ * code, the balance, the statement. Small on purpose, so they are not mistaken for the benefits.
+ */
+function CardActions({ balanceShown, onQr, onBalance, onHistory }: CardActionsProps) {
+  const copy = useCopy();
+  const icon = { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
-    <div style={{ width: 196, flexShrink: 0, position: "relative" }} data-testid={`${testPrefix}pick-${item.id}`}>
-      <Press quiet onClick={onOpen} style={{ width: "100%", textAlign: "left" }}>
-        {visual.kind === "photo" ? (
-          <LivingPhoto photo={visual.photo} radius={22} style={{ height: 230 }} interactive={false} drift={false}>
-            <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(27,22,18,0) 45%, rgba(27,22,18,0.78))" }} />
-            {why}
-            <div style={{ position: "absolute", left: 14, right: 14, bottom: 14, color: "#fff" }}>
-              <div className="serif" style={{ fontSize: 18, lineHeight: 1.1 }}>{item.name}</div>
-              <div style={{ fontSize: 13, marginTop: 4, display: "flex", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8, rowGap: 1, paddingRight: 44 }}>
-                <span style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{price}</span>{" "}
-                <span style={{ color: "#ffd39a", whiteSpace: "nowrap" }}>{earns}</span>
-              </div>
-            </div>
-          </LivingPhoto>
-        ) : (
-          <div style={{ position: "relative", height: 230, borderRadius: 22, background: "var(--cream)", display: "grid", placeItems: "center", boxShadow: "var(--shadow-card)" }}>
-            {why}
-            <Product src={visual.src} size={150} />
-          </div>
-        )}
+    <div className="card-mini-actions" role="group" aria-label={copy.homeSections.actions} data-testid="quick-actions">
+      <Press className="mini-action" onClick={onQr} data-testid="action-qr">
+        <svg {...icon} aria-hidden="true">
+          <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.4" />
+          <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.4" />
+          <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.4" />
+          <path d="M14 14h2.6v2.6H14zM18.6 14h1.9M14 19.2v1.3M17.3 18.6h3.2v1.9" />
+        </svg>
+        {copy.homeSections.showQr}
       </Press>
-      <motion.button
-        onClick={(event) => {
-          event.stopPropagation();
-          onAdd();
-        }}
-        whileTap={{ scale: 0.9 }}
-        aria-label={item.name}
-        data-testid={`${testPrefix}add-${item.id}`}
-        style={{ position: "relative", marginTop: -46, marginLeft: "auto", marginRight: 10, display: "block", width: 36, height: 36, borderRadius: 18, background: inOrder ? "var(--roast)" : "#fff", color: inOrder ? "#fff" : "var(--ink)", fontSize: 18, fontWeight: 500, boxShadow: "0 8px 18px -8px rgba(27,22,18,0.6)" }}
-      >
-        {inOrder ? inOrder : "+"}
-      </motion.button>
+      <Press className={balanceShown ? "mini-action on" : "mini-action"} onClick={onBalance} aria-pressed={balanceShown} data-testid="action-balance">
+        {balanceShown ? (
+          <svg {...icon} aria-hidden="true">
+            <path d="M3 3l18 18" />
+            <path d="M10.6 5.2A9.9 9.9 0 0 1 12 5c5.4 0 9 5.2 9.6 7-.3.8-1.1 2.3-2.5 3.7M6.6 6.7C4.4 8.1 2.9 10.2 2.4 12c.6 1.8 4.2 7 9.6 7 1.8 0 3.4-.6 4.7-1.4" />
+            <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+          </svg>
+        ) : (
+          <svg {...icon} aria-hidden="true">
+            <path d="M2.4 12C3 10.2 6.6 5 12 5s9 5.2 9.6 7c-.6 1.8-4.2 7-9.6 7s-9-5.2-9.6-7Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        )}
+        {balanceShown ? copy.homeSections.hideBalance : copy.homeSections.showBalance}
+      </Press>
+      <Press className="mini-action" onClick={onHistory} data-testid="action-history">
+        <svg {...icon} aria-hidden="true">
+          <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" />
+          <path d="M3.5 4.5v4h4M12 7.5V12l3 2" />
+        </svg>
+        {copy.homeSections.history}
+      </Press>
     </div>
   );
 }
 
-/** The little icon of each page Home opens: a card, a gift, the clock of the history. */
-function ShortcutIcon({ kind }: { kind: (typeof SHORTCUTS)[number]["key"] }) {
+/** The little icon of each benefit, in the same stroke as the card's actions. */
+function BenefitIcon({ kind }: { kind: BenefitKey }) {
   const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  if (kind === "card")
-    return (
-      <svg {...common}>
-        <rect x="2.8" y="5.5" width="18.4" height="13" rx="2.4" />
-        <path d="M2.8 9.6h18.4M6.4 15h4.2" />
-      </svg>
-    );
-  if (kind === "rewards")
-    return (
-      <svg {...common}>
-        <rect x="3.5" y="8.5" width="17" height="4" rx="1" />
-        <path d="M5 12.5v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7M12 8.5v12" />
-        <path d="M12 8.5c-1.6-3.6-5.8-4-5.8-1.6 0 1.6 2.8 1.6 5.8 1.6ZM12 8.5c1.6-3.6 5.8-4 5.8-1.6 0 1.6-2.8 1.6-5.8 1.6Z" />
-      </svg>
-    );
-  return (
-    <svg {...common}>
-      <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" />
-      <path d="M3.5 4.5v4h4" />
-      <path d="M12 8v4.4l2.8 1.8" />
-    </svg>
-  );
+  switch (kind) {
+    case "rewards":
+      return (
+        <svg {...common}>
+          <path d="M3.5 9.5h17v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4Z" />
+          <path d="M5 15.5V20h14v-4.5M12 9.5V20M8.5 9.5c-1.8 0-3-1-3-2.4 0-1.2.9-2.1 2.1-2.1 1.9 0 3.4 2.3 4.4 4.5 1-2.2 2.5-4.5 4.4-4.5 1.2 0 2.1.9 2.1 2.1 0 1.4-1.2 2.4-3 2.4" />
+        </svg>
+      );
+    case "bookings":
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="5" width="17" height="15.5" rx="2.6" />
+          <path d="M3.5 10h17M8 3v4M16 3v4M8 14.5h3" />
+        </svg>
+      );
+    case "challenges":
+      return (
+        <svg {...common}>
+          <path d="M5 4.5v15M5 5h11.5l-2.2 3.5 2.2 3.5H5" />
+        </svg>
+      );
+    case "orders":
+      return (
+        <svg {...common}>
+          <path d="M5 8h12v5.5A5.5 5.5 0 0 1 11.5 19h-1A5.5 5.5 0 0 1 5 13.5Z" />
+          <path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17" />
+          <path d="M9 3.5c0 1.2-1 1.2-1 2.4M12.5 3.5c0 1.2-1 1.2-1 2.4" />
+        </svg>
+      );
+    case "create":
+      return (
+        <svg {...common}>
+          <path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M6 18l2.1-2.1M15.9 8.1 18 6" />
+          <circle cx="12" cy="12" r="3.2" />
+        </svg>
+      );
+    case "learn":
+      return (
+        <svg {...common}>
+          <path d="M3.5 9 12 5l8.5 4-8.5 4-8.5-4ZM7 10.8V15c1.6 1.4 3.3 2 5 2s3.4-.6 5-2v-4.2" />
+        </svg>
+      );
+  }
 }

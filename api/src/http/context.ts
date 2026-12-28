@@ -3,6 +3,7 @@ import type { RouteId } from "@/src/contract/api";
 import type { AiService } from "../ai/service";
 import type { Db } from "../db/client";
 import type { Env } from "../env";
+import type { LoginCodeSender } from "../login-codes";
 import type { CounterTokens } from "../lib/countertoken";
 import type { IdentityProvider } from "../identity/types";
 import type { FlagStore } from "../lib/flags";
@@ -37,6 +38,8 @@ export type AppContext = {
   identity: IdentityProvider | null;
   /** Schema 15: push notifications to the native app (`PUSH_PROVIDER`). `notify` only after a commit. */
   push: PushService;
+  /** 21-Dec: the sender of sign-in codes (`LOGIN_CODE_PROVIDER`), or null when none is configured. */
+  loginCodes: LoginCodeSender | null;
 };
 
 declare module "fastify" {

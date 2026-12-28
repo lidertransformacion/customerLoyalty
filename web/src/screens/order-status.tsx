@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import type { MemberOrderView } from "@/src/contract/api";
 
 import { clockTime } from "../core/account";
-import { openOrders, statusSteps } from "../core/orders";
+import { openOrders } from "../core/orders";
 import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
 import { useFlag } from "../state/config";
@@ -45,18 +45,20 @@ export function OpenOrderCard({ onClosed }: { /** An open order was handed over 
   return (
     <AnimatePresence>
       {on && first ? (
-        <motion.div key="open-order" className="pad" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} style={{ marginTop: 14 }}>
-          <Press quiet onClick={() => navigate(`/table?pedido=${first.id}`)} style={{ width: "100%", textAlign: "left" }} data-testid="home-open-order">
-            <Glass flat style={{ padding: "14px 16px", background: "var(--action)", color: "#fff", display: "flex", alignItems: "center", gap: 14, boxShadow: "var(--shadow-card)" }}>
-              <span className="serif" style={{ fontSize: 28, lineHeight: 1, letterSpacing: 1 }} data-testid="home-open-order-code">{first.code}</span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span className="kicker" style={{ color: "rgba(255,255,255,0.7)", display: "block" }}>{copy.orderLive.homeKicker} · {first.storeName}</span>
-                <span style={{ fontSize: 14 }}>
-                  {whereOf(first, copy)} · <strong data-testid="home-open-order-status">{copy.orderLive.status[first.status]}</strong>
-                  {open.length > 1 ? <span style={{ color: "rgba(255,255,255,0.7)" }}> · {copy.orderLive.homeMore(open.length - 1)}</span> : null}
+        <motion.div key="open-order" className="home-order-fab" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={{ type: "spring", stiffness: 300, damping: 28 }}>
+          <Press quiet onClick={() => navigate(`/table?pedido=${first.id}`)} style={{ width: "100%", textAlign: "left" }} aria-label={`${copy.orderLive.homeFab} · ${first.code}`} data-testid="home-open-order">
+            <Glass pill flat>
+              <span className="serif fab-code" data-testid="home-open-order-code">{first.code}</span>
+              <span className="fab-body">
+                <span className="fab-text" style={{ fontWeight: 500 }}>
+                  {copy.orderLive.homeFab}
+                  {open.length > 1 ? <span style={{ fontWeight: 400, color: "rgba(255,255,255,0.78)" }}> · {copy.orderLive.homeMore(open.length - 1)}</span> : null}
+                </span>
+                <span className="fab-status">
+                  {first.storeName} · {whereOf(first, copy)} · <strong data-testid="home-open-order-status">{copy.orderLive.timeline.preparing}</strong>
                 </span>
               </span>
-              <span style={{ fontSize: 13, color: "rgba(255,255,255,0.8)" }}>{copy.orderLive.see} ›</span>
+              <span style={{ fontSize: 16, color: "rgba(255,255,255,0.85)" }}>›</span>
             </Glass>
           </Press>
         </motion.div>
@@ -65,13 +67,35 @@ export function OpenOrderCard({ onClosed }: { /** An open order was handed over 
   );
 }
 
+/** The order's timeline (27-Dec): received, being made, ready at the bar (or at the table); or called off. */
+type TimelineKey = "received" | "preparing" | "ready" | "cancelled";
+export function timelineOf(order: Pick<MemberOrderView, "status" | "createdAt" | "deliveredAt" | "cancelledAt">): { key: TimelineKey; done: boolean; at: string | null }[] {
+  if (order.status === "cancelled") {
+    return [
+      { key: "received", done: true, at: order.createdAt },
+      { key: "cancelled", done: true, at: order.cancelledAt },
+    ];
+  }
+  const delivered = order.status === "delivered";
+  return [
+    { key: "received", done: true, at: order.createdAt },
+    { key: "preparing", done: true, at: null },
+    { key: "ready", done: delivered, at: delivered ? order.deliveredAt : null },
+  ];
+}
+
 /** The receipt of an order sent from the menu: its code, the steps Recibido → Entregado (or Anulado), what was asked for. */
 export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderView; onAgain: () => void; onDone: () => void }) {
   const copy = useCopy();
   const { money, market } = useLocale();
-  const steps = statusSteps(order.status);
+  const steps = timelineOf(order);
+  const atTable = order.mode === "table";
+  const label = (key: TimelineKey) => (key === "ready" && atTable ? copy.orderLive.timeline.readyTable : copy.orderLive.timeline[key]);
+  // the current stage, in one line
+  const line =
+    order.status === "received" ? copy.orderLive.timelineLine.preparing : order.status === "delivered" ? (atTable ? copy.orderLive.timelineLine.readyTable : copy.orderLive.timelineLine.ready) : copy.orderLive.statusLine.cancelled;
   return (
-    <div className="scroll with-tabs pad pad-top" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }} data-testid="receipt">
+    <div className="scroll pad pad-top" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }} data-testid="receipt">
       <div className="kicker">{order.storeName} · {whereOf(order, copy, market.locale)}</div>
       <motion.h1 key={order.status} className="serif" style={{ fontSize: 34, margin: "4px 0 0", lineHeight: 1.05 }} data-testid="receipt-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
         {copy.orderLive.title[order.status]}
@@ -94,25 +118,33 @@ export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderVie
         </Glass>
       </motion.div>
 
-      <div style={{ display: "flex", alignItems: "center", marginTop: 22, width: "100%", maxWidth: 280 }} data-testid="order-steps">
+      <div className="kicker" style={{ marginTop: 22 }}>{copy.orderLive.history}</div>
+      <div style={{ display: "flex", alignItems: "flex-start", marginTop: 10, width: "100%", maxWidth: 320 }} data-testid="order-steps">
         {steps.map((step, i) => {
-          const tone = step.key === "cancelled" ? "#a8281e" : "#7a4328";
+          const tone = step.key === "cancelled" ? "#a8281e" : "var(--brujula-blue)";
+          // the stage the order is at now: the last one done, while one is still ahead
+          const current = step.done && (steps[i + 1]?.done === false || (i === steps.length - 1 && order.status !== "received"));
           return (
-            <div key={step.key} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, position: "relative" }}>
+            <div key={step.key} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, position: "relative" }} data-testid={`order-step-${step.key}`} data-done={step.done} data-current={current || undefined}>
               {i > 0 ? (
                 <div style={{ position: "absolute", left: "-50%", right: "50%", top: 9, height: 2, background: "var(--line)" }}>
                   <motion.div style={{ height: "100%", background: tone, transformOrigin: "left" }} animate={{ scaleX: step.done ? 1 : 0 }} transition={{ duration: 0.6 }} />
                 </div>
               ) : null}
-              <motion.span style={{ width: 20, height: 20, borderRadius: 10, border: `2px solid ${tone}`, zIndex: 1 }} animate={{ background: step.done ? tone : "#ffffff" }} />
-              <span style={{ fontSize: 13, color: step.done ? "var(--ink)" : "var(--smoke)", fontWeight: step.done ? 500 : 400 }} data-testid={`order-step-${step.key}`}>{copy.orderLive.status[step.key]}</span>
+              <motion.span
+                style={{ width: 20, height: 20, borderRadius: 10, border: `2px solid ${tone}`, zIndex: 1, boxSizing: "border-box" }}
+                animate={{ background: step.done ? tone : "#ffffff", boxShadow: current && order.status === "received" ? ["0 0 0 0 rgba(30,45,84,0.35)", "0 0 0 10px rgba(30,45,84,0)"] : "0 0 0 0 rgba(30,45,84,0)" }}
+                transition={current && order.status === "received" ? { boxShadow: { duration: 1.6, repeat: Number.POSITIVE_INFINITY } } : undefined}
+              />
+              <span style={{ fontSize: 12.5, lineHeight: 1.2, color: step.done ? "var(--ink)" : "var(--smoke)", fontWeight: step.done ? 500 : 400 }}>{label(step.key)}</span>
+              {step.at ? <span style={{ fontSize: 11.5, color: "var(--smoke)", fontVariantNumeric: "tabular-nums" }}>{clockTime(step.at, market.locale)}</span> : null}
             </div>
           );
         })}
       </div>
       <AnimatePresence mode="wait">
-        <motion.div key={order.status} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ fontSize: 14, color: order.status === "cancelled" ? "#a8281e" : "var(--smoke)", marginTop: 10 }} data-testid="order-status">
-          {copy.orderLive.statusLine[order.status]}
+        <motion.div key={order.status} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ fontSize: 14, color: order.status === "cancelled" ? "#a8281e" : "var(--smoke)", marginTop: 12 }} data-testid="order-status">
+          {line}
         </motion.div>
       </AnimatePresence>
       {order.status === "received" ? <NotifyAsk /> : null}
@@ -132,7 +164,9 @@ export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderVie
           <span style={{ fontWeight: 500 }}>{copy.orderLive.total}</span>
           <span className="serif" style={{ fontSize: 22 }} data-testid="receipt-total">{money(order.totalCop)}</span>
         </div>
-        <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4 }} data-testid="receipt-payment">{copy.orderLive.payAtTill}</div>
+        <div style={{ fontSize: 13, color: order.payment === "card" && order.paymentStatus === "paid" ? "#2f7a4a" : order.payment === "card" && order.paymentStatus === "pending" ? "var(--brujula-blue)" : "var(--smoke)", lineHeight: 1.4 }} data-testid="receipt-payment" data-payment={order.payment} data-payment-status={order.paymentStatus}>
+          {order.payment === "card" ? (order.paymentStatus === "paid" ? copy.orderPay.paidLine : order.paymentStatus === "pending" ? copy.orderPay.pendingLine : copy.orderPay.failedLine) : copy.orderLive.payAtTill}
+        </div>
       </div>
 
       <div style={{ display: "flex", gap: 10, width: "100%", marginTop: 22 }}>

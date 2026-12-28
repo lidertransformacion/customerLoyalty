@@ -388,6 +388,18 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
     [enter],
   );
 
+  const requestCode = useCallback<AccountApi["requestCode"]>(async (phone) => api.call("auth.codeRequest", { body: { phone: phone.trim() } }), []);
+
+  const signInWithCode = useCallback<AccountApi["signInWithCode"]>(
+    async (phone, code) => {
+      const result = await api.call("auth.codeLogin", { body: { phone: phone.trim(), code: code.replace(/\s+/g, "") } });
+      if (!result.ok) return result;
+      await enter({ note: copyRef.current.auth.welcomeBack(firstNameOf(result.data.member.name)) }, false);
+      return { ok: true, data: undefined };
+    },
+    [enter],
+  );
+
   const resetPassword = useCallback<AccountApi["resetPassword"]>(
     async (cedula, code, newPassword) => {
       const result = await api.call("auth.passwordResetConsume", { body: { cedula: cedula.trim(), code, newPassword } });
@@ -827,6 +839,8 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
       dispatch,
       signUp,
       signIn,
+      requestCode,
+      signInWithCode,
       resetPassword,
       signOut,
       refresh,
@@ -863,6 +877,8 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
       dispatch,
       signUp,
       signIn,
+      requestCode,
+      signInWithCode,
       resetPassword,
       signOut,
       refresh,

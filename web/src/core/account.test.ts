@@ -32,6 +32,8 @@ function member(over: Partial<MemberView> = {}): MemberView {
     id: "8a1f0c1e-0000-4000-8000-000000000001",
     name: "Ana María Gómez",
     cedulaMasked: "•••• 6789",
+    hasCedula: true,
+    hasPassword: true,
     verificationLevel: 0,
     cerezas: WELCOME_BONUS,
     level: { earned: "rumbo", held: "rumbo" },

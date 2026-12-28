@@ -301,7 +301,8 @@ describe("a guest becomes a member", () => {
       level: { earned: "rumbo", held: "rumbo" },
       // the cohort's house, from the invite
       homeStoreId: STORE,
-      canRedeem: false,
+      // 0016: the small rewards are open from the start; only the bag waits for the cedula
+      canRedeem: true,
       activeRedemptionId: null,
     });
     expect(signed.member.consents.terms.granted).toBe(true);
@@ -322,8 +323,8 @@ describe("a guest becomes a member", () => {
     refused(await t.client().post("/auth/signup", { ...form(), inviteCode: day.inviteCode }), 409, "cedula_taken", "a second account");
   });
 
-  it("cannot hold a reward yet: the cedula has not been seen at the counter", async () => {
-    refused(await phone.post("/me/redemptions", { rewardId: "invite" }, { idempotencyKey: true }), 403, "verification_required", "level 0");
+  it("cannot hold the bag yet: the cedula has not been seen at the counter (0016: the small rewards do not wait)", async () => {
+    refused(await phone.post("/me/redemptions", { rewardId: "bagPaz" }, { idempotencyKey: true }), 403, "verification_required", "level 0");
   });
 
   it("adds a phone to recover the account later", async () => {
@@ -374,7 +375,7 @@ describe("the first purchase at the counter", () => {
       isNew: true,
       firstTimeAtStore: true,
       purchasesToday: 0,
-      canRedeem: false,
+      canRedeem: true,
       activeRedemption: null,
     });
     // nothing the counter could copy down

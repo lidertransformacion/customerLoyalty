@@ -34,6 +34,9 @@ export const errors = {
     not_found: "No lo encontramos. Puede que ya no exista.",
     member_not_found: "No hay ninguna cuenta con esa cédula. Revisa el número o invita al cliente a registrarse.",
     cedula_taken: "Esa cédula ya tiene cuenta.",
+    phone_taken: "Ese celular ya tiene cuenta.",
+    login_code_invalid: "Ese código no sirve o ya venció.",
+    login_code_unavailable: "No hay cómo enviar códigos por ahora.",
     receipt_already_registered: "Ese recibo ya sumó cerezas. Un recibo suma una sola vez.",
     policy_outdated: "La política cambió. Recarga la página.",
     already_reversed: "Esa compra ya estaba anulada.",
@@ -98,6 +101,7 @@ export const errors = {
     staff_cedula_required: "Tu usuario no tiene cédula registrada: pídele al administrador que la agregue.",
     reversal_shortfall: "El cliente ya gastó parte de esas cerezas: esta compra la anula el encargado o el administrador.",
     own_cedula: "No puedes cambiar ni borrar tu propia cédula. Pídeselo a otro administrador.",
+    phone_is_door: "El celular es la puerta de esa cuenta: se cambia, no se quita.",
   } satisfies Record<ForbiddenReason, string>,
 
   wait: (seconds: number) =>

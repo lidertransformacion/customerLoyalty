@@ -332,13 +332,14 @@ describe("the rules of a redemption, at the till", () => {
     return redeem(cashier, makePresenceRef(t, { memberId: member.row.id, staffId: cashier.id }), rewardId);
   }
 
-  it("level 0 is 403 verification_required; bagPaz needs level 2", async () => {
+  it("0016: level 0 takes the small rewards; bagPaz is 403 verification_required until the cedula is seen (level 1)", async () => {
     const unseen = await makeMember(t, { verificationLevel: 0, cerezas: 2000 });
-    const res = await attempt(unseen);
+    const res = await attempt(unseen, "bagPaz");
     expect(res.status).toBe(403);
     expect(res.error).toMatchObject({ code: "verification_required", details: { requiredLevel: 1, currentLevel: 0 } });
+    expect((await attempt(unseen)).status).toBe(201);
     const seen = await redeemer({ cerezas: 2000 });
-    expect((await attempt(seen, "bagPaz")).error).toMatchObject({ code: "verification_required", details: { requiredLevel: 2 } });
+    expect((await attempt(seen, "bagPaz")).status).toBe(201);
   });
 
   it("frozen after a counter reset: 403 redemptions_frozen; suspended: 403 account_suspended", async () => {

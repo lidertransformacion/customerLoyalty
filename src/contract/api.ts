@@ -231,8 +231,12 @@ export type MemberNudge = "add_contact" | "show_cedula_at_counter" | "taste_ques
 export type MemberView = {
   id: Uuid;
   name: string;
-  /** `•••• 4321`. The full number is not stored. */
+  /** `•••• 4321`, or `••••` for an account without a cedula (21-Dec). The full number is not stored. */
   cedulaMasked: string;
+  /** 21-Dec: the account has a cedula on file (the old door, or added later for the higher levels). */
+  hasCedula: boolean;
+  /** 21-Dec: the account has a password; without one it signs in with a code to its phone. */
+  hasPassword: boolean;
   verificationLevel: VerificationLevel;
   cerezas: number;
   /** `earned` by stamps; `held` today (one step down after 90 days without a purchase). */
@@ -538,6 +542,8 @@ export type ConfigResponse = {
   /** Active stores, in display order. */
   stores: StoreView[];
   signup: { open: boolean; inviteRequired: boolean };
+  /** Schema 18: an order can be paid with a card from the phone (`payments` flag on AND a provider configured). */
+  cardPayments: boolean;
   serverTime: IsoDateTime;
 };
 
@@ -553,10 +559,18 @@ export type ConfigResponse = {
 export type SignupConsents = Record<ConsentPurpose, boolean>;
 
 export type SignupRequest = {
+  /** First name and surname together, as typed («Laura Gómez»). */
   name: string;
-  /** Digits; dots, spaces and dashes are tolerated and stripped. */
-  cedula: string;
-  password: string;
+  /**
+   * The door of the account since 21-Dec (Felipe): a Colombian mobile (`3001234567` or
+   * `+573001234567`). With it, no cedula and no password are asked; signing in on another phone is
+   * by a code sent to this number (`auth.codeRequest`). One live account per number.
+   */
+  phone?: string;
+  /** Digits; dots, spaces and dashes are tolerated and stripped. Optional since 21-Dec: the cedula comes later, for the higher levels. */
+  cedula?: string;
+  /** Optional since 21-Dec. Without a phone, the cedula and a password are both required (the old door). */
+  password?: string;
   /** Required while the `invite_required` flag is on. Case-insensitive. */
   inviteCode?: string;
   /** `config.policy.version`, as shown to the member. */
@@ -569,6 +583,22 @@ export type SignupRequest = {
 export type MemberSessionResponse = { member: MemberView };
 
 export type LoginRequest = { cedula: string; password: string };
+
+/** `POST /auth/code`: a sign-in code to the phone of an account. The answer is the same whether or not the number has one. */
+export type LoginCodeRequest = { phone: string };
+
+export type LoginCodeResponse = {
+  /** `•••• 4567`. */
+  sentTo: string;
+  /** How the code travelled. `log`: the development sender, which only writes it to the server's log. */
+  channel: LoginCodeChannel;
+  expiresAt: IsoDateTime;
+};
+
+export type LoginCodeChannel = "sms" | "whatsapp" | "log";
+
+/** `POST /auth/code/login`: the phone and the code it received. Signs in on this phone and marks the number verified. */
+export type LoginWithCodeRequest = { phone: string; code: string };
 
 export type PasswordResetConsumeRequest = {
   cedula: string;
@@ -1847,6 +1877,8 @@ export const AUDIT_ACTIONS = [
   "member.signup_refused",
   "member.login",
   "member.login_failed",
+  /** 21-Dec: a sign-in code was issued for the member's phone (never the number, never the code). */
+  "member.login_code_sent",
   "member.logout",
   "member.password_changed",
   "member.password_reset_issued",
@@ -1925,6 +1957,14 @@ export const AUDIT_ACTIONS = [
   "identity.session_settled",
   /** Verification level 2 reached: `details.method` is `provider` or `in_person`. */
   "member.identity_verified",
+  /* schema 17: bookings and product ratings */
+  "member.booking_created",
+  "member.booking_cancelled",
+  /** `details.itemId`, `details.rating`; never the comment. */
+  "member.product_rated",
+  /* schema 18: an order paid from the phone */
+  "orders.payment_created",
+  "orders.payment_settled",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -2432,8 +2472,34 @@ export type CreateOrderRequest = {
    * without it), `invalid` (not one of the offered times) or `not_allowed` (sent with table or pickup).
    */
   pickupInMinutes?: number | null;
+  /**
+   * Schema 18: how the member means to pay. `till` (the default): at the counter, as always.
+   * `card`: from the phone, on the provider's page (`POST /me/orders/:id/pay` right after); until
+   * the provider approves, the order is at the bar with `paymentStatus: "pending"`, and if it is
+   * declined it can still be paid at the till.
+   */
+  payment?: OrderPayment;
   lines: OrderLineInput[];
 };
+
+/* ---------- order payment from the phone (schema 18) ---------- */
+
+/** `till`: paid at the counter. `card`: a card on the provider's page (`payments` flag and a provider). */
+export const ORDER_PAYMENTS = ["till", "card"] as const;
+export type OrderPayment = (typeof ORDER_PAYMENTS)[number];
+/**
+ * `none`: paid at the till (`payment: "till"`). `pending`: the provider has not decided. `paid`: the
+ * provider approved; the bar hands it over without charging. `failed`: declined, expired or error;
+ * the till charges as always, or the member tries the card again.
+ */
+export type OrderPaymentStatus = "none" | "pending" | "paid" | "failed";
+
+/** Where the member goes next after `POST /me/orders/:id/pay`: the provider's page, or nowhere (it could not start). */
+export type OrderPayNext = { kind: "redirect"; url: string } | { kind: "none" };
+/** `POST /me/orders/:id/pay`. A pending payment answers with its own redirect again. */
+export type PayOrderResponse = { order: MemberOrderView; next: OrderPayNext };
+/** `POST /me/orders/:id/pay/sandbox` (development only): what «the bank» answers. */
+export type OrderPaymentSandboxRequest = { outcome: "approved" | "declined" };
 
 export type OrderLineView = {
   itemId: string;
@@ -2461,6 +2527,9 @@ export type MemberOrderView = {
   lines: OrderLineView[];
   /** At menu price, informative. */
   totalCop: Cop;
+  /** Schema 18: how it is paid, and where the card payment stands. */
+  payment: OrderPayment;
+  paymentStatus: OrderPaymentStatus;
   createdAt: IsoDateTime;
   deliveredAt: IsoDateTime | null;
   cancelledAt: IsoDateTime | null;
@@ -2575,6 +2644,65 @@ export type FeedbackView = {
 };
 
 export type FeedbackResponse = { feedback: FeedbackView };
+
+/* ---------- «Califica nuestros productos» (schema 17) ---------- */
+
+/**
+ * `POST /me/product-ratings`: one to five stars for a product of the menu (`itemId` as the menu
+ * registers it, `ORDER_ITEM_ID_PATTERN`), with an optional comment (`FEEDBACK_COMMENT_MAX_LENGTH`).
+ * Append-only: rating again adds a row and the newest one counts. At most
+ * `PRODUCT_RATING_MAX_PER_DAY` a day (`429 rate_limited`). Never raises an alert and never goes to the model.
+ */
+export type RateProductRequest = { itemId: string; rating: number; comment?: string | null };
+
+export type ProductRatingView = {
+  id: Uuid;
+  itemId: string;
+  rating: number;
+  comment: string | null;
+  createdAt: IsoDateTime;
+};
+
+export type ProductRatingResponse = { rating: ProductRatingView };
+/** `GET /me/product-ratings`: the member's newest rating of each product, newest first. */
+export type MyProductRatingsResponse = { items: ProductRatingView[] };
+
+/* ---------- «Reservas» (schema 17): a table held from the app ---------- */
+
+/** What can be booked. Coworking and the meeting room are on their way: the app says so. */
+export const BOOKING_KINDS = ["table"] as const;
+export type BookingKind = (typeof BOOKING_KINDS)[number];
+/** `booked` until the member cancels it or `holdUntil` passes (then it is simply over). */
+export type BookingStatus = "booked" | "cancelled";
+
+/**
+ * `POST /me/bookings`: a table at a house, now, for `people` (1 to `BOOKING_MAX_PEOPLE`). The house
+ * holds it for `BOOKING_HOLD_MINUTES`. At most `BOOKING_MAX_OPEN_PER_MEMBER` open booking
+ * (`409 conflict`, `details.booking: "already_open"`). An unknown or inactive store is
+ * `400 validation_failed { storeId: "unknown" }`.
+ */
+export type CreateBookingRequest = { storeId: string; kind: BookingKind; people: number };
+
+export type BookingView = {
+  id: Uuid;
+  storeId: string;
+  /** `StoreView.name`. */
+  storeName: string;
+  kind: BookingKind;
+  people: number;
+  status: BookingStatus;
+  createdAt: IsoDateTime;
+  /** The table waits until then. */
+  holdUntil: IsoDateTime;
+  cancelledAt: IsoDateTime | null;
+};
+
+export type BookingResponse = { booking: BookingView };
+/** `GET /me/bookings`: the open booking and those of the last hours, newest first. */
+export type MemberBookingsResponse = { items: BookingView[]; serverTime: IsoDateTime };
+/** `GET /bookings/board`: the store's bookings of the business day, newest first; the member is a first name. */
+export type BoardBookingView = Omit<BookingView, "storeName"> & { memberFirstName: string };
+export type BookingsBoardResponse = { items: BoardBookingView[]; serverTime: IsoDateTime };
 
 export type FeedbackSentiment = "positive" | "neutral" | "negative";
 export type FeedbackUrgency = "none" | "follow_up" | "repair";
@@ -2701,7 +2829,7 @@ export type AdminAiRefreshResponse = { outcome: AiRefreshOutcome; profile: Admin
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** `core` is the foundation's own (`/config`); the others each belong to one track (`feedback` and `insights`: schema 6). */
-export const API_MODULES = ["core", "auth", "me", "counter", "staff", "admin", "campaigns", "events", "orders", "feedback", "insights", "tiers", "wallet", "passes", "identity", "push"] as const;
+export const API_MODULES = ["core", "auth", "me", "counter", "staff", "admin", "campaigns", "events", "orders", "feedback", "insights", "tiers", "wallet", "passes", "identity", "push", "bookings"] as const;
 export type ApiModule = (typeof API_MODULES)[number];
 
 export type RouteAccess = "public" | "member" | "staff";
@@ -2757,6 +2885,24 @@ export const ROUTES = {
   "auth.login": {
     method: "POST",
     path: "/auth/login",
+    module: "auth",
+    access: "public",
+    status: 200,
+    duringMaintenance: true,
+  },
+  /** Anyone. Sends a sign-in code to the phone of an account; the same answer for an unknown number. `503 login_code_unavailable` without a sender. */
+  "auth.codeRequest": {
+    method: "POST",
+    path: "/auth/code",
+    module: "auth",
+    access: "public",
+    status: 200,
+    duringMaintenance: true,
+  },
+  /** Anyone holding a code sent to their phone. Signs in on this phone; one answer for every wrong code. */
+  "auth.codeLogin": {
+    method: "POST",
+    path: "/auth/code/login",
     module: "auth",
     access: "public",
     status: 200,
@@ -3370,6 +3516,12 @@ export const ROUTES = {
   },
   /** The signed-in member. Their open orders and those closed in the last hours, to follow their status. No flag: an open order stays visible. */
   "orders.mine": { method: "GET", path: "/me/orders", module: "orders", access: "member", status: 200 },
+  /** Schema 18. The signed-in member, their own order sent with `payment: "card"`: starts the card payment on the provider's page. */
+  "orders.pay": { method: "POST", path: "/me/orders/:id/pay", module: "orders", access: "member", status: 200, flag: "payments" },
+  /** Schema 18. The signed-in member, their own order. Asks the provider again while the payment is pending, then answers the order. */
+  "orders.payment": { method: "GET", path: "/me/orders/:id/payment", module: "orders", access: "member", status: 200, flag: "payments" },
+  /** Development only, with the sandbox provider: the member decides what «the bank» answers. */
+  "orders.paySandbox": { method: "POST", path: "/me/orders/:id/pay/sandbox", module: "orders", access: "member", status: 200, flag: "payments" },
   /** Cashier, lead or admin, at their store. The board: open orders and what closed today (or this week), and the store's printer. */
   "orders.board": {
     method: "GET",
@@ -3436,6 +3588,20 @@ export const ROUTES = {
   "feedback.due": { method: "GET", path: "/me/feedback/due", module: "feedback", access: "member", status: 200, flag: "feedback" },
   /** The signed-in member. Rates a visit (1–5, optional comment) or skips it (`rating: null`). Append-only, once per visit. */
   "feedback.create": { method: "POST", path: "/me/feedback", module: "feedback", access: "member", status: 201, flag: "feedback" },
+  /** Schema 17. The signed-in member: stars (and a word) for a product of the menu. */
+  "feedback.rateProduct": { method: "POST", path: "/me/product-ratings", module: "feedback", access: "member", status: 201, flag: "feedback" },
+  /** Schema 17. The signed-in member: their newest rating of each product. */
+  "feedback.myProductRatings": { method: "GET", path: "/me/product-ratings", module: "feedback", access: "member", status: 200, flag: "feedback" },
+
+  /* ---------- «Reservas» (schema 17) ---------- */
+  /** The signed-in member. Holds a table at a house, now, for a few people. */
+  "bookings.create": { method: "POST", path: "/me/bookings", module: "bookings", access: "member", status: 201, flag: "bookings" },
+  /** The signed-in member. Their open booking and those of the last hours. */
+  "bookings.mine": { method: "GET", path: "/me/bookings", module: "bookings", access: "member", status: 200, flag: "bookings" },
+  /** The signed-in member. Gives the table back. Cancelling twice is harmless. */
+  "bookings.cancel": { method: "DELETE", path: "/me/bookings/:id", module: "bookings", access: "member", status: 200, flag: "bookings" },
+  /** Cashier, lead or admin, at their store. The bookings of the business day. */
+  "bookings.board": { method: "GET", path: "/bookings/board", module: "bookings", access: "staff", roles: COUNTER, store: true, status: 200 },
   /** Lead or admin, at their store. The store's feedback alerts (open first). */
   "feedback.storeAlerts": {
     method: "GET",
@@ -3489,6 +3655,8 @@ export interface Endpoints {
 
   "auth.signup": { params: None; query: None; body: SignupRequest; response: MemberSessionResponse };
   "auth.login": { params: None; query: None; body: LoginRequest; response: MemberSessionResponse };
+  "auth.codeRequest": { params: None; query: None; body: LoginCodeRequest; response: LoginCodeResponse };
+  "auth.codeLogin": { params: None; query: None; body: LoginWithCodeRequest; response: MemberSessionResponse };
   "auth.logout": { params: None; query: None; body: None; response: None };
   "auth.passwordResetConsume": {
     params: None;
@@ -3644,11 +3812,20 @@ export interface Endpoints {
   "orders.cancel": { params: IdParam; query: None; body: CancelOrderRequest; response: BoardOrderResponse };
   "orders.print": { params: IdParam; query: None; body: PrintOrderRequest; response: PrintOrderResponse };
   "orders.setPrinter": { params: None; query: None; body: SetStorePrinterRequest; response: StorePrinterResponse };
+  "orders.pay": { params: IdParam; query: None; body: None; response: PayOrderResponse };
+  "orders.payment": { params: IdParam; query: None; body: None; response: OrderResponse };
+  "orders.paySandbox": { params: IdParam; query: None; body: OrderPaymentSandboxRequest; response: OrderResponse };
 
   "feedback.due": { params: None; query: None; body: None; response: FeedbackDueResponse };
   "feedback.create": { params: None; query: None; body: CreateFeedbackRequest; response: FeedbackResponse };
   "feedback.storeAlerts": { params: None; query: FeedbackAlertsQuery; body: None; response: FeedbackAlertsResponse };
   "feedback.attendStoreAlert": { params: IdParam; query: None; body: None; response: FeedbackAlertResponse };
+  "feedback.rateProduct": { params: None; query: None; body: RateProductRequest; response: ProductRatingResponse };
+  "feedback.myProductRatings": { params: None; query: None; body: None; response: MyProductRatingsResponse };
+  "bookings.create": { params: None; query: None; body: CreateBookingRequest; response: BookingResponse };
+  "bookings.mine": { params: None; query: None; body: None; response: MemberBookingsResponse };
+  "bookings.cancel": { params: IdParam; query: None; body: None; response: BookingResponse };
+  "bookings.board": { params: None; query: None; body: None; response: BookingsBoardResponse };
 
   "insights.get": { params: None; query: AnalyticsRangeQuery; body: None; response: AdminInsightsResponse };
   "insights.alerts": { params: None; query: FeedbackAlertsQuery; body: None; response: FeedbackAlertsResponse };

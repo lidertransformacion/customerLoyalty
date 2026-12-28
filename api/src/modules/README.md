@@ -27,13 +27,14 @@ test folder, and nowhere else.** Everything a module needs from outside is alrea
 | `campaigns` | `campaigns.*` (5 routes) and `selectCampaignForMember` | `api/src/modules/campaigns/**`, `api/test/campaigns/**` | D |
 | `events` | `events.ingest` | `api/src/modules/events/**`, `api/test/events/**` | D |
 | `orders` (schema 4; `togo`, «Pide y recoge», schema 13) | `orders.*` (8 routes: the member's order from the menu or ahead to go, and the comandas board) | `api/src/modules/orders/**`, `api/test/orders/**` | comandas |
-| `feedback` (schema 6) | `feedback.*` (4 routes: «¿Cómo estuvo?» and the store's alerts) | `api/src/modules/feedback/**`, `api/test/feedback/**` | AI layer |
+| `feedback` (schema 6; product ratings, schema 17) | `feedback.*` (6 routes: «¿Cómo estuvo?», the store's alerts, and «Califica nuestros productos») | `api/src/modules/feedback/**`, `api/test/feedback/**` | AI layer |
 | `insights` (schema 6) | `insights.*` (4 routes: Insights, the admin's alerts, «Recalcular ahora») | `api/src/modules/insights/**`, `api/test/insights/**` | AI layer |
 | `tiers` (schema 7) | `tiers.*` (4 routes: «Tu tarjeta», Gestión → Tarjetas, the lists of Clientes) | `api/src/modules/tiers/**`, `api/test/tiers/**` | cards |
 | `wallet` (schema 9) | `wallet.*` (6 routes: the balance in pesos, PSE banks, top-ups, the sandbox decision, the provider's webhook) | `api/src/modules/wallet/**`, `api/src/payments/**`, `api/test/wallet/**` | wallet |
 | `passes` (schema 10) | `passes.*` (8 routes: which wallets, the `.pkpass`, the Google save link, Apple's pass web service) | `api/src/modules/passes/**`, `api/src/passes/**`, `api/test/passes/**` | Wallet cards |
 | `identity` (schema 11) | `identity.*` (5 routes: the identity page, starting a check with the biometric consent, one session, the sandbox decision, the provider's webhook). Level 2 in person is `counter.identityInPerson` | `api/src/modules/identity/**`, `api/src/identity/**`, `api/test/identity/**` | identity |
 | `push` (schema 15) | `push.*` (2 routes: register and unregister the phone's Expo push token) | `api/src/modules/push/**`, `api/src/push/**`, `api/test/push/**` | push |
+| `bookings` (schema 17) | `bookings.*` (4 routes: hold a table at a house, the member's bookings, give it back, and the house's board) | `api/src/modules/bookings/**`, `api/test/bookings.test.ts` | bookings |
 
 - A route is `routes.handle(id, schemas, handler)` in the module's `index.ts`, with as many files
   beside it as you like (`schemas.ts`, `signup.ts`…). A NEW route starts in the contract

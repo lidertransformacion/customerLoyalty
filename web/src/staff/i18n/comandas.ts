@@ -31,6 +31,13 @@ export const comandas = {
   pickupAt: (hour: string) => `Recoge ${hour}`,
   total: "Total carta",
   payAtTill: "Se paga en caja",
+  /** Schema 18: an order sent with `payment: "card"`, on the board and on the ticket. */
+  paidByCard: "Pagado con tarjeta",
+  cardPayment: {
+    paid: "Pagado con tarjeta",
+    pending: "Pago con tarjeta pendiente",
+    failed: "Pago con tarjeta falló · cobrar en caja",
+  },
   deliver: "Entregar",
   giveBack: "Devolver",
   print: "Imprimir",

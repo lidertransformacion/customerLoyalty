@@ -19,7 +19,9 @@ import { revokeAllSessions } from "../../lib/session";
 export const changePassword: Handler<"me.changePassword"> = async ({ member, body, ctx, now, request }) => {
   // judged before anything is hashed: these answers say nothing about the current password.
   // Nobody has the digits of the cedula any more, so "not built from the cedula" is asked of the keyed hash.
-  assertPasswordAcceptable(body.newPassword, { account: { key: ctx.env.cedulaHmacKey, hmac: member.row.cedula_hmac } });
+  // an account without a password (0016, its door is its phone) has nothing to change here
+  if (member.row.password_hash === null) throw apiError("invalid_credentials");
+  assertPasswordAcceptable(body.newPassword, member.row.cedula_hmac ? { account: { key: ctx.env.cedulaHmacKey, hmac: member.row.cedula_hmac } } : {});
   // the same rule as the staff change: a change that changes nothing is a mistake in the form
   if (body.newPassword.normalize("NFC") === body.currentPassword.normalize("NFC")) throw invalidField("newPassword");
 

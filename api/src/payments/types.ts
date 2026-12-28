@@ -16,12 +16,20 @@ import type { PayerDocumentType, PseBankView, PsePersonType, TopupMethod } from 
 /** A provider's answer, normalised. `expired` is ours too (the server gives up waiting). */
 export type ProviderStatus = "pending" | "approved" | "declined" | "expired" | "error";
 
-/** What a provider is told about the top-up. Pesos, whole. */
+/**
+ * What a provider is told about the payment. Pesos, whole. Named after the top-up it was written
+ * for; since schema 18 an order paid from the phone goes through the same seam (`P-` reference).
+ */
 export type ProviderTopup = {
   id: string;
-  /** Our short reference (`R-8F2K9Q`): the provider's `reference`, unique per top-up. */
+  /** Our short reference (`R-8F2K9Q` for a top-up, `P-8F2K9Q` for an order): the provider's `reference`, unique per payment. */
   reference: string;
   amountCop: number;
+  /**
+   * Schema 18: the app's own page the sandbox sends the member to, when it is not the wallet's
+   * (`/pedidos/:id/pago/sandbox?payment=…`). Only the sandbox reads it; a real provider ignores it.
+   */
+  sandboxPage?: string;
 };
 
 /** PSE: who pays and from which bank. Passed through, never stored. */

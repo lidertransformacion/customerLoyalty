@@ -68,11 +68,11 @@ describe("the rewards on the card", () => {
 
   it("works it out from the rules when an older server sends no rewards", () => {
     const choices = rewardChoices(member({ rewards: undefined, cerezas: 320, verificationLevel: 0 }));
+    // 0016: the small rewards no longer wait for the cedula; the bag (level 1) does, and the counter can give that level
     expect(choices.map((c) => [c.id, c.block?.kind ?? null])).toEqual([
-      ["cappuccino", "verification"],
-      ["invite", "verification"],
-      // the bag also needs level 2, which the counter cannot give: what it is short of says more
-      ["bagPaz", "insufficient"],
+      ["cappuccino", null],
+      ["invite", null],
+      ["bagPaz", "verification"],
     ]);
     const seen = rewardChoices(member({ rewards: undefined, cerezas: 320 }));
     expect(seen.map((c) => [c.id, c.block?.kind ?? null])).toEqual([

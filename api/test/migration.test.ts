@@ -16,6 +16,7 @@ import {
   IDENTITY_REASONS,
   ORDER_CANCEL_REASONS,
   ORDER_MODES,
+  ORDER_PAYMENTS,
   ORDER_STATUSES,
   PRINTER_PAPERS,
   REDEMPTION_VOID_REASONS,
@@ -104,7 +105,7 @@ describe("migration runner", () => {
   it("applied every migration in order and recorded each with a checksum", async () => {
     const rows = await database.db.selectFrom("schema_migrations").selectAll().orderBy("version").execute();
     expect(rows).toHaveLength(readMigrations(MIGRATIONS_DIR).length);
-    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
     expect(rows[0]).toMatchObject({ version: 1, name: "init" });
     expect(rows[1]).toMatchObject({ version: 2, name: "dashboard_counter_profile" });
     expect(rows[2]).toMatchObject({ version: 3, name: "debt_receipts_roles" });
@@ -184,6 +185,7 @@ describe("schema: every Monday table exists", () => {
       "apple_pass_registrations",
       "audit_log",
       "auth_throttle",
+      "bookings",
       "campaign_events",
       "campaigns",
       "cereza_ledger",
@@ -195,6 +197,7 @@ describe("schema: every Monday table exists", () => {
       "identity_events",
       "identity_sessions",
       "invite_codes",
+      "login_codes",
       "member_ai_profiles",
       "member_contacts",
       "member_events",
@@ -203,10 +206,12 @@ describe("schema: every Monday table exists", () => {
       "order_counters",
       "order_events",
       "order_lines",
+      "order_payments",
       "orders",
       "password_resets",
       "payment_events",
       "policies",
+      "product_ratings",
       "purchases",
       "push_devices",
       "redemptions",
@@ -276,12 +281,15 @@ describe("schema: every Monday table exists", () => {
       ["orders", "status", ORDER_STATUSES],
       ["orders", "cancel_reason", ORDER_CANCEL_REASONS],
       ["stores", "printer_paper", PRINTER_PAPERS],
+      // 0018: an order paid from the phone
+      ["orders", "payment", ORDER_PAYMENTS],
+      ["orders", "payment_status", ["none", "pending", "paid", "failed"]],
     ];
     for (const [table, column, expected] of checks) {
       const result = await sql<{ definition: string }>`
         SELECT pg_get_constraintdef(c.oid) AS definition
           FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
-         WHERE t.relname = ${table} AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE ${`%${column}%ARRAY%`}
+         WHERE t.relname = ${table} AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE ${`%(${column} = ANY (ARRAY%`}
       `.execute(database.db);
       const definition = result.rows.map((row) => row.definition).join(" ");
       const found = [...definition.matchAll(/'([^']+)'::text/g)].map((match) => match[1]).sort();
@@ -721,7 +729,7 @@ describe("0002: dashboard, counter redemption, profile details", () => {
         VALUES (${memberId}, 'cappuccino', 300, ${crypto.randomUUID()}, now() + interval '10 minutes', 1)
       `.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], current: 15 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], current: 18 });
       const redemption = await old.db.selectFrom("redemptions").selectAll().where("member_id", "=", memberId).executeTakeFirstOrThrow();
       expect(redemption).toMatchObject({ initiated_by: "member", value_cop: 12_500, cost_cop: null, presence_proof: null, voided_at: null });
       const row = await old.db.selectFrom("members").select(["name_folded", "gender", "birth_year", "demographics_asked_at"]).where("id", "=", memberId).executeTakeFirstOrThrow();
@@ -888,7 +896,7 @@ describe("0003: debt, receipts, the service role", () => {
       await purchase("367250330119", "posted", null); //   the standing one stays, nothing is burnt
       await purchase("367250330120", "reversed", 0);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], current: 15 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], current: 18 });
       const rows = await old.db.selectFrom("purchases").select(["receipt_ref", "status", "receipt_burnt"]).orderBy("receipt_ref").orderBy("status").execute();
       expect(rows).toEqual([
         { receipt_ref: "367250330118", status: "reversed", receipt_burnt: true },
@@ -931,7 +939,11 @@ describe("0003: debt, receipts, the service role", () => {
       SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'loyalty_service' AND table_schema = 'public'
     `.execute(database.db);
     const of = (table: string) => privileges.rows.filter((row) => row.table_name === table).map((row) => row.privilege_type).sort();
-    for (const book of ["cereza_ledger", "consents", "audit_log", "policies", "reward_values"]) expect(of(book), book).toEqual(["INSERT", "SELECT"]);
+    for (const book of ["cereza_ledger", "consents", "audit_log", "policies", "reward_values", "product_ratings"]) expect(of(book), book).toEqual(["INSERT", "SELECT"]);
+    expect(of("bookings")).toEqual(["INSERT", "SELECT", "UPDATE"]);
+    // 0018: a payment attempt is updated in place (status forward only) and never removed
+    expect(of("order_payments")).toEqual(["INSERT", "SELECT", "UPDATE"]);
+    expect(of("payment_events")).toEqual(["INSERT", "SELECT"]);
     expect(of("schema_migrations")).toEqual(["SELECT"]);
     expect(of("members")).toEqual(["DELETE", "INSERT", "SELECT", "UPDATE"]);
     const owner = await sql<{ owns: boolean }>`SELECT bool_and(tableowner <> 'loyalty_service') AS owns FROM pg_tables WHERE schemaname = 'public'`.execute(database.db);
@@ -951,7 +963,7 @@ describe("0007: the cards", () => {
       `.execute(old.db);
       const memberId = member.rows[0]?.id ?? "";
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13, 14, 15], current: 15 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], current: 18 });
       expect(await old.db.selectFrom("member_tiers").select(["tier", "grace_until", "evaluated_on"]).where("member_id", "=", memberId).executeTakeFirstOrThrow()).toEqual({
         tier: "cafe",
         grace_until: null,
@@ -1185,5 +1197,121 @@ describe("0015: push devices", () => {
     expect(await failure(sql`INSERT INTO push_devices (member_id, token, platform) VALUES (${member}, ${`ExpoPushToken[${"b".repeat(22)}]`}, 'web')`.execute(database.db))).toMatchObject({ code: "23514" });
     expect(await failure(sql`UPDATE push_devices SET revoked_at = now() WHERE token = ${token}`.execute(database.db))).toMatchObject({ code: "23514" });
     await sql`UPDATE push_devices SET revoked_at = now(), revoked_reason = 'logout' WHERE token = ${token}`.execute(database.db);
+  });
+});
+
+describe("0017: bookings and product ratings", () => {
+  it("seeds the bookings flag, on", async () => {
+    const row = await database.db.selectFrom("feature_flags").select("enabled").where("key", "=", "bookings").executeTakeFirstOrThrow();
+    expect(row.enabled).toBe(true);
+  });
+
+  it("a booking keeps what it was made with, is cancelled once, and is never deleted", async () => {
+    const member = await newMember();
+    const insert = (people: number, kind = "table") =>
+      sql<{ id: string }>`INSERT INTO bookings (member_id, store_id, kind, people, hold_until) VALUES (${member}, 'calle-93', ${kind}, ${people}, now() + interval '90 minutes') RETURNING id`.execute(database.db);
+    const { id } = (await insert(4)).rows[0]!;
+    expect(await failure(insert(0))).toMatchObject({ code: "23514" });
+    expect(await failure(insert(13))).toMatchObject({ code: "23514" });
+    expect(await failure(insert(2, "coworking"))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO bookings (member_id, store_id, kind, people, hold_until) VALUES (${member}, 'calle-93', 'table', 2, now() - interval '1 minute')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`UPDATE bookings SET people = 5 WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`UPDATE bookings SET store_id = 'zona-g' WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`UPDATE bookings SET hold_until = now() + interval '5 hours' WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    // the status and its instant go together
+    expect(await failure(sql`UPDATE bookings SET status = 'cancelled' WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23514" });
+    await sql`UPDATE bookings SET status = 'cancelled', cancelled_at = now() WHERE id = ${id}`.execute(database.db);
+    expect(await failure(sql`UPDATE bookings SET status = 'booked', cancelled_at = NULL WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`DELETE FROM bookings WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23001" });
+  });
+
+  it("a product rating is one row per rating, within the menu's shapes, and append-only", async () => {
+    const member = await newMember();
+    const insert = (itemId: string, rating: number, comment: string | null = null) =>
+      sql<{ id: string }>`INSERT INTO product_ratings (member_id, item_id, rating, comment) VALUES (${member}, ${itemId}, ${rating}, ${comment}) RETURNING id`.execute(database.db);
+    const { id } = (await insert("co-latte-12-oz", 5, "rico")).rows[0]!;
+    await insert("co-latte-12-oz", 3);
+    expect(await failure(insert("co-latte-12-oz", 0))).toMatchObject({ code: "23514" });
+    expect(await failure(insert("co-latte-12-oz", 6))).toMatchObject({ code: "23514" });
+    expect(await failure(insert("Not An Id", 4))).toMatchObject({ code: "23514" });
+    expect(await failure(insert("co-latte-12-oz", 4, ""))).toMatchObject({ code: "23514" });
+    expect(await failure(insert("co-latte-12-oz", 4, "x".repeat(281)))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`UPDATE product_ratings SET rating = 1 WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    expect(await failure(sql`DELETE FROM product_ratings WHERE id = ${id}`.execute(database.db))).toMatchObject({ code: "23001" });
+  });
+});
+
+describe("0018: an order paid from the phone", () => {
+  async function newOrder(member: string, payment: "till" | "card") {
+    const seq = Math.floor(Math.random() * 90) + 1;
+    const date = `2026-12-${String(Math.floor(Math.random() * 28) + 1).padStart(2, "0")}`;
+    return database.db
+      .insertInto("orders")
+      .values({
+        member_id: member,
+        store_id: "calle-93",
+        business_date: date,
+        seq,
+        code: `${"ABCDEFGHJK"[Math.floor(Math.random() * 10)]}-${seq}`,
+        mode: "pickup",
+        table_number: null,
+        total_cop: 31_900,
+        payment,
+        payment_status: payment === "card" ? "pending" : "none",
+        idempotency_key: crypto.randomUUID(),
+        request_hash: Buffer.alloc(32, 7),
+      })
+      .returning(["id", "payment", "payment_status"])
+      .executeTakeFirstOrThrow();
+  }
+
+  function newPayment(order: string, member: string, overrides: Record<string, unknown> = {}) {
+    const reference = `P-${"ABCDEFGHJK"[Math.floor(Math.random() * 10)]}${crypto.randomUUID().replace(/[^2-9]/g, "").padEnd(5, "2").slice(0, 5)}`;
+    return database.db
+      .insertInto("order_payments")
+      .values({ order_id: order, member_id: member, provider: "sandbox", reference, amount_cop: 31_900, ...overrides } as never)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+
+  it("an old order reads as paid at the till; a card order is born pending and keeps its way of paying", async () => {
+    const member = await newMember();
+    const till = await newOrder(member, "till");
+    expect(till).toMatchObject({ payment: "till", payment_status: "none" });
+    // the two columns go together
+    expect(await failure(sql`UPDATE orders SET payment_status = 'paid' WHERE id = ${till.id}`.execute(database.db))).toMatchObject({ code: "23514" });
+    const card = await newOrder(member, "card");
+    expect(card).toMatchObject({ payment: "card", payment_status: "pending" });
+    expect(await failure(sql`UPDATE orders SET payment = 'till', payment_status = 'none' WHERE id = ${card.id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    await sql`UPDATE orders SET payment_status = 'paid' WHERE id = ${card.id}`.execute(database.db);
+    expect(await failure(sql`INSERT INTO orders (member_id, store_id, business_date, seq, code, mode, total_cop, payment, payment_status, idempotency_key, request_hash)
+                              VALUES (${member}, 'calle-93', '2026-12-30', 99, 'Z-99', 'pickup', 1, 'card', 'none', ${crypto.randomUUID()}, ${Buffer.alloc(32, 1)})`.execute(database.db))).toMatchObject({ code: "23514" });
+  });
+
+  it("a payment keeps its order, amount and reference, moves forward only, and is one at a time per order", async () => {
+    const member = await newMember();
+    const order = await newOrder(member, "card");
+    const payment = await newPayment(order.id, member);
+    expect(payment).toMatchObject({ status: "created", settled_at: null });
+    expect(await failure(newPayment(order.id, member, { reference: "R-ABCDEF" }))).toMatchObject({ code: "23514" });
+    expect(await failure(newPayment(order.id, member, { amount_cop: 0 }))).toMatchObject({ code: "23514" });
+    // one in flight per order
+    expect(await failure(newPayment(order.id, member))).toMatchObject({ code: "23505", constraint: "order_payments_one_open" });
+    expect(await failure(sql`UPDATE order_payments SET amount_cop = 1 WHERE id = ${payment.id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    // pending needs a page to send the member to
+    expect(await failure(database.db.updateTable("order_payments").set({ status: "pending" }).where("id", "=", payment.id).execute())).toMatchObject({ code: "23514" });
+    await database.db.updateTable("order_payments").set({ status: "pending", redirect_url: "https://pay.example/p", provider_ref: "sbx_1" }).where("id", "=", payment.id).execute();
+    expect(await failure(database.db.updateTable("order_payments").set({ provider_ref: "sbx_2" }).where("id", "=", payment.id).execute())).toMatchObject({ code: "23001" });
+    expect(await failure(database.db.updateTable("order_payments").set({ status: "created" }).where("id", "=", payment.id).execute())).toMatchObject({ code: "23001" });
+    expect(await failure(database.db.updateTable("order_payments").set({ status: "approved" }).where("id", "=", payment.id).execute())).toMatchObject({ code: "23514" });
+    await database.db.updateTable("order_payments").set({ status: "declined", settled_at: new Date() }).where("id", "=", payment.id).execute();
+    expect(await failure(database.db.updateTable("order_payments").set({ status: "approved" }).where("id", "=", payment.id).execute())).toMatchObject({ code: "23001" });
+    expect(await failure(sql`DELETE FROM order_payments WHERE id = ${payment.id}`.execute(database.db))).toMatchObject({ code: "23001" });
+    // the way is free for another attempt
+    const second = await newPayment(order.id, member);
+    expect(second.status).toBe("created");
+    // a notice is about a top-up or an order payment, never both
+    await sql`INSERT INTO payment_events (topup_id, order_payment_id, provider, source) VALUES (NULL, ${second.id}, 'sandbox', 'poll')`.execute(database.db);
+    expect(await failure(sql`INSERT INTO payment_events (topup_id, order_payment_id, provider, source) VALUES (${crypto.randomUUID()}, ${second.id}, 'sandbox', 'poll')`.execute(database.db))).toMatchObject({ code: "23514" });
   });
 });

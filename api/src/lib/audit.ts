@@ -45,7 +45,13 @@ export type AuditTargetType =
   /** 0009: a top-up of the wallet (`wallet.topup_*`); the id is the top-up id. */
   | "topup"
   /** 0011: an identity check at a provider (`identity.session_*`); the id is the session id. */
-  | "identity_session";
+  | "identity_session"
+  /** 0017: a table held from the app (`member.booking_*`); the id is the booking id. */
+  | "booking"
+  /** 0017: stars for a product (`member.product_rated`); the id is the rating row's id. */
+  | "product_rating"
+  /** 0018: a card payment of an order from the phone (`orders.payment_*`); the id is the payment id. */
+  | "order_payment";
 
 export type AuditEntry = {
   action: AuditAction;

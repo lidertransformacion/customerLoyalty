@@ -55,6 +55,17 @@ already moved settles even with `payments` off.
 4. A top-up still open 60 minutes after it started is expired on the next read, after one last
    poll. A later APPROVED from the provider still credits it (the money moved).
 
+### An order paid from the phone (schema 18)
+
+The same seam carries an order's card payment (`api/src/modules/orders/payments.ts`, migration
+0018): `POST /me/orders/:id/pay` saves an `order_payments` row (`P-XXXXXX` reference, same alphabet
+as a top-up's `R-`), calls `createCardCheckout` with it as the `topup` argument (only id, reference
+and amount are read; `sandboxPage` tells the sandbox which app page to show), and sends the member
+back to `${PUBLIC_ORIGIN}/pedidos/<orderId>/pago`. The webhook tells the two apart by the reference's
+prefix (or by the provider's id) and settles through `settleOrderPayment`: APPROVED marks the order
+`paid`; DECLINED / ERROR / EXPIRED (30 minutes) mark it `failed` and the till charges as always. No
+wallet money moves. Every provider answer is a `payment_events` row with `order_payment_id`.
+
 ## Wompi: what Libertario needs
 
 Built from docs.wompi.co/docs/colombia (read 2026-12-01). Before going live, someone at Libertario:
