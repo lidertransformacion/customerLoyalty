@@ -4,7 +4,7 @@
   "description": "Brújula MVP on Cloudflare (tests only)",
   "scripts": {
     "deploy": "./deploy.sh",
-    "bootstrap": "../api/node_modules/.bin/tsx bootstrap-db.ts",
+    "bootstrap": "../api/node_modules/.bin/tsx --tsconfig ../api/tsconfig.json bootstrap-db.ts",
     "typecheck": "tsc --noEmit",
     "logs": "wrangler tail"
   },
