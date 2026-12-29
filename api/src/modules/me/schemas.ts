@@ -1,17 +1,18 @@
 import {
   CONSENT_PURPOSES,
-  CONTACT_KINDS,
   IDENTITY_CONSENT_PURPOSES,
   GENDERS,
   TASTE_ALONE,
   TASTE_QUESTIONS,
   isMultiChoice,
   type AddContactRequest,
-  type ChangePasswordRequest,
   type CreateRedemptionRequest,
   type HomeQuery,
   type IdentityConsentPurpose,
   type OptionalConsentPurpose,
+  type PhoneCodeRequest,
+  type ReauthCodeRequest,
+  type ReauthRequest,
   type SetConsentRequest,
   type SetProfileDetailsRequest,
   type SetTasteAnswersRequest,
@@ -21,7 +22,7 @@ import {
 } from "@/src/contract/api";
 import { rewardById, type RewardId } from "@/src/data/rules";
 
-import { oneShapeOf, z, zLocale, zName, zPasswordInput, zStoreId, zUuid } from "../../lib/validate";
+import { oneShapeOf, z, zLocale, zName, zStoreId, zUuid } from "../../lib/validate";
 
 /** Shapes of what the signed-in member sends. Rules with their own error code are judged by the handlers. */
 
@@ -43,16 +44,36 @@ export const consentParams = z.object({ purpose: z.enum([...CONSENT_PURPOSES, ..
 
 export const setConsentBody = z.strictObject({ granted: z.boolean() }) satisfies z.ZodType<SetConsentRequest>;
 
-export const changePasswordBody = z.strictObject({
-  currentPassword: zPasswordInput,
-  newPassword: zPasswordInput,
-}) satisfies z.ZodType<ChangePasswordRequest>;
+/** 29-Dec: a code to the number already on file (`me.reauthCodeRequest`), and the code typed (`me.reauth`). */
+export const reauthCodeRequestBody = z.strictObject({ locale: zLocale.optional() }) satisfies z.ZodType<ReauthCodeRequest>;
 
-export const addContactBody = z.strictObject({
-  kind: z.enum(CONTACT_KINDS),
-  // an email address is at most 254 characters; `contacts.ts` normalises and judges the value
-  value: z.string().min(3).max(254),
-}) satisfies z.ZodType<AddContactRequest>;
+export const reauthBody = z.strictObject({
+  // six digits as sent; spaces are tolerated
+  code: z.string().min(1).max(16),
+}) satisfies z.ZodType<ReauthRequest>;
+
+/** An email, or (29-Dec) a phone with the code it just received: the shape depends on `kind`. */
+export const addContactBody = oneShapeOf<AddContactRequest>((raw) =>
+  raw.kind === "phone"
+    ? z.strictObject({
+        kind: z.literal("phone"),
+        // E.164 as the server gave it back; `contacts.ts` reads and judges the value
+        value: z.string().min(3).max(40),
+        // six digits as sent; spaces are tolerated
+        code: z.string().min(1).max(16),
+      })
+    : z.strictObject({
+        kind: z.literal("email"),
+        // an email address is at most 254 characters; `contacts.ts` normalises and judges the value
+        value: z.string().min(3).max(254),
+      }),
+);
+
+export const phoneCodeRequestBody = z.strictObject({
+  phone: z.string().min(1).max(40),
+  country: z.string().regex(/^[A-Za-z]{2}$/).optional(),
+  locale: zLocale.optional(),
+}) satisfies z.ZodType<PhoneCodeRequest>;
 
 export const idParams = z.object({ id: zUuid });
 

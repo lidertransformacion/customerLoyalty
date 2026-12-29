@@ -1,6 +1,6 @@
 import type { Level, RewardId, Tier } from "@/src/data/rules";
 import type { RedemptionVoidReason, ReversalReason, VerificationLevel, VoidBlockedReason } from "@/src/contract/api";
-import { LEAD_VOIDS_PER_DAY, RESETS_PER_STAFF_PER_DAY } from "@/src/data/rules";
+import { LEAD_VOIDS_PER_DAY } from "@/src/data/rules";
 import { formatPoints } from "@/src/i18n/strings";
 
 /**
@@ -277,21 +277,8 @@ export const barra = {
   /* ---------- Más (lead, admin) ---------- */
   more: {
     title: "Más",
-    resetTitle: "Código para cambiar la contraseña",
-    resetLead: "Para el cliente que olvidó su contraseña. Con la cédula física en la mano.",
-    cedula: "Número de cédula",
-    checks: {
-      originalDocument: "Tengo en la mano la cédula original, no una foto.",
-      photoMatches: "La foto de la cédula es la persona que tengo enfrente.",
-      nameMatches: "El nombre de la cédula es el de la cuenta.",
-    },
-    checksMissing: "Marca las tres antes de seguir.",
-    submit: "Generar código",
-    busy: "Generando…",
-    codeFor: (name: string) => `Código para ${name}`,
-    codeLead: "Díctaselo al cliente: lo escribe en la app con su cédula y una contraseña nueva. Sirve una sola vez.",
-    until: (time: string) => `${stop(`Vence a las ${time}`)} Los canjes descansan 24 horas después del cambio.`,
-    again: "Otro código",
+    /** 29-Dec: what a lead tells a member who cannot get in. */
+    door: "El cliente entra a la app con el código que le llega al celular. Si perdió el número, por ahora crea la cuenta de nuevo con el celular nuevo; la casa está definiendo cómo recuperar la anterior.",
     cashier: "Esto lo hace el encargado. Llámalo.",
   },
 
@@ -332,20 +319,8 @@ export const barra = {
     alreadyClaimed: "Este cliente ya recibió su experiencia de bienvenida. Es una por persona.",
     selfRedemption: "No puedes canjear, entregar ni anular en tu propia cuenta. Pídele a un compañero.",
     selfIdSeen: "No puedes marcar tu propia cédula como vista. Pídeselo a otro encargado.",
-    selfReset: "No puedes generar un código para tu propia cuenta. Pídeselo a otro encargado o al administrador.",
     selfPurchase: "No puedes registrar una compra en tu propia cuenta. Pídele a un compañero que la registre.",
     noStaffCedula: "Tu usuario no tiene cédula registrada: pídele al administrador que la agregue.",
-    /** `429 reset_limit`, by `details.limit`; `reopens` is when it opens again (from `retryAfter`). */
-    // one code per member per 24 hours, whoever issues it (the admin too): nobody else is promised
-    resetMemberCooldown: (reopens: { day: "today" | "tomorrow"; time: string } | null) =>
-      reopens
-        ? `A este cliente ya se le dio un código en las últimas 24 horas. Puede recibir otro ${stop(when(reopens.day, reopens.time))} Mientras tanto, si recuerda su contraseña, puede seguir entrando con ella.`
-        : "A este cliente ya se le dio un código en las últimas 24 horas: es uno por día. Si recuerda su contraseña, puede seguir entrando con ella.",
-    resetStaffDaily: (reopens: { day: "today" | "tomorrow"; time: string } | null) =>
-      reopens
-        ? `Ya generaste ${RESETS_PER_STAFF_PER_DAY} códigos, el tope de tu usuario. Puedes generar otro ${stop(when(reopens.day, reopens.time))} Mientras tanto, otro encargado o el administrador puede generarlo.`
-        : `Ya generaste ${RESETS_PER_STAFF_PER_DAY} códigos, el tope de tu usuario. Otro encargado o el administrador puede generarlo.`,
-    resetLimit: "No se puede generar otro código por ahora. El administrador puede generarlo.",
     redeemOff: "Los canjes en barra están apagados por ahora.",
     voidWindow: "Solo se anula el mismo día. Pídele al administrador que lo anule desde el panel.",
     voidOwn: "No puedes anular un canje que entregaste tú. Pídeselo a otro encargado o al administrador.",

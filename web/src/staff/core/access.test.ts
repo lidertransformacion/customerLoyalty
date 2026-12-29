@@ -85,7 +85,7 @@ describe("mayCall", () => {
   it("follows the roles of the route", () => {
     expect(mayCall("counter.idSeen", "cashier")).toBe(false);
     expect(mayCall("counter.idSeen", "store_lead")).toBe(true);
-    expect(mayCall("counter.passwordReset", "cashier")).toBe(false);
+    expect(mayCall("counter.voidRedemption", "cashier")).toBe(false);
     expect(mayCall("admin.setFlag", "store_lead")).toBe(false);
     expect(mayCall("admin.setFlag", "admin")).toBe(true);
   });

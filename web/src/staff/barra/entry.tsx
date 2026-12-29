@@ -18,7 +18,7 @@ import { OfflineBanner } from "./ui";
  * - `/barra`: Buscar → Resultados → Cliente → Confirmar → Listo (one screen that changes; the
  *   person is never in the URL);
  * - `/barra/hoy`: what was registered today;
- * - `/barra/mas`: the password code (lead and admin).
+ * - `/barra/mas`: the store's alerts (lead and admin).
  */
 export default function BarraEntry() {
   return (

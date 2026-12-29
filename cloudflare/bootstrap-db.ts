@@ -40,6 +40,20 @@ const pg = requireFromApi("pg") as typeof import("pg");
 const CONFIG_DIR = path.join(homedir(), ".config", "brujula-mvp");
 const ADMIN_URL_FILE = path.join(CONFIG_DIR, "railway-admin.url");
 const SECRETS_FILE = path.join(CONFIG_DIR, "secrets.env");
+
+/** Keys the API reads when present (api/.env.example); the Worker passes them on (src/index.ts, PASSED). */
+const OPTIONAL_SECRETS = [
+  "ANTHROPIC_API_KEY",
+  "LOGIN_CODE_PROVIDER",
+  "LOGIN_CODE_CHANNEL",
+  "TWILIO_VERIFY_SERVICE_SID",
+  "TWILIO_API_KEY_SID",
+  "TWILIO_API_KEY_SECRET",
+  "OTP_ALLOWED_COUNTRIES",
+  "OTP_DAILY_LIMIT",
+  "TURNSTILE_SITE_KEY",
+  "TURNSTILE_SECRET_KEY",
+] as const;
 const PINNED_CA = path.join(CONFIG_DIR, "db-ca.crt");
 const CA_FILE = path.join(here, "build", "db-ca.crt");
 const DB_NAME = "brujula";
@@ -229,6 +243,9 @@ async function main(): Promise<void> {
       (name) => [name, secrets[name] ?? ""],
     ),
   );
+  // Optional keys, sent only when secrets.env has them (ANTHROPIC_API_KEY, LOGIN_CODE_*, TWILIO_*, OTP_*, TURNSTILE_*):
+  // an empty line in the file leaves the Worker's secret as it is.
+  for (const name of OPTIONAL_SECRETS) if (secrets[name]) forWorker[name] = secrets[name];
   const work = mkdtempSync(path.join(tmpdir(), "brujula-secrets-"));
   const file = path.join(work, "secrets.json");
   try {

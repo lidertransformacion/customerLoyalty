@@ -33,7 +33,6 @@ import type {
   RedemptionOrigin,
   RedemptionStatus,
   RedemptionVoidReason,
-  ResetChecks,
   ReversalReason,
   ScanInput,
   StaffRole,
@@ -206,6 +205,8 @@ export interface SessionsTable {
   revoked_reason: string | null;
   ip_prefix: string | null;
   user_agent: string | null;
+  /** 0020: when a code to the mobile on file re-confirmed this session (`POST /me/reauth`). */
+  reauthenticated_at: Timestamp | null;
 }
 
 export interface PasswordResetsTable {
@@ -214,7 +215,8 @@ export interface PasswordResetsTable {
   code_hash: Buffer;
   issued_by: string;
   store_id: string | null;
-  checks: Json<ResetChecks>;
+  /** Until 29-Dec: the three ticks of the lead who issued the code. History only. */
+  checks: Json<{ originalDocument: boolean; photoMatches: boolean; nameMatches: boolean }>;
   attempts: Generated<number>;
   created_at: CreatedAt;
   expires_at: Timestamp;
@@ -234,6 +236,37 @@ export interface LoginCodesTable {
   expires_at: Timestamp;
   used_at: Timestamp | null;
   cancelled_at: Timestamp | null;
+  ip_prefix: string | null;
+}
+
+/** 0019: a request for a sign-in code (Twilio Verify). The number as a keyed hash and its last four digits; counted, never deleted. */
+export interface OtpRequestsTable {
+  id: Generated<string>;
+  phone_hmac: Buffer;
+  phone_last4: string;
+  country: string;
+  purpose: OtpPurpose;
+  channel: LoginCodeChannel;
+  member_id: string | null;
+  ip_prefix: string | null;
+  created_at: CreatedAt;
+  status: Generated<OtpRequestStatus>;
+  verification_sid: string | null;
+  sender_error_code: number | null;
+}
+
+export type OtpPurpose = "login" | "contact" | "reauth";
+export type OtpRequestStatus = "pending" | "sent" | "failed";
+
+/** 0019: the proof a sign-up carries that its phone just received a code. Hashed token, ten minutes, one use. */
+export interface PhoneProofsTable {
+  id: Generated<string>;
+  phone_hmac: Buffer;
+  token_hash: Buffer;
+  created_at: CreatedAt;
+  expires_at: Timestamp;
+  used_at: Timestamp | null;
+  member_id: string | null;
   ip_prefix: string | null;
 }
 
@@ -919,6 +952,8 @@ export interface Database {
   sessions: SessionsTable;
   password_resets: PasswordResetsTable;
   login_codes: LoginCodesTable;
+  otp_requests: OtpRequestsTable;
+  phone_proofs: PhoneProofsTable;
   auth_throttle: AuthThrottleTable;
   consents: ConsentsTable;
   member_consents_current: MemberConsentsCurrentView;
@@ -976,6 +1011,8 @@ export type RedemptionRow = Selectable<RedemptionsTable>;
 export type LedgerRow = Selectable<CerezaLedgerTable>;
 export type ConsentRow = Selectable<ConsentsTable>;
 export type ContactRow = Selectable<MemberContactsTable>;
+export type OtpRequestRow = Selectable<OtpRequestsTable>;
+export type PhoneProofRow = Selectable<PhoneProofsTable>;
 export type CampaignRow = Selectable<CampaignsTable>;
 export type PolicyRow = Selectable<PoliciesTable>;
 export type InviteCodeRow = Selectable<InviteCodesTable>;

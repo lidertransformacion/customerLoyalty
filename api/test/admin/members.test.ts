@@ -379,11 +379,6 @@ describe("suspending, restoring and deleting", () => {
     await makePurchase(t, member.row.id, { amountCop: 20_000 });
     const held = await makeHeldRedemption(t, member.row.id, { rewardId: "invite" });
     const phone = await memberClient(t, member.row.id);
-    const lead = await makeStaff(t, { role: "store_lead" });
-    await t.db
-      .insertInto("password_resets")
-      .values({ member_id: member.row.id, code_hash: Buffer.alloc(32, 7), issued_by: lead.row.id, checks: JSON.stringify({ originalDocument: true, photoMatches: true, nameMatches: true }), expires_at: new Date(t.clock.now().getTime() + 600_000) })
-      .execute();
     // what the member's own withdrawal of `personalisation` would erase
     await t.db.insertInto("taste_answers").values({ member_id: member.row.id, question: "flavour", answer: "fruity" }).execute();
     await t.db.insertInto("member_events").values({ member_id: member.row.id, event_id: crypto.randomUUID(), type: "app_open", occurred_at: t.clock.now() }).execute();
@@ -406,9 +401,8 @@ describe("suspending, restoring and deleting", () => {
     const sessions = await t.db.selectFrom("sessions").selectAll().where("member_id", "=", member.row.id).execute();
     expect(sessions.every((session) => session.revoked_at !== null && session.revoked_reason === "member_deleted")).toBe(true);
     expect((await phone.get("/me")).status).toBe(401);
-    // nothing is left waiting: the reward went back and the reset code is dead
+    // nothing is left waiting: the reward went back
     expect(await t.db.selectFrom("redemptions").select(["id", "status"]).where("member_id", "=", member.row.id).execute()).toEqual([{ id: held.id, status: "released" }]);
-    expect((await t.db.selectFrom("password_resets").select("cancelled_at").where("member_id", "=", member.row.id).executeTakeFirstOrThrow()).cancelled_at).not.toBeNull();
 
     // the books keep every row, by member id only, plus the one that gave the reward back
     const ledgerAfter = await ledgerOf(t, member.row.id);

@@ -19,8 +19,8 @@ test folder, and nowhere else.** Everything a module needs from outside is alrea
 
 | Module | Routes (ids in `ROUTES`) | Owns these paths | Suggested track |
 |---|---|---|---|
-| `auth` | `auth.signup`, `auth.login`, `auth.logout`, `auth.passwordResetConsume` | `api/src/modules/auth/**`, `api/test/auth/**` | A |
-| `me` | `me.*` (14 routes) | `api/src/modules/me/**`, `api/test/me/**` | A |
+| `auth` | `auth.codeRequest`, `auth.codeLogin`, `auth.signup`, `auth.logout` | `api/src/modules/auth/**`, `api/test/auth/**` | A |
+| `me` | `me.*` (15 routes) | `api/src/modules/me/**`, `api/test/me/**` | A |
 | `counter` | `counter.*` (10 routes) | `api/src/modules/counter/**`, `api/test/counter/**` | B |
 | `staff` | `staff.*` (5 routes) | `api/src/modules/staff/**`, `api/test/staff/**` | B |
 | `admin` | `admin.*` (34 routes) | `api/src/modules/admin/**`, `api/test/admin/**` | C |
@@ -116,7 +116,7 @@ body; a 204 route returns nothing.
 | The counter reset code | `issuePasswordReset` (counter; it locks the staff row itself, so "three a day" holds for any caller) and `redeemPasswordReset` (auth) | `domain/resets.ts` |
 | The staff setup code | `issueSetupCode` (admin) and `redeemSetupCodeResult` (staff); `staffRef`, `staffRefs` | `domain/staff.ts` |
 | A password | `ctx.hasher.hash / verify / verifyDummy`; `assertPasswordAcceptable(password, { cedula })` when the request carries the digits, `{ account: { key, hmac } }` when only the keyed hash is on file (a signed-in change) | `lib/password.ts` |
-| Slow down guessing | `beginAttempt` BEFORE the hash, `clearThrottle` after a right answer, `throttleSubject`. Kinds: `member_login`, `staff_login`, `password_reset`, `staff_setup`, `password_change` | `lib/ratelimit.ts` |
+| Slow down guessing | `beginAttempt` BEFORE the hash, `clearThrottle` after a right answer, `throttleSubject`. Kinds: `member_login`, `staff_login`, `staff_setup`, `password_change`, `login_code` | `lib/ratelimit.ts` |
 | Sessions | `openMemberSession`, `openStaffSession` (given a transaction, the cookie is set only when the handler returns: a rollback leaves no cookie); `retireCookieSession` before opening one on a browser that already had one; `endSession` (sign-out, takes a transaction) and `closeSession`; `cookieSession`, `revokeAllSessions`, `requestOrigin` | `http/auth.ts`, `lib/session.ts` |
 | The counter QR and `memberRef` | `ctx.tokens.issueCounterToken / verifyCounterToken / issueMemberRef / verifyMemberRef` | `lib/countertoken.ts` |
 | A search hit and a QR read to redeem (0002) | `ctx.tokens.issueCandidateRef / verifyCandidateRef` (`LBC1.`, five minutes); `isCandidateRef(text)` and `CANDIDATE_REF_PREFIX` to tell one from a memberRef by its spelling; `ctx.tokens.issuePresenceRef / readPresenceRef` (`LBP1.`, three minutes; `readPresenceRef` does not judge expiry); `tokenProof`; `PresenceVia` | `lib/countertoken.ts` |
@@ -234,6 +234,41 @@ with the member's session cookie. Flag `push_notifications` (on by default, `001
 |---|---|---|---|
 | An order (any mode) moves to `delivered` on the comandas board (once; delivering again sends nothing) | `orders.deliver` | «Tu pedido está listo» / «Pedido <code> en <sede>. ¡Que lo disfrutes!» | `/table?pedido=<orderId>` |
 | A purchase at the counter credits cerezas (not on an idempotent replay) | `counter.registerPurchase` | «Brújula» / «Sumaste N cerezas en <sede>» | `/home/historial` |
+
+## The door: a code to the mobile (schema 16, 21-Dec; Twilio Verify and schema 19, 29-Dec)
+
+A member signs in, and an account starts, **only** with the six digits Twilio Verify sends to a mobile.
+There is no password door and no counter reset for members any more (`auth.login`,
+`auth.passwordResetConsume`, `me.changePassword` and `counter.passwordReset` are gone; staff keep their
+username and password). Migration 0019 revoked every member session that existed. Changing the mobile
+needs a FRESH session (`me/reauth.ts`, migration 0020): opened, or re-confirmed with a code to the
+number on file (`me.reauthCodeRequest`, `me.reauth`), less than `PHONE_CHANGE_FRESH_MINUTES` ago;
+otherwise `403 reauth_required`. A session copied from an open phone cannot take the account along.
+
+| Route | What it does |
+|---|---|
+| `auth.codeRequest` `POST /auth/code` | The number as typed and the selector's country. Turnstile first when on; then the number is read for that country (libphonenumber, `lib/phone.ts`), refused outside `OTP_ALLOWED_COUNTRIES`, counted (`otp_requests`: resend, per number, per network, the house's day) and sent through `src/otp`. The same answer whether or not the number has an account. |
+| `auth.codeLogin` `POST /auth/code/login` | The number and the code. Checked against Verify (`approved` or nothing). A number with an account: `signed_in`, session cookie, phone marked verified. Without one: `new_phone` with a short-lived, single-use proof (`phone_proofs`, hashed) and no session. |
+| `auth.signup` | Name, consents, the number and its proof. The proof is spent in the same transaction that creates the account. |
+| `me.phoneCodeRequest` `POST /me/contacts/phone/code` + `me.addContact {kind:"phone", value, code}` | A new mobile for the signed-in member: it replaces the old one only once its code is right. The phone is never removed (`phone_is_door`). |
+
+`LOGIN_CODE_PROVIDER` (`src/otp`):
+
+| Value | What happens |
+|---|---|
+| empty | `503 login_code_unavailable`: nobody can sign in or sign up; the app says so |
+| `log` | development only (refused in production): the digits go to the server's console; no Twilio |
+| `twilio` | Twilio Verify (`TWILIO_VERIFY_SERVICE_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`; the auth token is refused), by SMS or WhatsApp (`LOGIN_CODE_CHANNEL`), in the app's language |
+
+- Verify's errors map to ours: 60200 → `400 validation_failed {phone}`, 60202/60203 → `429 rate_limited`
+  (`otpLimit: "sender"`), 60605/60410 → `403 otp_number_blocked`, a 404 on the check → `410 login_code_expired`,
+  `pending` → `400 login_code_invalid`, anything else → `503 otp_failed` with Twilio's numeric code in the log.
+- The server's own throttle (`login_code` kind) slows the guesses before Verify is asked; a right code clears it.
+- The audit lines (`member.login_code_sent`, `member.phone_verified`, `member.login`) name the request row,
+  the channel and the proof id, never the number nor the code. The log carries Verify's sid and the last four digits.
+- An account born at this door has no cedula: the first document a lead holds at `counter.idSeen` or
+  `counter.identityInPerson` becomes the account's (`matchOrAttachCedula`; `409 cedula_taken` if another live
+  account has it). `password_resets` stays as history: nothing writes it any more.
 
 ## Decided at integration (one answer where two tracks had two)
 

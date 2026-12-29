@@ -17,7 +17,6 @@ import { Landing } from "./screens/landing";
 import { LoginScreen } from "./screens/login";
 import { MenuScreen } from "./screens/menu";
 import { Opening } from "./screens/opening";
-import { ResetScreen } from "./screens/reset";
 import { SignupScreen } from "./screens/signup";
 import { AccountProvider, useAccount } from "./state/account";
 import { NativeBridge } from "./native/native-bridge";
@@ -38,7 +37,7 @@ import { LocationAsk } from "./screens/location-ask";
  * - the menu-only build (`VITE_APP_MODE=menu`): the menu and nothing else, exactly as before.
  *   `__APP_FULL__` is a build-time `false` there, so the bundler drops everything below that
  *   belongs to the account, the staff pages and the API: no `/api/v1` call can be made.
- * - the member's app (`full`): the screens of always, plus `/login` and `/reset`.
+ * - the member's app (`full`): the screens of always, plus `/login` and `/signup`.
  * - the staff areas (`full`, `/barra/*` and `/admin/*`): lazy chunks behind the staff session.
  *   They mount none of the member's providers and no tab bar.
  */
@@ -296,7 +295,6 @@ function MemberApp() {
           <Route path="/welcome" element={<Landing />} />
           <Route path="/signup" element={<SignupScreen />} />
           <Route path="/login" element={<LoginScreen />} />
-          <Route path="/reset" element={<ResetScreen />} />
           <Route path="/home" element={<RequireAccount><Home /></RequireAccount>} />
           <Route path="/home/brujula" element={<RequireAccount><MyBrujulaScreen /></RequireAccount>} />
           <Route path="/home/premios" element={<RequireAccount><RewardsScreen /></RequireAccount>} />

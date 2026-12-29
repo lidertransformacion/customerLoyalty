@@ -44,6 +44,17 @@ Parameters:
   DbInstanceClass:
     Type: String
     Default: db.t4g.micro
+    Description: >-
+      The first knob when the database gets busy: db.t4g.small, then
+      db.t4g.medium. A change here is a reboot of a few minutes (RDS applies
+      it in the maintenance window unless deployed with --apply-immediately).
+  DbMultiAz:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      A standby copy in a second availability zone with automatic failover.
+      Doubles the instance cost; turn it on when the app has real traffic.
   DbEngineVersion:
     Type: String
     Default: "17"
@@ -93,6 +104,9 @@ Parameters:
       the ECR public gallery, which needs no credentials and has no pull limit
       that matters here.
 
+Conditions:
+  DbIsMultiAz: !Equals [!Ref DbMultiAz, "true"]
+
 Resources:
   # --------------------------------------------------------------- database
   DbSubnetGroup:
@@ -124,7 +138,10 @@ Resources:
       AutoMinorVersionUpgrade: true
       AllowMajorVersionUpgrade: false
       DBInstanceClass: !Ref DbInstanceClass
-      MultiAZ: false
+      MultiAZ: !If [DbIsMultiAz, true, false]
+      # Query-level visibility (which statements wait, on what). 7 days of history is free.
+      EnablePerformanceInsights: true
+      PerformanceInsightsRetentionPeriod: 7
       StorageType: gp3
       AllocatedStorage: !Ref DbAllocatedStorageGb
       MaxAllocatedStorage: !Ref DbMaxAllocatedStorageGb

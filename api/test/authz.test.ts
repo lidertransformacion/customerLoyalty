@@ -119,10 +119,11 @@ describe.each(ENFORCED_STAFF_ROLES)("as %s", (role) => {
 describe("what the contract promises, in words", () => {
   const rolesOf = (id: RouteId) => [...((ROUTES[id] as RouteDef).roles ?? [])].sort();
 
-  it("only a lead or an admin marks the cedula as seen or issues a reset code", () => {
+  it("only a lead or an admin marks the cedula as seen or verifies the identity in person", () => {
     expect(rolesOf("counter.idSeen")).toEqual(["admin", "store_lead"]);
     expect(rolesOf("counter.identityInPerson")).toEqual(["admin", "store_lead"]);
-    expect(rolesOf("counter.passwordReset")).toEqual(["admin", "store_lead"]);
+    // 29-Dec: no counter reset code and no member password route are left in the contract
+    expect(Object.keys(ROUTES).filter((id) => /password/i.test(id) || /password/i.test((ROUTES[id as RouteId] as RouteDef).path))).toEqual(["staff.password"]);
   });
 
   it("a cashier searches and redeems with the member's code, but only a lead or an admin voids", () => {

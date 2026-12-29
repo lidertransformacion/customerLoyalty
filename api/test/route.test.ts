@@ -42,28 +42,24 @@ beforeAll(async () => {
       auth.handle("auth.logout", {}, logout);
 
       // A sign-in as the tracks write it: the session is opened inside the transaction. The test
-      // sends the member id where the cedula goes and says in `password` how the request ends.
-      auth.handle("auth.login", { body: z.object({ cedula: z.string(), password: z.string() }) }, async ({ body, ctx, request, reply }) => {
+      // sends the member id where the phone goes and says in `code` how the request ends.
+      auth.handle("auth.codeLogin", { body: z.object({ phone: z.string(), code: z.string() }) }, async ({ body, ctx, request, reply }) => {
         await withTransaction(ctx.db, async (trx) => {
-          await openMemberSession(request, reply, body.cedula, trx);
-          if (body.password === "the transaction fails") throw apiError("unavailable");
+          await openMemberSession(request, reply, body.phone, trx);
+          if (body.code === "the transaction fails") throw apiError("unavailable");
         });
-        if (body.password === "refused after the commit") throw apiError("account_suspended");
-        return { member: { id: body.cedula } } as never;
+        if (body.code === "refused after the commit") throw apiError("account_suspended");
+        return { outcome: "signed_in", member: { id: body.phone } } as never;
       });
 
       const me = moduleRoutes(app, "me");
       me.handle("me.removeContact", { params: z.object({ id: z.uuid() }) }, async () => {});
-      me.handle(
-        "me.changePassword",
-        { body: z.object({ currentPassword: z.string(), newPassword: z.string() }) },
-        async ({ body }) => {
-          expect(typeof body.newPassword).toBe("string");
-        },
-      );
+      me.handle("me.reauth", { body: z.object({ code: z.string() }) }, async ({ body }) => {
+        expect(typeof body.code).toBe("string");
+      });
 
       // @ts-expect-error a module cannot register another module's route
-      expect(() => me.stub("auth.login")).toThrow('belongs to module "auth"');
+      expect(() => me.stub("auth.codeLogin")).toThrow('belongs to module "auth"');
       // @ts-expect-error a route with a body must be given its schema
       const missing = () => me.handle("me.update", {}, async () => ({}) as never);
       expect(typeof missing).toBe("function");
@@ -95,7 +91,7 @@ describe("a handler as a track writes it", () => {
 
   it("a session opened inside a transaction gets its cookie only when the handler returns", async () => {
     const member = await makeMember(t);
-    const signIn = (password: string) => scratch.inject({ method: "POST", url: `${API_PREFIX}/auth/login`, headers, payload: { cedula: member.row.id, password } });
+    const signIn = (code: string) => scratch.inject({ method: "POST", url: `${API_PREFIX}/auth/code/login`, headers, payload: { phone: member.row.id, code } });
     const sessions = async () => (await t.db.selectFrom("sessions").select("id").where("member_id", "=", member.row.id).execute()).length;
 
     // rolled back: no session, and no cookie pointing at one that does not exist
@@ -127,11 +123,11 @@ describe("a handler as a track writes it", () => {
     const session = await createSession(t.db, { kind: "member", memberId: member.row.id }, t.clock.now());
     const res = await scratch.inject({
       method: "POST",
-      url: `${API_PREFIX}/me/password`,
+      url: `${API_PREFIX}/me/reauth`,
       headers: { ...headers, cookie: `lbt_session=${session.token}` },
-      payload: { currentPassword: "a", newPassword: "b" },
+      payload: { code: "123456" },
     });
     expect(res.statusCode).toBe(204);
-    expect(scratch.contractRoutes.get("me.changePassword")).toEqual({ implemented: true });
+    expect(scratch.contractRoutes.get("me.reauth")).toEqual({ implemented: true });
   });
 });

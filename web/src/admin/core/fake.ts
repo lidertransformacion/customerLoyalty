@@ -552,7 +552,6 @@ export function fakeOperations(opts: FakeOptions, query: { from: string; to: str
       typedSearches: Math.round(purchases * 0.08),
       searchesWithoutFollowUp: i === 4 && !early ? 6 : 0,
       idSeen: Math.round(purchases * 0.2),
-      passwordResets: i === 2 ? 1 : 0,
       flags,
     };
   });

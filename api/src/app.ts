@@ -57,7 +57,7 @@ import type { IdentityProvider } from "./identity/types";
 import { createPaymentProvider } from "./payments";
 import type { PaymentProvider } from "./payments/types";
 import { createPassService, type PassSenders } from "./passes";
-import { createLoginCodeSender, type LoginCodeSender } from "./login-codes";
+import { createOtpProvider, createTurnstile, type OtpProvider, type TurnstileVerifier } from "./otp";
 import { createPushProvider, createPushService, type PushProvider } from "./push";
 
 /**
@@ -144,10 +144,13 @@ export type AppDeps = {
   /** FOR TESTS: the pause before a push is tried again. */
   pushSleep?: (ms: number) => Promise<void>;
   /**
-   * 21-Dec: the sender of sign-in codes. Left out: built from `LOGIN_CODE_PROVIDER` (none or `log`).
-   * Tests pass a fake that records what would have been sent; none reaches a network.
+   * 29-Dec: the sender of sign-in codes (Twilio Verify). Left out: built from `LOGIN_CODE_PROVIDER`
+   * (none, `log` or `twilio`). Tests pass a fake that records what would have been sent and
+   * approves the code it chooses; none reaches a network.
    */
-  loginCodes?: LoginCodeSender | null;
+  otp?: OtpProvider | null;
+  /** 29-Dec: the human check before a code. Left out: built from `TURNSTILE_*` (none without the keys). Tests pass a fake. */
+  turnstile?: TurnstileVerifier | null;
 };
 
 /** The providers' servers: no Origin, no cookie, proved by their signature over the raw body. */
@@ -332,7 +335,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       log: { info: (object, message) => app.log.info(object, message), warn: (object, message) => app.log.warn(object, message) },
       ...(deps.pushSleep ? { sleep: deps.pushSleep } : {}),
     }),
-    loginCodes: deps.loginCodes !== undefined ? deps.loginCodes : createLoginCodeSender(env, { info: (object, message) => app.log.info(object, message) }),
+    otp: deps.otp !== undefined ? deps.otp : createOtpProvider(env, { info: (object, message) => app.log.info(object, message) }, clock),
+    turnstile: deps.turnstile !== undefined ? deps.turnstile : createTurnstile(env),
   };
   app.decorate("ctx", ctx);
   // the background work of the AI layer stops with the app

@@ -2,19 +2,21 @@ import type { FastifyPluginAsync } from "fastify";
 
 import { moduleRoutes } from "../../http/route";
 import { zPageQuery } from "../../lib/validate";
-import { addContact, removeContact } from "./contacts";
+import { addContact, removeContact, requestPhoneCode } from "./contacts";
 import { counterToken, home, ledger } from "./home";
-import { changePassword } from "./password";
+import { reauthenticate, requestReauthCode } from "./reauth";
 import { exportMe, getMe, setConsent, setProfileDetails, setTasteAnswers, updateMe } from "./profile";
 import { cancelRedemption, createRedemption } from "./redemptions";
 import { usuals } from "./usuals";
 import {
   addContactBody,
-  changePasswordBody,
   consentParams,
   createRedemptionBody,
   homeQuery,
   idParams,
+  phoneCodeRequestBody,
+  reauthBody,
+  reauthCodeRequestBody,
   profileDetailsBody,
   setConsentBody,
   tasteAnswersBody,
@@ -30,9 +32,12 @@ import {
  * - `profile.ts`: `GET`/`PATCH /me`, the optional consents (a change is a new row, never an
  *   update), the optional details (gender, birth year; `demographics` in the same book), the
  *   taste answers and the export.
- * - `password.ts`: `POST /me/password`, in the per-IP auth bucket (`AUTH_LIMITED` in
- *   `http/route.ts`) and behind `beginAttempt` like a sign-in.
- * - `contacts.ts`: a phone or an email, stored unverified, masked in every view.
+ * - `contacts.ts`: an email, stored unverified; a phone (29-Dec) only with the code sent to it
+ *   (`POST /me/contacts/phone/code` first), stored verified. Masked in every view. Changing the
+ *   phone needs a fresh session (`reauth.ts`): signed in, or re-confirmed with a code to the
+ *   CURRENT number, within `PHONE_CHANGE_FRESH_MINUTES`; otherwise `403 reauth_required`.
+ * - `reauth.ts`: `POST /me/reauth/code` sends a code to the number on file, `POST /me/reauth`
+ *   checks it and stamps the session. No password route is left: staff keep theirs.
  * - `home.ts`: `GET /me/home` (settles a stale hold first, then asks `selectCampaignForMember`
  *   of the campaigns module for the one message to show), the ledger pages and the counter QR.
  * - `usuals.ts`: `GET /me/usuals`, «¿Lo de siempre?»: what the member orders and looks at most.
@@ -45,7 +50,9 @@ export const meModule: FastifyPluginAsync = async (app) => {
   routes.handle("me.get", {}, getMe); // GET /me
   routes.handle("me.update", { body: updateMeBody }, updateMe); // PATCH /me
   routes.handle("me.setConsent", { params: consentParams, body: setConsentBody }, setConsent); // PUT /me/consents/:purpose
-  routes.handle("me.changePassword", { body: changePasswordBody }, changePassword); // POST /me/password
+  routes.handle("me.reauthCodeRequest", { body: reauthCodeRequestBody }, requestReauthCode); // POST /me/reauth/code
+  routes.handle("me.reauth", { body: reauthBody }, reauthenticate); // POST /me/reauth
+  routes.handle("me.phoneCodeRequest", { body: phoneCodeRequestBody }, requestPhoneCode); // POST /me/contacts/phone/code
   routes.handle("me.addContact", { body: addContactBody }, addContact); // POST /me/contacts
   routes.handle("me.removeContact", { params: idParams }, removeContact); // DELETE /me/contacts/:id
   routes.handle("me.counterToken", {}, counterToken); // GET /me/counter-token

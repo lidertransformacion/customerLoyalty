@@ -3,7 +3,6 @@ import type { RouteId } from "@/src/contract/api";
 import type { AiService } from "../ai/service";
 import type { Db } from "../db/client";
 import type { Env } from "../env";
-import type { LoginCodeSender } from "../login-codes";
 import type { CounterTokens } from "../lib/countertoken";
 import type { IdentityProvider } from "../identity/types";
 import type { FlagStore } from "../lib/flags";
@@ -13,6 +12,7 @@ import type { IpRateLimiter } from "../lib/ratelimit";
 import type { Clock } from "../lib/time";
 import type { PaymentProvider } from "../payments/types";
 import type { PushService } from "../push";
+import type { OtpProvider, TurnstileVerifier } from "../otp";
 
 /**
  * Everything a handler needs that is not in the request: one object, built once at boot
@@ -38,8 +38,10 @@ export type AppContext = {
   identity: IdentityProvider | null;
   /** Schema 15: push notifications to the native app (`PUSH_PROVIDER`). `notify` only after a commit. */
   push: PushService;
-  /** 21-Dec: the sender of sign-in codes (`LOGIN_CODE_PROVIDER`), or null when none is configured. */
-  loginCodes: LoginCodeSender | null;
+  /** 29-Dec: the sender of sign-in codes (`LOGIN_CODE_PROVIDER`, Twilio Verify), or null when none is configured: then nobody gets in. */
+  otp: OtpProvider | null;
+  /** 29-Dec: the human check before a code (`TURNSTILE_*`), or null when off. */
+  turnstile: TurnstileVerifier | null;
 };
 
 declare module "fastify" {

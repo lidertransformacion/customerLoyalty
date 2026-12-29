@@ -10,8 +10,6 @@ import {
   RULE_VERSION,
   MEMBER_DAILY_PURCHASES,
   REDEMPTION_HOLD_MINUTES,
-  RESETS_PER_STAFF_PER_DAY,
-  RESET_CODE_ATTEMPTS,
   SETUP_CODE_ATTEMPTS,
   STAMP_BONUS,
   WELCOME_BONUS,
@@ -54,11 +52,10 @@ import {
   voidWindow,
 } from "../src/domain/redemptions";
 import { currentRewardValues, exposureOf } from "../src/domain/rewards";
-import { issuePasswordReset, redeemPasswordReset } from "../src/domain/resets";
 import { issueSetupCode, redeemSetupCodeResult, staffRef, staffRefs } from "../src/domain/staff";
 import { liveStamps } from "../src/domain/stamps";
 import { buildMemberView, toRedemptionView } from "../src/domain/views";
-import { resetCodeHash, setupCodeHash } from "../src/lib/codes";
+import { setupCodeHash } from "../src/lib/codes";
 import { toApiError } from "../src/lib/errors";
 import { cedulaHmac } from "../src/lib/cedula";
 import { businessDate, endOfBusinessDate } from "../src/lib/time";
@@ -561,77 +558,6 @@ describe("a redemption", () => {
     expect(third.id).not.toBe(again.id);
     expect(await balanceOf(member.row.id)).toBe(50);
     expect(await withMemberLock(t.db, member.row.id, (trx) => expireStaleRedemptions(trx, member.row.id, t.clock.now()))).toEqual([]);
-  });
-});
-
-describe("the counter reset code, from the counter module to the auth module", () => {
-  const checks = { originalDocument: true, photoMatches: true, nameMatches: true };
-  const issue = (memberId: string, staffId: string, now: Date = t.clock.now(), ticked = checks) =>
-    withMemberLock(t.db, memberId, (trx, member) => issuePasswordReset(trx, { member, staffId, storeId: "calle-93", checks: ticked, keys: t.env, now }));
-  const redeem = (memberId: string, code: string, now: Date = t.clock.now()) =>
-    withMemberLock(t.db, memberId, (trx, member) => redeemPasswordReset(trx, member, code, t.env, now));
-
-  it("the code one module issues is the code the other accepts, once", async () => {
-    const lead = await makeStaff(t, { role: "store_lead" });
-    const member = await makeMember(t);
-    const issued = await issue(member.row.id, lead.row.id);
-    expect(issued.code).toMatch(/^[2-9A-HJKMNP-TV-Z]{8}$/);
-    const stored = await t.db.selectFrom("password_resets").selectAll().where("id", "=", issued.id).executeTakeFirstOrThrow();
-    expect(stored.code_hash.equals(resetCodeHash(t.env, issued.code))).toBe(true);
-    expect(JSON.stringify({ ...stored, code_hash: stored.code_hash.toString("hex") })).not.toContain(issued.code);
-    expect(stored.checks).toEqual(checks);
-
-    // as a person types it: lower case, with a dash
-    const typed = `${issued.code.slice(0, 4).toLowerCase()}-${issued.code.slice(4).toLowerCase()}`;
-    expect(await redeem(member.row.id, typed)).toEqual({ ok: true, resetId: issued.id, issuedBy: lead.row.id });
-    expect(await redeem(member.row.id, issued.code)).toEqual({ ok: false });
-  });
-
-  it("a setup code is not a reset code, and neither key is the cedula key", () => {
-    const code = "K7M2Q9XW";
-    expect(resetCodeHash(t.env, code).equals(setupCodeHash(t.env, code))).toBe(false);
-    expect(resetCodeHash(t.env, code).equals(resetCodeHash({ passwordPepper: t.env.cedulaHmacKey }, code))).toBe(false);
-    expect(resetCodeHash(t.env, "k7m2-q9xw").equals(resetCodeHash(t.env, code))).toBe(true);
-  });
-
-  it("wrong guesses are counted and survive the refusal; the fifth kills the code", async () => {
-    const lead = await makeStaff(t, { role: "store_lead" });
-    const member = await makeMember(t);
-    const issued = await issue(member.row.id, lead.row.id);
-    for (let guess = 0; guess < RESET_CODE_ATTEMPTS; guess += 1) expect(await redeem(member.row.id, "AAAAAAAA")).toEqual({ ok: false });
-    const row = await t.db.selectFrom("password_resets").select("attempts").where("id", "=", issued.id).executeTakeFirstOrThrow();
-    expect(row.attempts).toBe(RESET_CODE_ATTEMPTS);
-    expect(await redeem(member.row.id, issued.code)).toEqual({ ok: false });
-  });
-
-  it("expires in fifteen minutes; a new code cancels the old one", async () => {
-    const lead = await makeStaff(t, { role: "store_lead" });
-    const member = await makeMember(t);
-    const first = await issue(member.row.id, lead.row.id);
-    expect(await redeem(member.row.id, first.code, new Date(t.clock.now().getTime() + 16 * MINUTE))).toEqual({ ok: false });
-    // ran out unused: the member is not locked out of a second one
-    const second = await issue(member.row.id, lead.row.id);
-    expect(await redeem(member.row.id, first.code)).toEqual({ ok: false });
-    expect(await redeem(member.row.id, second.code)).toMatchObject({ ok: true });
-    expect(await redeem(await (async () => (await makeMember(t)).row.id)(), second.code)).toEqual({ ok: false });
-  });
-
-  it("the limits: every check ticked, three a day per staff member, one used reset per member per day", async () => {
-    const lead = await makeStaff(t, { role: "store_lead" });
-    const member = await makeMember(t);
-    await expect(issue(member.row.id, lead.row.id, t.clock.now(), { ...checks, photoMatches: false })).rejects.toMatchObject({ code: "checks_incomplete", status: 422 });
-
-    const used = await issue(member.row.id, lead.row.id);
-    expect(await redeem(member.row.id, used.code)).toMatchObject({ ok: true });
-    const otherLead = await makeStaff(t, { role: "store_lead" });
-    await expect(issue(member.row.id, otherLead.row.id)).rejects.toMatchObject({ code: "reset_limit", status: 429 });
-    await expect(issue(member.row.id, otherLead.row.id)).rejects.toSatisfy((error: { retryAfter?: number }) => (error.retryAfter ?? 0) > 23 * 3600);
-    const tomorrow = new Date(t.clock.now().getTime() + 24 * 60 * MINUTE + 1000);
-    await expect(issue(member.row.id, otherLead.row.id, tomorrow)).resolves.toMatchObject({ code: expect.any(String) });
-
-    const busy = await makeStaff(t, { role: "store_lead" });
-    for (let index = 0; index < RESETS_PER_STAFF_PER_DAY; index += 1) await issue((await makeMember(t)).row.id, busy.row.id);
-    await expect(issue((await makeMember(t)).row.id, busy.row.id)).rejects.toMatchObject({ code: "reset_limit" });
   });
 });
 

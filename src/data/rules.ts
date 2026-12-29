@@ -368,16 +368,32 @@ export function normaliseReceiptRef(input: string): string | null {
  */
 export const REDEEM_MIN_VERIFICATION_LEVEL = 0;
 
-/** 21-Dec: the sign-in code sent to a member's phone: six digits, ten minutes, five tries. */
+/**
+ * 21-Dec / 29-Dec: the sign-in code sent to a mobile by Twilio Verify: six digits, ten minutes
+ * (Verify's own life for a code; the phone proof a sign-up carries lives as long), five tries
+ * (Verify's own count; the server's throttle slows the guesses on top).
+ */
 export const LOGIN_CODE_LENGTH = 6;
 export const LOGIN_CODE_MINUTES = 10;
 export const LOGIN_CODE_ATTEMPTS = 5;
 
+/**
+ * 29-Dec: how often codes may be asked for, counted on the server (each one costs the house money,
+ * and a shop's Wi-Fi puts many customers behind one address).
+ */
+/** The same number may ask again after this many seconds; the app shows the countdown. */
+export const OTP_RESEND_SECONDS = 60;
+export const OTP_PER_PHONE_PER_HOUR = 5;
+export const OTP_PER_PHONE_PER_DAY = 10;
+/** Per client network (/24 or /64): a whole store's Wi-Fi in an hour. */
+export const OTP_PER_NETWORK_PER_HOUR = 40;
+/** The house's own daily cap when `OTP_DAILY_LIMIT` is not set (Santiago, 29-Dec: 50 while the pilot is small). */
+export const OTP_DAILY_LIMIT_DEFAULT = 50;
+/** The country the selector starts on, and the only one when `OTP_ALLOWED_COUNTRIES` is not set. */
+export const OTP_DEFAULT_COUNTRY = "CO";
+
 /** A redemption waits this long at the counter before its cerezas go back. Never shown as a countdown. */
 export const REDEMPTION_HOLD_MINUTES = 10;
-
-/** After a password reset at the counter, redemptions rest for a day. */
-export const RESET_FREEZE_HOURS = 24;
 
 /** A cashier can undo their own entry for this long; a lead, the same business day; an admin, any time. */
 export const CASHIER_REVERSAL_MINUTES = 15;
@@ -389,12 +405,12 @@ export const COUNTER_TOKEN_REFRESH_SECONDS = 60;
 /** After resolving a member the counter has ten minutes to act on them. */
 export const MEMBER_REF_MINUTES = 10;
 
-/** A reset code from the counter: single use, short lived, few attempts. */
-export const RESET_CODE_MINUTES = 15;
-export const RESET_CODE_ATTEMPTS = 5;
-export const RESETS_PER_STAFF_PER_DAY = 3;
-/** One counter reset per member in this many hours, whoever issues it. */
-export const RESET_MEMBER_COOLDOWN_HOURS = 24;
+/**
+ * 29-Dec: changing the mobile (the door) needs a session opened, or re-confirmed with a code to
+ * the current number, less than this many minutes ago. Longer than a code lives (10), so the
+ * code to the new number can still be typed.
+ */
+export const PHONE_CHANGE_FRESH_MINUTES = 15;
 
 /**
  * How many typed cedulas that matched nobody one staff member gets per rolling hour at the

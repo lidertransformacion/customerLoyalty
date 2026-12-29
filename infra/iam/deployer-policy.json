@@ -2,7 +2,7 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ProjectServicesInSaoPaulo",
+      "Sid": "ProjectServicesInRegion",
       "Effect": "Allow",
       "Action": [
         "cloudformation:*",
@@ -13,6 +13,7 @@
         "logs:*",
         "cloudwatch:*",
         "sns:*",
+        "application-autoscaling:*",
         "acm:RequestCertificate",
         "acm:DescribeCertificate",
         "acm:ListCertificates",
@@ -21,7 +22,7 @@
         "acm:DeleteCertificate"
       ],
       "Resource": "*",
-      "Condition": { "StringEquals": { "aws:RequestedRegion": "sa-east-1" } }
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "us-east-1" } }
     },
     {
       "Sid": "NetworkOnlyNoInstances",
@@ -59,15 +60,15 @@
         "ec2:DeleteTags"
       ],
       "Resource": "*",
-      "Condition": { "StringEquals": { "aws:RequestedRegion": "sa-east-1" } }
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "us-east-1" } }
     },
     {
       "Sid": "ProjectSecretsOnly",
       "Effect": "Allow",
       "Action": "secretsmanager:*",
       "Resource": [
-        "arn:aws:secretsmanager:sa-east-1:*:secret:loyalty/*",
-        "arn:aws:secretsmanager:sa-east-1:*:secret:rds!*"
+        "arn:aws:secretsmanager:us-east-1:*:secret:loyalty/*",
+        "arn:aws:secretsmanager:us-east-1:*:secret:rds!*"
       ]
     },
     {
@@ -89,7 +90,7 @@
       "Resource": "*",
       "Condition": {
         "StringEquals": {
-          "kms:ViaService": ["rds.sa-east-1.amazonaws.com", "secretsmanager.sa-east-1.amazonaws.com"]
+          "kms:ViaService": ["rds.us-east-1.amazonaws.com", "secretsmanager.us-east-1.amazonaws.com"]
         }
       }
     },
@@ -129,6 +130,7 @@
         "StringEquals": {
           "iam:AWSServiceName": [
             "ecs.amazonaws.com",
+            "ecs.application-autoscaling.amazonaws.com",
             "elasticloadbalancing.amazonaws.com",
             "rds.amazonaws.com"
           ]

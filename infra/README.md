@@ -15,7 +15,8 @@ La API quita los parámetros `ssl*` de esa URL antes de conectarse y verifica el
 | Salud (balanceador) | `/api/health/live` (no toca la base) |
 | Prueba de humo | `/api/health/ready` |
 | Migraciones | `node --enable-source-maps dist/migrate.cjs`, desde `/app/api` (también se acepta `dist/migrate.js`) |
-| Llaves del secreto | `DATABASE_URL`, `SESSION_SECRET`, `CEDULA_HMAC_KEY`, `PASSWORD_PEPPER`, `COUNTER_TOKEN_KEY`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` |
+| Llaves del secreto | `DATABASE_URL`, `API_DATABASE_URL`, `SESSION_SECRET`, `CEDULA_HMAC_KEY`, `PASSWORD_PEPPER`, `COUNTER_TOKEN_KEY`, `WALLET_CARD_CODE_SECRET`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD`, `ANTHROPIC_API_KEY` (puede ir vacía) |
+| Llaves opcionales | Cualquier otra llave del secreto llega a la API tal cual, por `APP_SECRETS_JSON` (el secreto completo en una variable). Ver «Llaves opcionales» abajo |
 | Variables simples | `NODE_ENV=production`, `HOST`, `TRUST_PROXY=1`, `APP_ORIGIN` y `PUBLIC_ORIGIN` (el mismo origen), `DATABASE_SSL=verify-full`, `DATABASE_CA_FILE` y `PGSSLROOTCERT` (la misma ruta), `RELEASE_ID` y `APP_VERSION` (la API los muestra en su primera línea de log y en `/api/health/ready`), `MIN_CLIENT_VERSION` |
 
 Dónde hay dos nombres para lo mismo es porque el acordado y el que lee `api/src/env.ts` no coinciden; se envían ambos. La API **no lee** `APP_ORIGIN`, `PGSSLROOTCERT` ni `SESSION_SECRET`; aun así `SESSION_SECRET` debe seguir en el secreto, porque la tarea no arranca si falta una llave que la plantilla nombra.
@@ -50,11 +51,11 @@ Dónde hay dos nombres para lo mismo es porque el acordado y el que lee `api/src
    - IAM → Users → Create user `loyalty-deployer`, sin acceso a consola → adjunta esa política.
    - En el usuario: Security credentials → Create access key → *Command Line Interface*.
    ```bash
-   aws configure --profile loyalty     # llave, secreto, región sa-east-1, formato json
+   aws configure --profile loyalty     # llave, secreto, región us-east-1, formato json
    export AWS_PROFILE=loyalty          # en cada terminal nueva
    ```
-   La política es amplia por servicio dentro de `sa-east-1` (ECS, RDS, balanceador, ECR, logs) y estrecha donde importa: en EC2 solo red (no puede crear ni borrar servidores), en IAM solo roles `loyalty-*`, en secretos solo `loyalty/*`. Aun así puede crear roles: trátala como una llave de la casa.
-4. **Región:** siempre `sa-east-1`. Los scripts la usan por defecto, pero **respetan un `AWS_REGION` que ya esté exportado en la terminal**: revisa la línea `region:` que imprimen al empezar. Los comandos escritos a mano de esta guía llevan `--region sa-east-1`.
+   La política es amplia por servicio dentro de `us-east-1` (ECS, RDS, balanceador, ECR, logs) y estrecha donde importa: en EC2 solo red (no puede crear ni borrar servidores), en IAM solo roles `loyalty-*`, en secretos solo `loyalty/*`. Aun así puede crear roles: trátala como una llave de la casa.
+4. **Región:** siempre `us-east-1` (Virginia: la más cercana a Bogotá por latencia y más barata que São Paulo; decidido el 28-dic). Los scripts la usan por defecto, pero **respetan un `AWS_REGION` que ya esté exportado en la terminal**: revisa la línea `region:` que imprimen al empezar. Los comandos escritos a mano de esta guía llevan `--region us-east-1`.
    **Si CloudFormation dice `AccessDenied`** en los eventos de un stack: la política del usuario de despliegue no se ha probado contra la cuenta real. No la depures el sábado: repite ese paso con tu perfil de administrador (`AWS_PROFILE=<admin>`, nunca root) y anota qué permiso faltó.
 5. **Revisión previa** (1 min): `infra/preflight.sh`. Debe terminar sin ninguna `FALLA`.
 
@@ -77,39 +78,39 @@ Cada paso se puede repetir sin daño. Los tiempos son estimados.
 
 ```bash
 # Paso 2
-aws cloudformation deploy --region sa-east-1 --stack-name loyalty-foundation \
+aws cloudformation deploy --region us-east-1 --stack-name loyalty-foundation \
   --template-file infra/cfn/00-foundation.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=loyalty \
   --parameter-overrides AlarmEmail=TU_CORREO
 
 # Paso 3
-aws cloudformation deploy --region sa-east-1 --stack-name loyalty-data \
+aws cloudformation deploy --region us-east-1 --stack-name loyalty-data \
   --template-file infra/cfn/10-data.yaml \
   --capabilities CAPABILITY_NAMED_IAM --tags project=loyalty
 
 # Después del paso 3: nadie borra estos stacks por accidente
-aws cloudformation update-termination-protection --region sa-east-1 --enable-termination-protection --stack-name loyalty-foundation
-aws cloudformation update-termination-protection --region sa-east-1 --enable-termination-protection --stack-name loyalty-data
+aws cloudformation update-termination-protection --region us-east-1 --enable-termination-protection --stack-name loyalty-foundation
+aws cloudformation update-termination-protection --region us-east-1 --enable-termination-protection --stack-name loyalty-data
 ```
 
 Si un stack falla **al crearse** queda en `ROLLBACK_COMPLETE` y hay que borrarlo antes de repetir. El motivo sale con:
 ```bash
-aws cloudformation describe-stack-events --region sa-east-1 --stack-name NOMBRE \
+aws cloudformation describe-stack-events --region us-east-1 --stack-name NOMBRE \
   --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text
-aws cloudformation delete-stack --region sa-east-1 --stack-name NOMBRE && aws cloudformation wait stack-delete-complete --region sa-east-1 --stack-name NOMBRE
+aws cloudformation delete-stack --region us-east-1 --stack-name NOMBRE && aws cloudformation wait stack-delete-complete --region us-east-1 --stack-name NOMBRE
 ```
 
 **Si el que falla al crearse es `loyalty-data`** (paso 3), lo más probable es que quede en `ROLLBACK_FAILED` y no en `ROLLBACK_COMPLETE`: la instancia se crea con protección contra borrado, así que CloudFormation no puede deshacerla, y el `delete-stack` de arriba falla por lo mismo. (Sin verificar contra la cuenta; es lo que hace esa combinación.) Para salir:
 ```bash
 # 1. Quita la protección de la instancia que quedó a medias (no tiene datos todavía)
-aws rds modify-db-instance --region sa-east-1 --db-instance-identifier loyalty-pg --no-deletion-protection --apply-immediately
-aws rds wait db-instance-available --region sa-east-1 --db-instance-identifier loyalty-pg
+aws rds modify-db-instance --region us-east-1 --db-instance-identifier loyalty-pg --no-deletion-protection --apply-immediately
+aws rds wait db-instance-available --region us-east-1 --db-instance-identifier loyalty-pg
 # 2. Ahora sí se puede borrar el stack (tarda: borra la instancia y deja una copia final)
-aws cloudformation delete-stack --region sa-east-1 --stack-name loyalty-data
-aws cloudformation wait stack-delete-complete --region sa-east-1 --stack-name loyalty-data
+aws cloudformation delete-stack --region us-east-1 --stack-name loyalty-data
+aws cloudformation wait stack-delete-complete --region us-east-1 --stack-name loyalty-data
 # 3. Borra la copia final que dejó, o el nombre estorba y cuesta
-aws rds describe-db-snapshots --region sa-east-1 --db-instance-identifier loyalty-pg --query 'DBSnapshots[].DBSnapshotIdentifier' --output text
-aws rds delete-db-snapshot --region sa-east-1 --db-snapshot-identifier NOMBRE_DE_LA_COPIA
+aws rds describe-db-snapshots --region us-east-1 --db-instance-identifier loyalty-pg --query 'DBSnapshots[].DBSnapshotIdentifier' --output text
+aws rds delete-db-snapshot --region us-east-1 --db-snapshot-identifier NOMBRE_DE_LA_COPIA
 ```
 Esto solo vale **antes** de que la base tenga datos. Con el piloto andando, esa instancia no se borra: se restaura (sección 8).
 
@@ -130,7 +131,7 @@ Esto solo vale **antes** de que la base tenga datos. Con el piloto andando, esa 
 | # | Nombre | Valor | Para qué |
 |---|---|---|---|
 | 1 | `_xxxx.brujula.libertariocoffee.com` | `_yyyy.acm-validations.aws` | Valida el certificado. Se deja para siempre (renovación) |
-| 2 | `brujula.libertariocoffee.com` | `loyalty-alb-….sa-east-1.elb.amazonaws.com` | Apunta el subdominio al balanceador |
+| 2 | `brujula.libertariocoffee.com` | `loyalty-alb-….us-east-1.elb.amazonaws.com` | Apunta el subdominio al balanceador |
 
 Los valores reales salen del script; el 2 existe después del paso 7. Para quien administra el DNS: si es Cloudflare, ambos en *DNS only* (nube gris); si el dominio tiene registros CAA, debe haber uno que permita `amazon.com`.
 
@@ -145,6 +146,19 @@ export APP_HOST=tudominio.com        # antes de dns-records.sh, deploy.sh y roll
 - `dns-records.sh` pide el certificado para ese nombre e imprime los dos registros; si el dominio está en Route 53 de la misma cuenta los creas tú en la consola.
 - `deploy.sh` publica con `PUBLIC_ORIGIN=https://$APP_HOST`. Ese origen es el que la API acepta en cada petición que cambia algo: si después corres `deploy.sh` en una terminal **sin** el `export`, se negará («el servicio está publicado como…») en vez de cambiar el origen por debajo, que es lo que dejaría a todo el mundo con `csrf_failed`.
 - La mudanza al subdominio de la empresa, cuando exista: `dns-records.sh` y `deploy.sh` con el `APP_HOST` nuevo y `ALLOW_HOST_CHANGE=1`. Las sesiones abiertas no sobreviven (la cookie es del dominio anterior) y la app instalada hay que instalarla de nuevo.
+
+## 3b. Llaves opcionales (Twilio, Wompi, Wallet, push)
+
+La tarea recibe el secreto completo en `APP_SECRETS_JSON` y la API lee cada llave de ahí como si fuera una variable de entorno (`api/src/env.ts`, `withSecretsJson`); las URL y claves de la base nunca se toman de ahí. Por eso una función nueva **no exige tocar CloudFormation**: se agrega la llave al secreto y se corre `infra/deploy.sh`.
+
+| Función | Llaves (todas en `api/.env.example`) |
+|---|---|
+| La puerta del cliente: código al celular con Twilio Verify (obligatoria: sin ella nadie entra) | `LOGIN_CODE_PROVIDER=twilio`, `TWILIO_VERIFY_SERVICE_SID`, `TWILIO_API_KEY_SID` + `TWILIO_API_KEY_SECRET` (nunca el auth token); opcionales `LOGIN_CODE_CHANNEL`, `OTP_ALLOWED_COUNTRIES`, `OTP_DAILY_LIMIT`, `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` |
+| Pagos con tarjeta (recargas y pedidos) | `PAYMENTS_PROVIDER=wompi`, `WOMPI_ENV=production`, `WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`, `WOMPI_EVENTS_SECRET`, `WOMPI_INTEGRITY_SECRET` |
+| Tarjeta en Apple Wallet / Google Wallet | `APPLE_TEAM_ID`, `APPLE_PASS_TYPE_ID`, `APPLE_PASS_CERT_PEM`, `APPLE_PASS_KEY_PEM`, `APPLE_WWDR_PEM`, `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SA_KEY_JSON` |
+| Push a la app nativa | `PUSH_PROVIDER=expo`, `EXPO_ACCESS_TOKEN` |
+
+Cómo agregarlas sin que pasen por un chat ni por el historial de la terminal: consola → Secrets Manager → `loyalty/prod/app` → *Retrieve secret value* → *Edit* → agregar cada llave y su valor → *Save*. Luego `infra/deploy.sh` (reinicia la tarea) y copia de llaves (sección 9). La API revisa la forma de cada llave al arrancar: si una está mal, la tarea no arranca y el log dice cuál (por nombre, nunca el valor).
 
 ## 4. Despliegues siguientes
 
@@ -264,14 +278,16 @@ Repite la copia cada vez que `bootstrap-db.sh` diga `creada` o `reescrita`. Nunc
 
 | Recurso | USD/mes |
 |---|---|
-| Fargate ARM, 1 tarea de 0,5 vCPU y 1 GB | 22–28 |
+| Fargate ARM, 2 tareas de 0,5 vCPU y 1 GB (el escalado automático agrega más solo bajo carga) | 40–50 |
 | Balanceador | 25–30 |
 | RDS `db.t4g.micro` + 20 GB + respaldos | 28–35 |
-| 3 direcciones IPv4 públicas (2 del balanceador, 1 de la tarea) | 11 |
+| 4 direcciones IPv4 públicas (2 del balanceador, 1 por tarea) | 15 |
 | Secretos, logs, alarmas, ECR, tráfico | 3–6 |
-| **Total** | **90–110** |
+| **Total** | **110–135** |
 
-Los precios de São Paulo son más altos que los de EE. UU. y estos números son de memoria: confírmalos en `calculator.aws`. El presupuesto del stack (USD 150 por defecto, `BUDGET_AMOUNT_USD`) cubre **toda la cuenta**, incluidos los servidores que ya existen; ajústalo sumando lo que hoy pagas.
+Cuando crezca el uso, en este orden: `DbInstanceClass=db.t4g.small` (la base suele ser el primer cuello), `DbMultiAz=true` (copia en otra zona con conmutación automática; dobla el costo de la base), y `TaskCpu=1024 TaskMemory=2048` si las tareas van justas de CPU. Las tres son parámetros de los stacks; ninguna toca los datos.
+
+Estos números son de memoria (precios de Virginia): confírmalos en `calculator.aws`. El presupuesto del stack (USD 150 por defecto, `BUDGET_AMOUNT_USD`) cubre **toda la cuenta**, incluidos los servidores que ya existen; ajústalo sumando lo que hoy pagas.
 
 ## 11. Plan B: la misma imagen en una EC2 con Caddy, con la base en RDS
 
@@ -320,7 +336,7 @@ Sin estos pasos el despliegue falla a propósito: el servicio no arranca como du
 
 ```bash
 # 1. el stack de datos trae el SQL nuevo de la tarea de bootstrap (parámetro DbServiceRole = loyalty_api)
-aws cloudformation deploy --region sa-east-1 --stack-name loyalty-data \
+aws cloudformation deploy --region us-east-1 --stack-name loyalty-data \
   --template-file infra/cfn/10-data.yaml --capabilities CAPABILITY_NAMED_IAM --tags project=loyalty
 # 2. escribe DB_API_PASSWORD y API_DATABASE_URL en el secreto (no toca las llaves que ya existen)
 #    y crea el grupo loyalty_service y el usuario loyalty_api dentro de la base
@@ -354,9 +370,11 @@ La API puede usar Claude (Anthropic) para leer los comentarios de «¿Cómo estu
 - **Trabajo de fondo.** Cada tarea del servicio corre la cola de comentarios cada minuto y, entre las 3 y las 6 a. m. de Bogotá, el refresco nocturno de perfiles por la Message Batches API (mitad de precio), cada uno bajo un candado de PostgreSQL (`pg_try_advisory_xact_lock`): con dos tareas, solo una lo hace. `AI_JOBS=off` lo apaga en una tarea.
 - **Qué sale y qué no.** Ver `api/README.md`, «Schema 6».
 - **Sin verificar contra la cuenta real** (diez minutos cada una, en este orden al crear los stacks):
+  - Que ECS inyecte el secreto completo en `APP_SECRETS_JSON` (`ValueFrom` con el ARN sin `:llave::`) y que acepte una llave con valor vacío (`ANTHROPIC_API_KEY`). Si la tarea no arranca con `ResourceInitializationError`, es esto: el motivo exacto sale en `describe-tasks` (sección 5).
+  - Que el rol enlazado `AWSServiceRoleForApplicationAutoScaling_ECSService` se cree solo al registrar el `ScalableTarget` (la política del usuario de despliegue lo permite). Si el stack falla ahí, créalo una vez con el administrador: `aws iam create-service-linked-role --aws-service-name ecs.application-autoscaling.amazonaws.com`.
   - `EngineVersion: "17"` (solo la versión mayor): `aws rds describe-db-engine-versions --engine postgres --engine-version 17 --default-only`.
   - Que una tarea Fargate pueda bajar `public.ecr.aws/docker/library/postgres:17` sin permiso de ECR: se ve en la primera corrida de `bootstrap-db.sh` (`CannotPullContainerError` si no).
-  - `RetainExceptOnCreate` aceptado en `sa-east-1`: lo dice `preflight.sh` (`validate-template`).
+  - `RetainExceptOnCreate` aceptado en `us-east-1`: lo dice `preflight.sh` (`validate-template`).
   - Las llaves `username` y `password` del secreto maestro y su rotación: consola → Secrets Manager → `rds!db-…`.
   - Parada de emergencia y nuevo despliegue: el stack debería devolver las tareas a 1; si no, `deploy.sh` termina con código 4 y dice el comando.
   - Los permisos de `iam/deployer-policy.json` (incluye `ec2:GetSecurityGroupsForVpc`, que el balanceador pide al crearse con grupos de seguridad) y el de Budgets.
@@ -366,7 +384,7 @@ La API puede usar Claude (Anthropic) para leer los comentarios de «¿Cómo estu
 | Variable | Por defecto | Uso |
 |---|---|---|
 | `AWS_PROFILE` | — | Perfil de la CLI (`loyalty`) |
-| `AWS_REGION` | `sa-east-1` | No lo cambies. Ojo: si ya está exportado en la terminal con otro valor, gana ese |
+| `AWS_REGION` | `us-east-1` | No lo cambies (la política IAM la nombra). Ojo: si ya está exportado en la terminal con otro valor, gana ese |
 | `APP_HOST` | `brujula.libertariocoffee.com` | Dominio público. Con el dominio del plan B, expórtalo siempre (sección 3) |
 | `ALLOW_HOST_CHANGE` | `0` | `1` acepta cambiar el dominio de un servicio ya publicado |
 | `SKIP_BUDGET` | `0` | `1` no crea la alerta de presupuesto |
@@ -376,7 +394,7 @@ La API puede usar Claude (Anthropic) para leer los comentarios de «¿Cómo estu
 | `WRITE`, `ALLOW_NUMBERS` | `0` | Solo `sql.sh`: permitir escrituras; permitir números largos |
 | `CERTIFICATE_ARN` | se busca solo | Certificado de ACM para `APP_HOST` |
 | `BUDGET_EMAIL`, `BUDGET_AMOUNT_USD` | correo de alarmas, 150 | Alerta de presupuesto |
-| `DESIRED_COUNT` | `1` | Tareas del servicio |
+| `DESIRED_COUNT` | `2` | Tareas del servicio y piso del escalado automático (el techo es `MaxCount`, 6, parámetro del stack) |
 | `ENABLE_EXEC` | `false` | ECS Exec |
 | `SKIP_NPM_CI` | `0` | `1` reutiliza `node_modules` (y no tumba los otros árboles de trabajo) |
 | `MIGRATE_COMMAND` | `node --enable-source-maps dist/migrate.cjs` | Comando de la tarea de migración |

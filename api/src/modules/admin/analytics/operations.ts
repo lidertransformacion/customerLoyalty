@@ -28,7 +28,7 @@ import { analyticsAnswer, assertStoreExists, DEFAULT_RANGE_DAYS, rangeQuery, sco
  *   reversals                             purchases they registered that were reversed
  *   redemptionsDelivered (AtCounter, ByKeyboard)  rewards they handed over that stand
  *   voids                                 redemptions they voided (date of the void)
- *   typedSearches, searchesWithoutFollowUp, idSeen, passwordResets   their audit rows
+ *   typedSearches, searchesWithoutFollowUp, idSeen   their audit rows
  * The rows: every active cashier and lead (of that store, when one is chosen), and anybody else
  * with something in the range. `adjustments` are the admin's and have no store: whole programme.
  */
@@ -48,7 +48,6 @@ const emptyCounts = (): StaffCounts => ({
   typedSearches: 0,
   searchesWithoutFollowUp: 0,
   idSeen: 0,
-  passwordResets: 0,
 });
 
 export function registerOperationsRoute(routes: AdminRoutes): void {
@@ -134,11 +133,10 @@ export function registerOperationsRoute(routes: AdminRoutes): void {
                     WHERE f.actor_id = s.actor_id AND f.action = 'counter.member_resolved'
                       AND f.at >= s.at AND f.at <= s.at + make_interval(mins => ${SEARCH_FOLLOW_UP_MINUTES}::int)
                       AND f.target_id IS NOT NULL AND s.details -> 'memberIds' @> to_jsonb(f.target_id))) AS unfollowed,
-               count(*) FILTER (WHERE s.action = 'member.id_seen') AS id_seen,
-               count(*) FILTER (WHERE s.action = 'member.password_reset_issued') AS resets
+               count(*) FILTER (WHERE s.action = 'member.id_seen') AS id_seen
           FROM audit_log s
          WHERE s.actor_type = 'staff' AND s.actor_id IS NOT NULL
-           AND s.action IN ('counter.member_searched', 'member.id_seen', 'member.password_reset_issued')
+           AND s.action IN ('counter.member_searched', 'member.id_seen')
            AND s.at >= ${startAt} AND s.at < ${endAt}
            ${atStore("s.store_id")}
          GROUP BY s.actor_id
@@ -148,7 +146,6 @@ export function registerOperationsRoute(routes: AdminRoutes): void {
         c.typedSearches = Number(row.searches);
         c.searchesWithoutFollowUp = Number(row.unfollowed);
         c.idSeen = Number(row.id_seen);
-        c.passwordResets = Number(row.resets);
       }
 
       const repeatPairs = await loadRepeatPairs(trx, { from, to, storeId });

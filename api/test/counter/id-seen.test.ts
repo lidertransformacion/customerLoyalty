@@ -84,6 +84,41 @@ describe("cédula vista", () => {
     expect(tries[0]?.details).toMatchObject({ found: false, purpose: "id_seen" });
   });
 
+  it("29-Dec: an account born at the phone door has no cedula; the first document the lead holds becomes it, unless another account has it", async () => {
+    const lead = await till(t, "store_lead");
+    const member = await makeMember(t);
+    await t.db.updateTable("members").set({ cedula_hmac: null, cedula_last4: null, password_hash: null }).where("id", "=", member.row.id).execute();
+    const cedula = randomCedula();
+    // not found by the number yet
+    expect((await lead.client.post("/counter/members/resolve", { cedula })).status).toBe(404);
+
+    // another account's number is refused, and nothing is attached
+    const other = await makeMember(t);
+    const taken = await seen(lead, member.row.id, other.cedula);
+    expect(taken.status).toBe(409);
+    expect(taken.error?.code).toBe("cedula_taken");
+    expect(await memberRow(t, member.row.id)).toMatchObject({ cedula_hmac: null, cedula_last4: null, verification_level: 0 });
+
+    const res = await seen(lead, member.row.id, cedula);
+    expect(res.status).toBe(200);
+    expect(res.body.member).toMatchObject({ verificationLevel: 1, cedulaLast4: cedula.slice(-4) });
+    const row = await memberRow(t, member.row.id);
+    expect(row).toMatchObject({ verification_level: 1, cedula_last4: cedula.slice(-4), id_seen_by: lead.id });
+    expect(row.cedula_hmac).not.toBeNull();
+    const rows = await audits(t, "member.id_seen", { targetId: member.row.id });
+    expect(rows[0]?.details).toMatchObject({ previousLevel: 0, level: 1, documentAttached: true });
+    expect(await auditText(t)).not.toContain(cedula);
+    expect(t.logText()).not.toContain(cedula);
+
+    // from now on the number finds the account, and any other number is a mismatch
+    const found = await lead.client.post<ResolveMemberResponse>("/counter/members/resolve", { cedula });
+    expect(found.status).toBe(200);
+    expect(found.body.member.cedulaLast4).toBe(cedula.slice(-4));
+    const wrong = await seen(lead, member.row.id, randomCedula());
+    expect(wrong.status).toBe(422);
+    expect(wrong.error?.code).toBe("cedula_mismatch");
+  });
+
   it("400 for what cannot be a cedula", async () => {
     const lead = await till(t, "store_lead");
     const member = await makeMember(t);

@@ -21,6 +21,15 @@ interface Env {
   BOOTSTRAP_ADMIN_USERNAME?: string;
   BOOTSTRAP_ADMIN_PASSWORD?: string;
   ANTHROPIC_API_KEY?: string;
+  LOGIN_CODE_PROVIDER?: string;
+  LOGIN_CODE_CHANNEL?: string;
+  TWILIO_VERIFY_SERVICE_SID?: string;
+  TWILIO_API_KEY_SID?: string;
+  TWILIO_API_KEY_SECRET?: string;
+  OTP_ALLOWED_COUNTRIES?: string;
+  OTP_DAILY_LIMIT?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
 }
 
 /** What the container receives. Only names the API reads (api/src/env.ts); empty ones are left out. */
@@ -35,6 +44,16 @@ const PASSED = [
   "BOOTSTRAP_ADMIN_USERNAME",
   "BOOTSTRAP_ADMIN_PASSWORD",
   "ANTHROPIC_API_KEY",
+  // 29-Dec: the door, Twilio Verify codes to the mobile (api/src/otp), the countries, the daily cap and Turnstile
+  "LOGIN_CODE_PROVIDER",
+  "LOGIN_CODE_CHANNEL",
+  "TWILIO_VERIFY_SERVICE_SID",
+  "TWILIO_API_KEY_SID",
+  "TWILIO_API_KEY_SECRET",
+  "OTP_ALLOWED_COUNTRIES",
+  "OTP_DAILY_LIMIT",
+  "TURNSTILE_SITE_KEY",
+  "TURNSTILE_SECRET_KEY",
 ] as const;
 
 export class BrujulaApi extends Container<Env> {

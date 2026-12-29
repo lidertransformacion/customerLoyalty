@@ -5,22 +5,20 @@ import type { IdentifiedBy, ResolvePurpose, ScanInput } from "@/src/contract/api
 import { TYPED_CEDULA_MISSES_PER_HOUR } from "@/src/data/rules";
 
 import type { Db } from "../../db/client";
-import { lockMember, withTransaction, type Queryable, type Trx } from "../../db/tx";
+import { lockMember, withSavepoint, withTransaction, type Queryable, type Trx } from "../../db/tx";
 import type { MemberRow } from "../../db/types";
 import { raiseToLevelTwo } from "../../domain/identity";
 import { cedulaMatchesMember, findMemberByCedula, findMemberById, sameHmac } from "../../domain/members";
+import { cedulaParts } from "../../lib/cedula";
 import { expireStaleRedemptions, settleRedemptions } from "../../domain/redemptions";
-import { issuePasswordReset } from "../../domain/resets";
-import { counterName } from "../../domain/views";
 import { requestOrigin, type AuthedStaff } from "../../http/auth";
 import type { AppContext } from "../../http/context";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
 import { isCandidateRef, tokenProof, type PresenceVia } from "../../lib/countertoken";
-import { apiError } from "../../lib/errors";
-import { revokeAllSessions } from "../../lib/session";
+import { apiError, isUniqueViolation } from "../../lib/errors";
 import { isCardCode } from "../../passes/cardcode";
-import { passBySerial, revokeCardCode } from "../../passes/store";
+import { passBySerial } from "../../passes/store";
 import { addHours } from "../../lib/time";
 import { counterMemberView, memberNow, storeOf } from "./view";
 
@@ -42,7 +40,7 @@ import { counterMemberView, memberNow, storeOf } from "./view";
  * resolve uses the contract's own words (`ResolvePurpose`: `identify`, `redeem`), so one line of
  * the audit log reads the same whether the member was found by the QR or by the number.
  */
-type CedulaPurpose = Extract<ResolvePurpose, "identify"> | "id_seen" | "identity_in_person" | "password_reset";
+type CedulaPurpose = Extract<ResolvePurpose, "identify"> | "id_seen" | "identity_in_person";
 
 /**
  * One request at a time per staff member. `FOR NO KEY UPDATE` on their own row: it makes two
@@ -234,7 +232,29 @@ export const resolveMember: Handler<"counter.resolve"> = async ({ staff, storeId
   };
 };
 
-/** `POST /counter/members/id-seen` (lead or admin): the document in hand against the account. Level 1. */
+/**
+ * The document in hand against the account. An account that has a cedula must match it
+ * (`mismatch`: the caller audits the miss). An account born at the phone door (0016; every account
+ * since 29-Dec) has none yet: the first document a lead holds for it BECOMES its cedula, here, in
+ * the same transaction as the level it earns (`attached`), unless another live account already has
+ * that number (`409 cedula_taken`: the person is a member twice, for the admin to sort out). The
+ * locked row is updated in place so the checks that follow see the number.
+ */
+async function matchOrAttachCedula(trx: Trx, key: Buffer, member: MemberRow, typed: string): Promise<"matched" | "attached" | "mismatch"> {
+  if (member.cedula_hmac !== null) return cedulaMatchesMember(key, typed, member) ? "matched" : "mismatch";
+  const { hmac, last4 } = cedulaParts(key, typed);
+  try {
+    await withSavepoint(trx, () => trx.updateTable("members").set({ cedula_hmac: hmac, cedula_last4: last4 }).where("id", "=", member.id).execute());
+  } catch (error) {
+    if (isUniqueViolation(error, "members_cedula_uq")) throw apiError("cedula_taken");
+    throw error;
+  }
+  member.cedula_hmac = hmac;
+  member.cedula_last4 = last4;
+  return "attached";
+}
+
+/** `POST /counter/members/id-seen` (lead or admin): the document in hand against the account. Level 1. Attaches the cedula to an account that has none (29-Dec). */
 export const markIdSeen: Handler<"counter.idSeen"> = async ({ staff, storeId, body, ctx, now, request }) => {
   const ref = ctx.tokens.verifyMemberRef(body.memberRef, { staffId: staff.id, storeId }, now);
   const store = await storeOf(ctx.db, storeId);
@@ -245,7 +265,8 @@ export const markIdSeen: Handler<"counter.idSeen"> = async ({ staff, storeId, bo
     // a wrong number here is a guess at the cedula of somebody resolved by QR: same allowance
     await assertTypedCedulaAllowed(trx, staff.id, now);
     const member = await lockMember(trx, ref.memberId);
-    if (!cedulaMatchesMember(ctx.env.cedulaHmacKey, body.cedula, member)) {
+    const cedula = await matchOrAttachCedula(trx, ctx.env.cedulaHmacKey, member, body.cedula);
+    if (cedula === "mismatch") {
       // returned, not thrown: the line must be committed for the allowance to count it
       await auditMiss(trx, by, "id_seen", member.id);
       return null;
@@ -266,7 +287,7 @@ export const markIdSeen: Handler<"counter.idSeen"> = async ({ staff, storeId, bo
         target: { type: "member", id: member.id },
         storeId,
         ...requestOrigin(request),
-        details: { identifiedBy: ref.identifiedBy, previousLevel: member.verification_level, level: 1 },
+        details: { identifiedBy: ref.identifiedBy, previousLevel: member.verification_level, level: 1, documentAttached: cedula === "attached" },
       });
     }
     return counterMemberView(trx, await memberNow(trx, member.id), store, now, flags);
@@ -280,7 +301,8 @@ export const markIdSeen: Handler<"counter.idSeen"> = async ({ staff, storeId, bo
  * 11): verification level 2 without biometrics (Decreto 1377 de 2013, art. 6). The lead holds the
  * physical cédula, ticks that it is an original and that its photo is the person in front of them,
  * and types its number; it must hash to the account's `cedula_hmac` (`422 cedula_mismatch`
- * otherwise, counted in the same hourly allowance of misses as a typed cedula). Level 2 is set
+ * otherwise, counted in the same hourly allowance of misses as a typed cedula), or becomes it
+ * when the account has none yet (29-Dec). Level 2 is set
  * once, with `member.identity_verified` (`method: "in_person"`, the staff member and the store);
  * a member already at level 2 is answered as is. The cédula, never seen before at the counter,
  * also counts as seen (level 1's fields), since it was.
@@ -295,7 +317,8 @@ export const verifyIdentityInPerson: Handler<"counter.identityInPerson"> = async
   const view = await withStaffTurn(ctx.db, staff.id, async (trx) => {
     await assertTypedCedulaAllowed(trx, staff.id, now);
     const member = await lockMember(trx, ref.memberId);
-    if (!cedulaMatchesMember(ctx.env.cedulaHmacKey, body.cedula, member)) {
+    // an account without a cedula takes this one (29-Dec), as at "cédula vista"
+    if ((await matchOrAttachCedula(trx, ctx.env.cedulaHmacKey, member, body.cedula)) === "mismatch") {
       // returned, not thrown: the line must be committed for the allowance to count it
       await auditMiss(trx, by, "identity_in_person", member.id);
       return null;
@@ -322,50 +345,4 @@ export const verifyIdentityInPerson: Handler<"counter.identityInPerson"> = async
   });
   if (!view) throw apiError("cedula_mismatch");
   return { member: view };
-};
-
-/**
- * `POST /counter/password-resets` (lead or admin): a single-use code, never a password.
- * The account is the one behind the cedula typed from the document; issuing closes every session
- * of the member at once (a lost phone is signed out now, not when the code is used). The new
- * password, and the 24 hours without redemptions, come when the member redeems the code
- * (`POST /auth/password-reset/consume`).
- */
-export const issueResetCode: Handler<"counter.passwordReset"> = async ({ staff, storeId, body, ctx, now, request }) => {
-  const { checks } = body;
-  // before the lookup: without the three ticks nobody learns whether the number has an account
-  if (!(checks.originalDocument && checks.photoMatches && checks.nameMatches)) throw apiError("checks_incomplete");
-  const by: Acting = { ctx, staff, storeId, request, now };
-
-  // under the staff member's turn: "three codes a day" is counted by one request at a time
-  const issued = await withStaffTurn(ctx.db, staff.id, async (trx) => {
-    const found = await memberByTypedCedula(trx, by, body.cedula, "password_reset", now);
-    if (!found) return null;
-    const member = await lockMember(trx, found.id);
-    if (member.status !== "active") throw apiError("account_suspended");
-    assertNotOwnAccount(staff, member);
-    // `429 reset_limit`: three a day per staff member, and the member's 24 hours after a used code
-    const reset = await issuePasswordReset(trx, {
-      member,
-      staffId: staff.id,
-      storeId,
-      checks,
-      keys: { passwordPepper: ctx.env.passwordPepper },
-      now,
-    });
-    const sessionsClosed = await revokeAllSessions(trx, { memberId: member.id }, "password_reset_issued", now);
-    // a lost phone takes its Wallet card with it: the card code printed on it stops working (schema 10)
-    const cardCodeRevoked = await revokeCardCode(trx, member.id);
-    await audit(trx, {
-      action: "member.password_reset_issued",
-      actor: { type: "staff", id: staff.id, role: staff.role },
-      target: { type: "member", id: member.id },
-      storeId,
-      ...requestOrigin(request),
-      details: { resetId: reset.id, checks, expiresAt: reset.expiresAt.toISOString(), sessionsClosed, ...(cardCodeRevoked ? { cardCodeRevoked } : {}) },
-    });
-    return { code: reset.code, expiresAt: reset.expiresAt.toISOString(), memberFirstName: counterName(member.name).firstName };
-  });
-  if (!issued) throw apiError("member_not_found");
-  return issued;
 };

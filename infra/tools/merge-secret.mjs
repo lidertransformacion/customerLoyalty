@@ -17,7 +17,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 // Random keys the API reads from its environment. 32 random bytes as 64 hex
 // characters: long enough for any length check, valid as text, hex or base64.
 // A new key also needs a line under Secrets in cfn/20-service.yaml.
-const RANDOM_KEYS = ["SESSION_SECRET", "CEDULA_HMAC_KEY", "PASSWORD_PEPPER", "COUNTER_TOKEN_KEY"];
+// WALLET_CARD_CODE_SECRET (schema 10) signs the code printed in the Wallet card; it reaches the
+// API through APP_SECRETS_JSON (the whole secret as one variable), like every optional key.
+const RANDOM_KEYS = ["SESSION_SECRET", "CEDULA_HMAC_KEY", "PASSWORD_PEPPER", "COUNTER_TOKEN_KEY", "WALLET_CARD_CODE_SECRET"];
 
 const out = process.argv[2];
 if (!out) {
@@ -144,7 +146,7 @@ for (const [key, url] of urls) {
 
 const MANAGED = [...RANDOM_KEYS, "DB_APP_PASSWORD", "DB_API_PASSWORD", "DATABASE_URL", "API_DATABASE_URL", "BOOTSTRAP_ADMIN_USERNAME", "BOOTSTRAP_ADMIN_PASSWORD", "ANTHROPIC_API_KEY"];
 for (const key of Object.keys(current)) {
-  if (!MANAGED.includes(key)) report("conservada", `${key} (no la administra este script)`);
+  if (!MANAGED.includes(key)) report("conservada", `${key} (no la administra este script; llega a la API por APP_SECRETS_JSON)`);
 }
 
 if (changed) writeFileSync(out, JSON.stringify(next), { mode: 0o600 });

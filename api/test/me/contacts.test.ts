@@ -1,49 +1,159 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { AddContactResponse, MemberSessionResponse } from "@/src/contract/api";
+import type { AddContactResponse, LoginCodeResponse, MemberSessionResponse } from "@/src/contract/api";
+import { OTP_RESEND_SECONDS, PHONE_CHANGE_FRESH_MINUTES } from "@/src/data/rules";
 
 import { normaliseContact } from "../../src/modules/me/contacts";
-import { createTestApp, type TestApp } from "../helpers/app";
-import { makeMember, memberClient } from "../helpers/factories";
+import { createTestApp, type TestApp, type TestClient } from "../helpers/app";
+import { makeMember, makePolicy, memberClient, setFlag } from "../helpers/factories";
+import { e164, fakeOtp, freshPhone, signUpByPhone, type FakeOtp } from "../helpers/otp";
+
+/**
+ * The member's contacts. Since 29-Dec a phone is the door of every account, so it changes hands
+ * only with the code the NEW number just received: `POST /me/contacts/phone/code`, then
+ * `POST /me/contacts { kind: "phone", value, code }`, and only from a FRESH session: opened, or
+ * re-confirmed with a code to the number on file (`POST /me/reauth/code`, `POST /me/reauth`),
+ * less than `PHONE_CHANGE_FRESH_MINUTES` ago. An email is stored as before, unverified.
+ */
 
 let t: TestApp;
+let otp: FakeOtp;
 
 beforeAll(async () => {
-  t = await createTestApp();
+  otp = fakeOtp();
+  t = await createTestApp({ otp });
 });
 
 afterAll(() => t.close());
 
-beforeEach(() => t.clock.reset());
+beforeEach(() => {
+  t.clock.reset();
+  otp.reset();
+});
 
 async function liveContacts(memberId: string) {
   return t.db.selectFrom("member_contacts").selectAll().where("member_id", "=", memberId).where("removed_at", "is", null).orderBy("kind", "desc").execute();
 }
 
+/** A code to the new number, from the member's own browser; returns what the sender received. */
+async function codeFor(browser: TestClient, phone: string, extra: Record<string, unknown> = {}) {
+  const res = await browser.post<LoginCodeResponse>("/me/contacts/phone/code", { phone, ...extra });
+  expect(res.status, `code for ${phone}: ${res.error?.code ?? ""}`).toBe(200);
+  return { res, code: otp.codeFor(res.body.phone) };
+}
+
+/** The whole change of number: code asked, code typed. */
+async function addPhone(browser: TestClient, phone: string) {
+  const { code } = await codeFor(browser, phone);
+  return browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: phone, code });
+}
+
+describe("POST /me/contacts/phone/code", () => {
+  it("sends a code to the new number for the signed-in member, counted like one at the door", async () => {
+    const member = await makeMember(t);
+    const browser = await memberClient(t, member.row.id);
+    const phone = freshPhone();
+    const { res } = await codeFor(browser, `${phone.slice(0, 3)} ${phone.slice(3)}`);
+    expect(res.body).toMatchObject({ phone: e164(phone), sentTo: `•••• ${phone.slice(-4)}`, channel: "sms", resendAfter: OTP_RESEND_SECONDS });
+    expect(otp.sent).toEqual([{ to: e164(phone), locale: "es", code: expect.stringMatching(/^\d{6}$/) }]);
+    const row = await t.db.selectFrom("otp_requests").selectAll().where("phone_last4", "=", phone.slice(-4)).orderBy("created_at", "desc").executeTakeFirstOrThrow();
+    expect(row).toMatchObject({ purpose: "contact", member_id: member.row.id, status: "sent" });
+    const audit = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.login_code_sent").where("target_id", "=", member.row.id).execute();
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actor_id: member.row.id });
+    expect(audit[0]?.details).toEqual({ otpRequestId: row.id, channel: "sms", purpose: "contact" });
+    // the pause between two codes holds here too
+    const again = await browser.post("/me/contacts/phone/code", { phone });
+    expect(again.status).toBe(429);
+    expect(again.error?.details).toEqual({ otpLimit: "resend" });
+    expect(t.logText()).not.toContain(phone);
+    expect(t.logText()).not.toContain(otp.sent[0]!.code);
+  });
+
+  it("speaks the member's language unless the request says otherwise", async () => {
+    const member = await makeMember(t);
+    await t.db.updateTable("members").set({ locale: "en" }).where("id", "=", member.row.id).execute();
+    const browser = await memberClient(t, member.row.id);
+    await codeFor(browser, freshPhone());
+    expect(otp.sent.at(-1)?.locale).toBe("en");
+    await codeFor(browser, freshPhone(), { locale: "es" });
+    expect(otp.sent.at(-1)?.locale).toBe("es");
+  });
+
+  it("refuses what cannot be a mobile, a country the house does not send to, and a stranger", async () => {
+    const browser = await memberClient(t, (await makeMember(t)).row.id);
+    expect((await browser.post("/me/contacts/phone/code", { phone: "12345" })).error).toMatchObject({ code: "validation_failed", fields: { phone: "invalid" } });
+    expect((await browser.post("/me/contacts/phone/code", { phone: "+52 55 1234 5678" })).error).toMatchObject({ code: "otp_country_not_allowed", details: { country: "MX" } });
+    expect((await browser.post("/me/contacts/phone/code", { phone: freshPhone(), turnstileToken: "x" })).error?.code).toBe("validation_failed");
+    expect((await t.client().post("/me/contacts/phone/code", { phone: freshPhone() })).status).toBe(401);
+    expect(otp.sent).toHaveLength(0);
+  });
+});
+
 describe("POST /me/contacts", () => {
-  it("stores a phone, unverified, and only ever shows it masked", async () => {
+  it("stores a phone that proved itself with the code: verified, and only ever shown masked", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
     expect((await browser.get<MemberSessionResponse>("/me")).body.member.nudges).toContain("add_contact");
+    const phone = freshPhone();
+    const { code } = await codeFor(browser, phone);
 
-    const res = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+57 300 123-4567" });
+    const res = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: `+57 ${phone.slice(0, 3)} ${phone.slice(3, 6)}-${phone.slice(6)}`, code: `${code.slice(0, 3)} ${code.slice(3)}` });
     expect(res.status).toBe(201);
-    expect(res.body.contact).toMatchObject({ kind: "phone", masked: "•••• 4567", verified: false });
+    expect(res.body.contact).toMatchObject({ kind: "phone", masked: `•••• ${phone.slice(-4)}`, verified: true });
     expect(res.body.contact.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(res.body.member.contacts).toEqual([res.body.contact]);
     expect(res.body.member.nudges).not.toContain("add_contact");
-    expect(res.text).not.toContain("3001234567");
+    expect(res.text).not.toContain(phone);
 
     const rows = await liveContacts(member.row.id);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "phone", value: "+573001234567", verified_at: null });
+    expect(rows[0]).toMatchObject({ kind: "phone", value: e164(phone) });
+    expect(rows[0]?.verified_at).not.toBeNull();
 
-    const audit = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.contact_added").where("target_id", "=", member.row.id).execute();
-    expect(audit).toHaveLength(1);
-    expect(audit[0]?.details).toEqual({ kind: "phone", contactId: res.body.contact.id, replacedContactId: null });
+    const added = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.contact_added").where("target_id", "=", member.row.id).execute();
+    expect(added).toHaveLength(1);
+    expect(added[0]?.details).toEqual({ kind: "phone", contactId: res.body.contact.id, replacedContactId: null, verified: true });
+    const verified = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.phone_verified").where("target_id", "=", member.row.id).execute();
+    expect(verified).toHaveLength(1);
+    expect(verified[0]?.details).toEqual({ contactId: res.body.contact.id, via: "contact" });
+    // the code is spent: the same number and code again is 410
+    expect((await browser.post("/me/contacts", { kind: "phone", value: phone, code })).error?.code).toBe("login_code_expired");
   });
 
-  it("stores an email in lower case and masks it", async () => {
+  it("a wrong code stores nothing (400 login_code_invalid); the sender failing stores nothing (503)", async () => {
+    const member = await makeMember(t);
+    const browser = await memberClient(t, member.row.id);
+    const phone = freshPhone();
+    const { code } = await codeFor(browser, phone);
+    const wrong = await browser.post("/me/contacts", { kind: "phone", value: phone, code: code === "000000" ? "111111" : "000000" });
+    expect(wrong.status).toBe(400);
+    expect(wrong.error?.code).toBe("login_code_invalid");
+    otp.forceCheck = "throw";
+    const down = await browser.post("/me/contacts", { kind: "phone", value: phone, code });
+    expect(down.status).toBe(503);
+    expect(down.error?.code).toBe("otp_failed");
+    otp.forceCheck = null;
+    expect(await liveContacts(member.row.id)).toHaveLength(0);
+    // a phone without a code is not a request the contract has
+    const noCode = await browser.post("/me/contacts", { kind: "phone", value: phone });
+    expect(noCode.error).toMatchObject({ code: "validation_failed", fields: { code: "required" } });
+    // the right one, then
+    expect((await browser.post("/me/contacts", { kind: "phone", value: phone, code })).status).toBe(201);
+  });
+
+  it("the code must be for the number sent: a code for another number is refused", async () => {
+    const browser = await memberClient(t, (await makeMember(t)).row.id);
+    const first = freshPhone();
+    const second = freshPhone();
+    const { code } = await codeFor(browser, first);
+    const res = await browser.post("/me/contacts", { kind: "phone", value: second, code });
+    // the sender has nothing open for the second number
+    expect(res.status).toBe(410);
+    expect(res.error?.code).toBe("login_code_expired");
+  });
+
+  it("stores an email in lower case and masks it; no code is needed", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
     const res = await browser.post<AddContactResponse>("/me/contacts", { kind: "email", value: "  Santiago.Privado@Gmail.com " });
@@ -51,36 +161,58 @@ describe("POST /me/contacts", () => {
     expect(res.body.contact).toMatchObject({ kind: "email", masked: "s•••@gmail.com", verified: false });
     expect((await liveContacts(member.row.id))[0]?.value).toBe("santiago.privado@gmail.com");
     expect(res.text.toLowerCase()).not.toContain("santiago.privado");
+    expect(otp.sent).toHaveLength(0);
+    // a code on an email is not a request the contract has
+    expect((await browser.post("/me/contacts", { kind: "email", value: "otro@example.com", code: "123456" })).error).toMatchObject({ code: "validation_failed", fields: { code: "unknown" } });
   });
 
-  it("keeps one of each kind: a new one replaces the previous, which stays on file as removed", async () => {
+  it("keeps one of each kind: a new phone replaces the previous, which stays on file as removed", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
-    const first = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234568" });
+    const one = freshPhone();
+    const two = freshPhone();
+    const first = await addPhone(browser, one);
     await browser.post("/me/contacts", { kind: "email", value: "uno@example.com" });
-    const second = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "3109998877" });
+    const second = await addPhone(browser, two);
     expect(second.status).toBe(201);
     expect(second.body.contact.id).not.toBe(first.body.contact.id);
     // phone first, then email
-    expect(second.body.member.contacts.map((contact) => contact.masked)).toEqual(["•••• 8877", "u•••@example.com"]);
+    expect(second.body.member.contacts.map((contact) => contact.masked)).toEqual([`•••• ${two.slice(-4)}`, "u•••@example.com"]);
 
     const all = await t.db.selectFrom("member_contacts").selectAll().where("member_id", "=", member.row.id).execute();
     expect(all).toHaveLength(3);
     expect(all.find((row) => row.id === first.body.contact.id)?.removed_at).not.toBeNull();
-    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual(["+573109998877", "uno@example.com"]);
+    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual([e164(two), "uno@example.com"]);
 
     const audit = await t.db.selectFrom("audit_log").select("details").where("action", "=", "member.contact_added").where("target_id", "=", member.row.id).orderBy("id").execute();
-    expect(audit.at(-1)?.details).toMatchObject({ kind: "phone", replacedContactId: first.body.contact.id });
+    expect(audit.at(-1)?.details).toMatchObject({ kind: "phone", replacedContactId: first.body.contact.id, verified: true });
   });
 
-  it("the same value again is the same contact: nothing is replaced, nothing is written", async () => {
+  it("the same number again, with a new code, is the same contact: nothing is replaced", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
-    const first = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234569" });
-    const again = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "300 123 4569" });
+    const phone = freshPhone();
+    const first = await addPhone(browser, phone);
+    t.clock.advance((OTP_RESEND_SECONDS + 1) * 1000);
+    const { code } = await codeFor(browser, phone);
+    const again = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`, code });
     expect(again.status).toBe(201);
     expect(again.body.contact.id).toBe(first.body.contact.id);
     expect(await t.db.selectFrom("member_contacts").select("id").where("member_id", "=", member.row.id).execute()).toHaveLength(1);
+  });
+
+  it("a number on file unverified (before 29-Dec) becomes verified with its code, and stays the same contact", async () => {
+    const member = await makeMember(t);
+    const phone = freshPhone();
+    const old = await t.db.insertInto("member_contacts").values({ member_id: member.row.id, kind: "phone", value: e164(phone) }).returningAll().executeTakeFirstOrThrow();
+    const browser = await memberClient(t, member.row.id);
+    const res = await addPhone(browser, phone);
+    expect(res.status).toBe(201);
+    expect(res.body.contact).toMatchObject({ id: old.id, verified: true });
+    const row = await t.db.selectFrom("member_contacts").selectAll().where("id", "=", old.id).executeTakeFirstOrThrow();
+    expect(row.verified_at).not.toBeNull();
+    const verified = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.phone_verified").where("target_id", "=", member.row.id).execute();
+    expect(verified.map((entry) => entry.details)).toEqual([{ contactId: old.id, via: "contact" }]);
   });
 
   it("refuses what is not a phone or an email", async () => {
@@ -97,56 +229,64 @@ describe("POST /me/contacts", () => {
       ["email", "+573001234567"],
     ];
     for (const [kind, value] of bad) {
-      const res = await browser.post("/me/contacts", { kind, value });
+      const res = await browser.post("/me/contacts", { kind, value, ...(kind === "phone" ? { code: "123456" } : {}) });
       expect(res.status, value).toBe(400);
-      expect(res.error).toMatchObject({ code: "validation_failed", fields: { value: "invalid" } });
+      expect(res.error, value).toMatchObject({ code: "validation_failed", fields: { value: "invalid" } });
     }
     expect((await browser.post("/me/contacts", { kind: "fax", value: "+573001234567" })).error).toMatchObject({ code: "validation_failed", fields: { kind: "invalid" } });
     expect((await browser.post("/me/contacts", { kind: "phone" })).error).toMatchObject({ code: "validation_failed", fields: { value: "required" } });
     expect(await liveContacts(member.row.id)).toHaveLength(0);
+    expect(otp.sent).toHaveLength(0);
   });
 
   it("0016: a phone that is another account's live contact is 409 phone_taken, and the previous one stays", async () => {
     const owner = await makeMember(t);
-    expect((await (await memberClient(t, owner.row.id)).post("/me/contacts", { kind: "phone", value: "+573001234571" })).status).toBe(201);
+    const taken = freshPhone();
+    expect((await addPhone(await memberClient(t, owner.row.id), taken)).status).toBe(201);
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
-    expect((await browser.post("/me/contacts", { kind: "phone", value: "+573001234572" })).status).toBe(201);
-    const res = await browser.post("/me/contacts", { kind: "phone", value: "300 123 4571" });
+    const mine = freshPhone();
+    expect((await addPhone(browser, mine)).status).toBe(201);
+    // the pause between two codes to the taken number has passed
+    t.clock.advance((OTP_RESEND_SECONDS + 1) * 1000);
+    const res = await addPhone(browser, `${taken.slice(0, 3)} ${taken.slice(3, 6)} ${taken.slice(6)}`);
     expect(res.status).toBe(409);
     expect(res.error?.code).toBe("phone_taken");
-    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual(["+573001234572"]);
-    expect((await liveContacts(owner.row.id)).map((row) => row.value)).toEqual(["+573001234571"]);
+    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual([e164(mine)]);
+    expect((await liveContacts(owner.row.id)).map((row) => row.value)).toEqual([e164(taken)]);
   });
 
   it("several at once for one member leave exactly one live contact of that kind", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
-    const answers = await Promise.all(
-      ["+573001110001", "+573001110002", "+573001110003", "+573001110004"].map((value) => browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value })),
-    );
+    const phones = [freshPhone(), freshPhone(), freshPhone(), freshPhone()];
+    const codes: string[] = [];
+    for (const phone of phones) codes.push((await codeFor(browser, phone)).code);
+    const answers = await Promise.all(phones.map((phone, index) => browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: phone, code: codes[index] })));
     for (const answer of answers) expect(answer.status).toBe(201);
     expect(await liveContacts(member.row.id)).toHaveLength(1);
     expect(await t.db.selectFrom("member_contacts").select("id").where("member_id", "=", member.row.id).execute()).toHaveLength(4);
   });
 
-  it("never lets the value reach the logs or the audit log", async () => {
+  it("never lets the value or the code reach the logs or the audit log", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
-    await browser.post("/me/contacts", { kind: "phone", value: "+573215550199" });
+    const phone = freshPhone();
+    const { code } = await codeFor(browser, phone);
+    await browser.post("/me/contacts", { kind: "phone", value: phone, code });
     await browser.post("/me/contacts", { kind: "email", value: "muy.privado@example.org" });
     await browser.post("/me/contacts", { kind: "email", value: "no es un correo privado" });
     const logs = t.logText();
     const audit = JSON.stringify(await t.db.selectFrom("audit_log").selectAll().execute());
-    for (const secret of ["3215550199", "muy.privado", "no es un correo privado"]) {
-      expect(logs.includes(secret)).toBe(false);
-      expect(audit.includes(secret)).toBe(false);
+    for (const secret of [phone, code, "muy.privado", "no es un correo privado"]) {
+      expect(logs.includes(secret), secret).toBe(false);
+      expect(audit.includes(secret), secret).toBe(false);
     }
   });
 });
 
 describe("DELETE /me/contacts/:id", () => {
-  it("removes the member's own contact", async () => {
+  it("removes the member's own email", async () => {
     const member = await makeMember(t);
     const browser = await memberClient(t, member.row.id);
     const added = await browser.post<AddContactResponse>("/me/contacts", { kind: "email", value: "laura@example.com" });
@@ -167,29 +307,31 @@ describe("DELETE /me/contacts/:id", () => {
     expect((await browser.post("/me/contacts", { kind: "email", value: "laura@example.com" })).status).toBe(201);
   });
 
-  it("0016: the phone of an account without a password is its door: 403 forbidden phone_is_door, and a new phone can replace it", async () => {
+  it("29-Dec: the phone is the door of every account: 403 forbidden phone_is_door, and a new phone can replace it", async () => {
+    // an account of the old door, with a password on file, is no exception any more
     const member = await makeMember(t);
-    await t.db.updateTable("members").set({ password_hash: null }).where("id", "=", member.row.id).execute();
     const browser = await memberClient(t, member.row.id);
-    const added = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "3009990001" });
+    const phone = freshPhone();
+    const added = await addPhone(browser, phone);
     expect(added.status).toBe(201);
     const refused = await browser.delete(`/me/contacts/${added.body.contact.id}`);
     expect(refused.status).toBe(403);
     expect(refused.error).toMatchObject({ code: "forbidden", details: { reason: "phone_is_door" } });
-    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual(["+573009990001"]);
+    expect((await liveContacts(member.row.id)).map((row) => row.value)).toEqual([e164(phone)]);
     // an email is not the door: it goes
     const email = await browser.post<AddContactResponse>("/me/contacts", { kind: "email", value: "laura.puerta@example.com" });
     expect((await browser.delete(`/me/contacts/${email.body.contact.id}`)).status).toBe(204);
     // a new phone replaces the door, so the account is never left without one
-    const replaced = await browser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "3009990002" });
+    const other = freshPhone();
+    const replaced = await addPhone(browser, other);
     expect(replaced.status).toBe(201);
-    expect(replaced.body.member.contacts.map((contact) => contact.masked)).toEqual(["•••• 0002"]);
+    expect(replaced.body.member.contacts.map((contact) => contact.masked)).toEqual([`•••• ${other.slice(-4)}`]);
   });
 
   it("somebody else's contact is not found, exactly like one that never existed", async () => {
     const owner = await makeMember(t);
     const ownerBrowser = await memberClient(t, owner.row.id);
-    const added = await ownerBrowser.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "+573001234570" });
+    const added = await ownerBrowser.post<AddContactResponse>("/me/contacts", { kind: "email", value: "duena@example.com" });
     const other = await memberClient(t, (await makeMember(t)).row.id);
 
     const theirs = await other.delete(`/me/contacts/${added.body.contact.id}`);
@@ -205,7 +347,7 @@ describe("DELETE /me/contacts/:id", () => {
 });
 
 describe("normaliseContact", () => {
-  it("gives a phone its one spelling", () => {
+  it("gives a phone its one spelling (the web's light check; the server reads phones with libphonenumber)", () => {
     expect(normaliseContact("phone", "+573001234567")).toBe("+573001234567");
     expect(normaliseContact("phone", " +57 (300) 123-45.67 ")).toBe("+573001234567");
     expect(normaliseContact("phone", "3001234567")).toBe("+573001234567");
@@ -220,5 +362,84 @@ describe("normaliseContact", () => {
     for (const bad of ["", "laura", "laura@", "@example.com", "laura@example", "la ura@example.com", "a@b@c.com", `${"x".repeat(250)}@example.com`]) {
       expect(normaliseContact("email", bad), bad.slice(0, 20)).toBeNull();
     }
+  });
+});
+
+describe("a fresh session is needed to change the door (29-Dec)", () => {
+  const WINDOW = PHONE_CHANGE_FRESH_MINUTES * 60_000;
+
+  beforeAll(async () => {
+    await makePolicy(t);
+    await setFlag(t, "invite_required", false);
+  });
+
+  it("an old session is 403 reauth_required on both steps until a code to the number on file re-confirms it", async () => {
+    const { phone, member, browser } = await signUpByPhone(t, otp);
+    const next = freshPhone();
+    const sentBefore = otp.sent.length;
+    t.clock.advance(WINDOW + 1000);
+
+    const stale = await browser.post("/me/contacts/phone/code", { phone: next });
+    expect(stale.status).toBe(403);
+    expect(stale.error?.code).toBe("reauth_required");
+    expect((await browser.post("/me/contacts", { kind: "phone", value: next, code: "123456" })).error?.code).toBe("reauth_required");
+    // nothing was sent and nothing was stored
+    expect(otp.sent).toHaveLength(sentBefore);
+    expect((await liveContacts(member.id)).map((row) => row.value)).toEqual([phone]);
+
+    // the code goes to the number ON FILE: the request names no number, the answer only its last four digits
+    const asked = await browser.post<LoginCodeResponse>("/me/reauth/code", { locale: "es" });
+    expect(asked.status, asked.error?.code).toBe(200);
+    expect(asked.body).toMatchObject({ phone, sentTo: `•••• ${phone.slice(-4)}`, channel: "sms" });
+    expect(otp.sent.at(-1)).toMatchObject({ to: phone, locale: "es" });
+    const row = await t.db.selectFrom("otp_requests").selectAll().where("member_id", "=", member.id).orderBy("created_at", "desc").executeTakeFirstOrThrow();
+    expect(row).toMatchObject({ purpose: "reauth", status: "sent" });
+    expect((await browser.post("/me/reauth/code", {})).status).toBe(429); // the pause between two codes holds
+
+    // a wrong code changes nothing
+    const code = otp.codeFor(phone);
+    const wrong = await browser.post("/me/reauth", { code: code === "000000" ? "111111" : "000000" });
+    expect(wrong.status).toBe(400);
+    expect(wrong.error?.code).toBe("login_code_invalid");
+    expect((await browser.post("/me/contacts/phone/code", { phone: next })).error?.code).toBe("reauth_required");
+
+    // the right one stamps this session
+    const ok = await browser.post("/me/reauth", { code });
+    expect(ok.status, ok.error?.code).toBe(204);
+    const stamped = await t.db.selectFrom("sessions").select("reauthenticated_at").where("member_id", "=", member.id).where("revoked_at", "is", null).executeTakeFirstOrThrow();
+    expect(stamped.reauthenticated_at).not.toBeNull();
+    expect(Math.abs((stamped.reauthenticated_at?.getTime() ?? 0) - t.clock.now().getTime())).toBeLessThan(5000);
+    const audit = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.reauthenticated").where("target_id", "=", member.id).execute();
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.details).toEqual({ sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(t.logText()).not.toContain(phone.slice(1));
+
+    // now the new number can be asked for and stored
+    const changed = await addPhone(browser, next);
+    expect(changed.status, changed.error?.code).toBe(201);
+    expect((await liveContacts(member.id)).map((row) => row.value)).toEqual([e164(next)]);
+
+    // and the freshness runs out again
+    t.clock.advance(WINDOW + 1000);
+    expect((await browser.post("/me/contacts/phone/code", { phone: freshPhone() })).error?.code).toBe("reauth_required");
+  });
+
+  it("a session just opened is fresh for the whole window, and a code to the new number typed late still lands", async () => {
+    const { browser } = await signUpByPhone(t, otp);
+    t.clock.advance(WINDOW - 60_000);
+    const next = freshPhone();
+    const { code } = await codeFor(browser, next);
+    // the request was fresh; the code is typed a little later, inside the window
+    t.clock.advance(30_000);
+    expect((await browser.post("/me/contacts", { kind: "phone", value: next, code })).status).toBe(201);
+  });
+
+  it("an account without a mobile on file cannot re-confirm (404), and a stranger is 401", async () => {
+    const browser = await memberClient(t, (await makeMember(t)).row.id);
+    expect((await browser.post("/me/reauth/code", {})).status).toBe(404);
+    expect((await browser.post("/me/reauth", { code: "123456" })).status).toBe(404);
+    expect((await t.client().post("/me/reauth/code", {})).status).toBe(401);
+    expect((await t.client().post("/me/reauth", { code: "123456" })).status).toBe(401);
+    expect(otp.sent).toHaveLength(0);
   });
 });

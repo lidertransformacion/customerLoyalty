@@ -4,7 +4,6 @@ import {
   type ConsumeRedemptionRequest,
   type CounterRedeemRequest,
   type CounterSearchRequest,
-  type CounterPasswordResetRequest,
   type CounterTodayQuery,
   type IdSeenRequest,
   type IdentityInPersonRequest,
@@ -64,12 +63,6 @@ export const reversePurchaseBody: z.ZodType<ReversePurchaseRequest> = z.strictOb
 });
 
 export const consumeRedemptionBody: z.ZodType<ConsumeRedemptionRequest> = z.strictObject({ memberRef: zMemberRef, redemptionId: zUuid });
-
-export const passwordResetBody: z.ZodType<CounterPasswordResetRequest> = z.strictObject({
-  cedula: zCedulaInput,
-  // booleans, all three present; whether all three are TRUE is `checks_incomplete`, said by the rule
-  checks: z.strictObject({ originalDocument: z.boolean(), photoMatches: z.boolean(), nameMatches: z.boolean() }),
-});
 
 export const todayQuery: z.ZodType<CounterTodayQuery> = z.strictObject({ scope: z.enum(["mine", "store"]).optional() });
 

@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AdminCompositionResponse, CounterTodayResponse, LedgerEntryView } from "@/src/contract/api";
-import { LEAD_VOIDS_PER_DAY, MEMBER_EXPORTS_PER_HOUR, RESETS_PER_STAFF_PER_DAY, SIGNUP_TAKEN_PER_INVITE_PER_HOUR } from "@/src/data/rules";
+import { LEAD_VOIDS_PER_DAY, MEMBER_EXPORTS_PER_HOUR, SIGNUP_TAKEN_PER_INVITE_PER_HOUR } from "@/src/data/rules";
 
 import { cedulaHmac } from "../src/lib/cedula";
 import { createTestApp, type TestApp } from "./helpers/app";
 import {
+  makeContact,
   makeCounterRedemption,
   makeInviteCode,
   makeMember,
@@ -18,6 +19,7 @@ import {
 } from "./helpers/factories";
 import { DAY, refFor, register, standAtNoon, till, type Till } from "./counter/helpers";
 import { signedInAdmin } from "./admin/helpers";
+import { e164, fakeOtp, freshPhone, freshProof, signupWithProof } from "./helpers/otp";
 
 /**
  * The access findings of the 30-Nov security review, and the server half of the browser review:
@@ -27,13 +29,15 @@ import { signedInAdmin } from "./admin/helpers";
  *   S3  demographics do not move with the test mark
  *   N1  the export cap holds under concurrency
  *   N5  a sign-up refused for a taken cedula is audited and throttled per invite
- *   browser S1 `voidBlockedReason`, S2 `details.limit` of `reset_limit`, N10 one store name
+ *   browser S1 `voidBlockedReason`, N10 one store name
  */
 
 let t: TestApp;
 
+const otp = fakeOtp();
+
 beforeAll(async () => {
-  t = await createTestApp();
+  t = await createTestApp({ otp });
   await makePilotStore(t, "calle-93");
   await makePolicy(t);
 });
@@ -48,7 +52,6 @@ async function presence(who: Till, memberId: string): Promise<string> {
   return res.body.presenceRef ?? "";
 }
 
-const CHECKS = { originalDocument: true, photoMatches: true, nameMatches: true };
 
 describe("S4: staff without their own cedula on file", () => {
   it("a cashier or a lead with no cedula gets 403 at every counter door; an admin is not stopped", async () => {
@@ -90,7 +93,7 @@ describe("S4: staff without their own cedula on file", () => {
 });
 
 describe("S5: a lead on their own account", () => {
-  it("does not mark their own cedula seen nor issue a reset code for it", async () => {
+  it("does not mark their own cedula seen", async () => {
     standAtNoon(t);
     const cedula = randomCedula();
     const me = await makeMember(t, { cedula, cerezas: 400, name: "Lider Propio" });
@@ -101,11 +104,6 @@ describe("S5: a lead on their own account", () => {
     expect(seen.status).toBe(403);
     expect(seen.error?.code).toBe("self_redemption_blocked");
     expect((await t.db.selectFrom("members").select("verification_level").where("id", "=", me.row.id).executeTakeFirstOrThrow()).verification_level).toBe(0);
-
-    const reset = await lead.client.post("/counter/password-resets", { cedula, checks: CHECKS });
-    expect(reset.status).toBe(403);
-    expect(reset.error?.code).toBe("self_redemption_blocked");
-    expect(await t.db.selectFrom("password_resets").select("id").where("member_id", "=", me.row.id).execute()).toEqual([]);
     t.clock.reset();
   });
 });
@@ -165,32 +163,35 @@ describe("N1: the export cap under concurrency", () => {
   });
 });
 
-describe("N5: a sign-up refused for a taken cedula", () => {
-  it("is audited without the cedula and throttled per invite", async () => {
+describe("N5: a sign-up refused for a taken phone", () => {
+  it("is audited without the number and throttled per invite", async () => {
     const code = await makeInviteCode(t, { maxUses: 100 });
-    const taken = await makeMember(t, { cerezas: 0 });
-    const form = (cedula: string) => ({
-      cedula,
-      name: "Prueba Oraculo",
-      password: "una clave muy larga 77",
-      inviteCode: code,
-      policyVersion: "test-1",
-      consents: { adult: true, data_treatment: true, terms: true },
-    });
+    /** A proof for a number nobody had when the code was sent, which another account took before the form arrived. */
+    const takenProof = async () => {
+      const phone = freshPhone();
+      const proof = await freshProof(t, otp, t.client(), phone);
+      await makeContact(t, (await makeMember(t, { cerezas: 0 })).row.id, { kind: "phone", value: e164(phone) });
+      return { proof, phone };
+    };
     const anon = t.client();
+    const phones: string[] = [];
     for (let n = 0; n < SIGNUP_TAKEN_PER_INVITE_PER_HOUR; n += 1) {
-      const res = await anon.post("/auth/signup", form(taken.cedula));
+      const { proof, phone } = await takenProof();
+      phones.push(phone);
+      const res = await anon.post("/auth/signup", signupWithProof(proof, { name: "Prueba Oraculo", inviteCode: code }));
       expect(res.status).toBe(409);
-      expect(res.error?.code).toBe("cedula_taken");
+      expect(res.error?.code).toBe("phone_taken");
     }
     const rows = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.signup_refused" as never).execute();
     expect(rows.length).toBeGreaterThanOrEqual(SIGNUP_TAKEN_PER_INVITE_PER_HOUR);
-    expect(JSON.stringify(rows)).not.toContain(taken.cedula.slice(2));
+    for (const phone of phones) expect(JSON.stringify(rows)).not.toContain(phone.slice(2));
     // over the allowance, the invite answers 429 to everybody for a while: no more yes-or-no
-    const blocked = await anon.post("/auth/signup", form(taken.cedula));
+    const { proof } = await takenProof();
+    const blocked = await anon.post("/auth/signup", signupWithProof(proof, { name: "Prueba Oraculo", inviteCode: code }));
     expect(blocked.status).toBe(429);
     expect(blocked.error?.code).toBe("rate_limited");
-    expect((await anon.post("/auth/signup", form(randomCedula()))).status).toBe(429);
+    const free = await freshProof(t, otp, t.client());
+    expect((await anon.post("/auth/signup", signupWithProof(free, { name: "Prueba Oraculo", inviteCode: code }))).status).toBe(429);
   });
 });
 
@@ -221,34 +222,6 @@ describe("browser S1: why a redemption cannot be voided", () => {
     const forCashier = await cashier.client.get<CounterTodayResponse>("/counter/today");
     const cashierEntry = (forCashier.body.redemptions ?? []).find((entry) => entry.id === ids[LEAD_VOIDS_PER_DAY]) as { voidBlockedReason?: string } | undefined;
     expect(cashierEntry?.voidBlockedReason).toBe("role");
-    t.clock.reset();
-  });
-});
-
-describe("browser S2: which reset limit", () => {
-  it("staff_daily after three a day, member_cooldown after a used code, each with retryAfter", async () => {
-    standAtNoon(t);
-    const lead = await till(t, "store_lead");
-    for (let n = 0; n < RESETS_PER_STAFF_PER_DAY; n += 1) {
-      const member = await makeMember(t, { cerezas: 0 });
-      expect((await lead.client.post("/counter/password-resets", { cedula: member.cedula, checks: CHECKS })).status).toBe(201);
-    }
-    const fourth = await makeMember(t, { cerezas: 0 });
-    const res = await lead.client.post("/counter/password-resets", { cedula: fourth.cedula, checks: CHECKS });
-    expect(res.status).toBe(429);
-    expect(res.error).toMatchObject({ code: "reset_limit", details: { limit: "staff_daily" } });
-    expect(res.error?.retryAfter).toBeGreaterThan(0);
-
-    const used = await makeMember(t, { cerezas: 0 });
-    const other = await till(t, "store_lead");
-    await t.db
-      .insertInto("password_resets")
-      .values({ member_id: used.row.id, code_hash: Buffer.alloc(32, 1), issued_by: other.id, store_id: "calle-93", checks: JSON.stringify(CHECKS), created_at: t.clock.now(), expires_at: new Date(t.clock.now().getTime() + 600_000), used_at: t.clock.now() })
-      .execute();
-    const cool = await other.client.post("/counter/password-resets", { cedula: used.cedula, checks: CHECKS });
-    expect(cool.status).toBe(429);
-    expect(cool.error).toMatchObject({ code: "reset_limit", details: { limit: "member_cooldown" } });
-    expect(cool.error?.retryAfter).toBeGreaterThan(DAY / 1000 - 120);
     t.clock.reset();
   });
 });

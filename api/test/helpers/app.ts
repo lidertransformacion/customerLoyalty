@@ -10,7 +10,7 @@ import type { AppContext } from "../../src/http/context";
 import type { IdentityProvider } from "../../src/identity/types";
 import type { PaymentProvider } from "../../src/payments/types";
 import type { PassSenders } from "../../src/passes";
-import type { LoginCodeSender } from "../../src/login-codes";
+import type { OtpProvider, TurnstileVerifier } from "../../src/otp";
 import type { PushProvider } from "../../src/push";
 import { createPasswordHasher, type PasswordHasher } from "../../src/lib/password";
 import { sessionCookieName, type SessionKind } from "../../src/lib/session";
@@ -26,7 +26,7 @@ import { TEST_ORIGIN, testEnv } from "./env";
  *   afterAll(() => t.close());
  *
  *   const browser = t.client();                       // keeps cookies, like a browser tab
- *   const res = await browser.post("/auth/login", { cedula, password });
+ *   const res = await browser.post("/auth/code", { phone: "3001234567", country: "CO" });
  *   expect(res.status).toBe(200);
  */
 
@@ -121,10 +121,13 @@ export type TestAppOptions = {
    */
   push?: PushProvider | null;
   /**
-   * 21-Dec: the sender of sign-in codes. Default `null` (none: `POST /auth/code` answers 503). A test
-   * of the sign-in by phone passes a fake that records what would have been sent; none reaches a network.
+   * 29-Dec: the sender of sign-in codes (Twilio Verify). Default `null` (none: `POST /auth/code`
+   * answers 503 and nobody gets in). A test of the door passes `fakeOtp()` (`test/helpers/otp.ts`),
+   * which records what would have been sent and approves the code it chose; none reaches a network.
    */
-  loginCodes?: LoginCodeSender | null;
+  otp?: OtpProvider | null;
+  /** 29-Dec: the human check before a code. Default `null` (off). */
+  turnstile?: TurnstileVerifier | null;
 };
 
 let clientCounter = 0;
@@ -135,7 +138,8 @@ function fullPath(path: string): string {
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const database = options.database ?? (await createTestDatabase());
-  const env = testEnv({ DATABASE_URL: database.serviceUrl, MIGRATION_DATABASE_URL: database.url, ...options.env });
+  // the house's daily cap (50 in production, 29-Dec) would stop a test file that sends many codes: wide open unless a test narrows it
+  const env = testEnv({ DATABASE_URL: database.serviceUrl, MIGRATION_DATABASE_URL: database.url, OTP_DAILY_LIMIT: "100000", ...options.env });
   const hasher = createPasswordHasher(env.passwordPepper);
 
   let offset = 0;
@@ -162,7 +166,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     passSenders: options.passSenders ?? { apns: null, google: null },
     ...(options.identity !== undefined ? { identity: options.identity } : {}),
     push: options.push ?? null,
-    loginCodes: options.loginCodes ?? null,
+    otp: options.otp ?? null,
+    turnstile: options.turnstile ?? null,
     // backoff without waiting
     aiSleep: async () => undefined,
     pushSleep: async () => undefined,
@@ -173,7 +178,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     // each client is its own address, as each phone is: one test's traffic never trips the
     // per-IP limiter for another. Pass `ip` to share or to choose an address.
     clientCounter += 1;
-    const ownIp = `10.${(clientCounter >> 16) & 255}.${(clientCounter >> 8) & 255}.${clientCounter & 255}`;
+    // each browser on a network of its own (a /24 is what the server counts), so the per-network allowances of one test never spill into the next
+    const ownIp = `10.${(clientCounter >> 8) & 255}.${clientCounter & 255}.7`;
 
     const send = async <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown, opts: RequestOptions = {}): Promise<TestResponse<T>> => {
       const headers: Record<string, string> = {};

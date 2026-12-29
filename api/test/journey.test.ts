@@ -4,6 +4,7 @@ import {
   COUNTER_TOKEN_PREFIX,
   ROUTES,
   type AddContactResponse,
+  type LoginWithCodeResponse,
   type AdjustCerezasResponse,
   type AdminMemberProfile,
   type AdminMemberSearchResponse,
@@ -18,7 +19,6 @@ import {
   type ConfigResponse,
   type ConsumeRedemptionResponse,
   type CounterMemberResponse,
-  type CounterPasswordResetResponse,
   type CounterRedeemResponse,
   type CounterTodayResponse,
   type CounterTokenResponse,
@@ -43,7 +43,6 @@ import {
   CASHIER_REVERSAL_MINUTES,
   MEMBER_DAILY_REDEMPTIONS,
   PESOS_PER_POINT,
-  RESET_FREEZE_HOURS,
   STAMP_BONUS,
   WELCOME_BONUS,
   WELCOME_STAMPS,
@@ -57,6 +56,7 @@ import { businessDate } from "../src/lib/time";
 import { createTestApp, type TestApp, type TestClient, type TestResponse } from "./helpers/app";
 import { testEnv } from "./helpers/env";
 import { PENDING_ROUTES } from "./helpers/pending";
+import { fakeOtp, type FakeOtp } from "./helpers/otp";
 
 /**
  * The first day of the pilot, end to end, through the real app and nothing else: every step is an
@@ -65,7 +65,7 @@ import { PENDING_ROUTES } from "./helpers/pending";
  * `BOOTSTRAP_ADMIN_*`.
  *
  * The steps run in order and share what the day leaves behind; each `it` is one moment of it.
- * Where two modules meet (sign-up → counter QR → purchase → redemption → reversal → reset →
+ * Where two modules meet (sign-up by code → counter QR → purchase → redemption → reversal → a second phone →
  * panel → campaign → events → a redemption started at the till and its void) the assertion is on
  * what the OTHER side then sees.
  */
@@ -80,14 +80,17 @@ const BOOT_PASSWORD = "clave-de-arranque-2026";
 const ADMIN_PASSWORD = "la brujula apunta al norte 7";
 const LEAD_PASSWORD = "encargada de la calle 93 ok";
 const CASHIER_PASSWORD = "cajero del turno de manana 5";
-const MEMBER_PASSWORD = "mi cafe de las tres 88";
-const MEMBER_NEW_PASSWORD = "otra clave para mi cafe 99";
+/** The member's mobile, as typed at the door and as the server keeps it. */
+const MEMBER_PHONE = "3001234567";
+const MEMBER_PHONE_E164 = "+573001234567";
 
 const MEMBER_CEDULA = "1032456789";
 const MEMBER_NAME = "Laura Gómez Restrepo";
 const RECEIPT = "36725-033-0118";
 
 let t: TestApp;
+/** Twilio Verify, played by a fake that keeps the codes it would have sent (`helpers/otp.ts`). */
+let otp: FakeOtp;
 
 /** One browser per person, as on the day. */
 let adminBrowser: TestClient;
@@ -110,7 +113,7 @@ const day = {
   firstPurchaseKey: crypto.randomUUID(),
   redemptionId: "",
   counterRedemptionId: "",
-  resetCode: "",
+  phoneProof: "",
   campaignId: "",
   startedOn: "",
 };
@@ -142,8 +145,21 @@ async function scan(member: TestClient, till: TestClient, step: string): Promise
   return ok(await till.post<ResolveMemberResponse>("/counter/members/resolve", { token: qr.token }), 200, `${step}: the till reads it`);
 }
 
+/**
+ * The member asks for a code to their mobile from this browser and types it: a session when the
+ * number has an account, a proof for the sign-up when it has none. The clock moves a minute
+ * first: the house sends one code a minute to a number, at most.
+ */
+async function codeAtTheDoor(browser: TestClient, step: string): Promise<LoginWithCodeResponse> {
+  t.clock.advance(MINUTE + 1000);
+  const asked = ok(await browser.post<{ phone: string }>("/auth/code", { phone: MEMBER_PHONE, country: "CO" }), 200, `${step}: ask for a code`);
+  expect(asked.phone).toBe(MEMBER_PHONE_E164);
+  return ok(await browser.post<LoginWithCodeResponse>("/auth/code/login", { phone: MEMBER_PHONE, code: otp.codeFor(MEMBER_PHONE_E164) }), 200, `${step}: type the code`);
+}
+
 beforeAll(async () => {
-  t = await createTestApp();
+  otp = fakeOtp();
+  t = await createTestApp({ otp });
   // The day starts at ten in the morning in Bogotá, tomorrow by the wall clock: far from midnight,
   // so "the same business day" and "the next one" mean what the steps say whenever the suite runs.
   const tomorrow = businessDate(new Date(Date.now() + 24 * HOUR));
@@ -280,21 +296,37 @@ describe("before the doors open", () => {
 describe("a guest becomes a member", () => {
   const form = () => ({
     name: MEMBER_NAME,
-    cedula: "1.032.456.789",
-    password: MEMBER_PASSWORD,
+    phone: MEMBER_PHONE_E164,
+    phoneProof: day.phoneProof,
     policyVersion: day.policyVersion,
     consents: { adult: true, data_treatment: true, terms: true, personalisation: false, marketing_whatsapp: false, marketing_email: false, marketing_sms: false },
   });
 
+  it("types the number, gets a code and types it: the number has no account, so the answer is a proof for the sign-up", async () => {
+    // a wrong code opens nothing
+    t.clock.advance(MINUTE + 1000);
+    ok(await phone.post("/auth/code", { phone: "300 123 4567", country: "CO" }), 200, "ask for the first code");
+    refused(await phone.post("/auth/code/login", { phone: MEMBER_PHONE, code: "000000" }), 400, "login_code_invalid", "a wrong code");
+    const entered = ok(await phone.post<LoginWithCodeResponse>("/auth/code/login", { phone: MEMBER_PHONE, code: otp.codeFor(MEMBER_PHONE_E164) }), 200, "the right code");
+    expect(entered.outcome).toBe("new_phone");
+    if (entered.outcome !== "new_phone") throw new Error("unreachable");
+    expect(entered.phone).toBe(MEMBER_PHONE_E164);
+    day.phoneProof = entered.phoneProof;
+    refused(await phone.get("/me"), 401, "unauthenticated", "no session from a proof");
+  });
+
   it("signs up with the invite code: 100 cerezas, the two welcome stamps and a session", async () => {
+    refused(await phone.post("/auth/signup", { ...form(), phoneProof: "A".repeat(43), inviteCode: day.inviteCode }), 403, "phone_proof_invalid", "a made-up proof");
     refused(await phone.post("/auth/signup", form()), 403, "invite_required", "no code");
     refused(await phone.post("/auth/signup", { ...form(), inviteCode: "NO-EXISTE" }), 403, "invite_invalid", "a wrong code");
-    refused(await phone.post("/auth/signup", { ...form(), inviteCode: day.inviteCode, password: `clave ${MEMBER_CEDULA}` }), 422, "weak_password", "the cedula as password");
 
     const signed = ok(await phone.post<MemberSessionResponse>("/auth/signup", { ...form(), inviteCode: day.inviteCode.toLowerCase() }), 201, "sign-up");
     expect(signed.member).toMatchObject({
       name: MEMBER_NAME,
-      cedulaMasked: "•••• 6789",
+      // no cedula yet: the counter will see it
+      cedulaMasked: "••••",
+      hasCedula: false,
+      hasPassword: false,
       cerezas: WELCOME_BONUS,
       stampCount: WELCOME_STAMPS,
       verificationLevel: 0,
@@ -319,17 +351,20 @@ describe("a guest becomes a member", () => {
     // the admin's list shows the use
     const invites = ok(await adminBrowser.get<{ items: InviteCodeResponse["inviteCode"][] }>("/admin/invite-codes"), 200, "invites");
     expect(invites.items.find((item) => item.code === day.inviteCode)?.uses).toBe(1);
-    // the same cedula again, from another phone with a valid code, is told so
-    refused(await t.client().post("/auth/signup", { ...form(), inviteCode: day.inviteCode }), 409, "cedula_taken", "a second account");
+    expect(signed.member.contacts).toEqual([expect.objectContaining({ kind: "phone", masked: "•••• 4567", verified: true })]);
+    // the proof was spent on this account: a second sign-up with it is refused
+    refused(await t.client().post("/auth/signup", { ...form(), inviteCode: day.inviteCode }), 403, "phone_proof_invalid", "a second account");
   });
 
   it("cannot hold the bag yet: the cedula has not been seen at the counter (0016: the small rewards do not wait)", async () => {
     refused(await phone.post("/me/redemptions", { rewardId: "bagPaz" }, { idempotencyKey: true }), 403, "verification_required", "level 0");
   });
 
-  it("adds a phone to recover the account later", async () => {
-    const added = ok(await phone.post<AddContactResponse>("/me/contacts", { kind: "phone", value: "300 123 4567" }), 201, "contact");
-    expect(added.contact).toMatchObject({ kind: "phone", masked: "•••• 4567", verified: false });
+  it("adds an email so the house can write; the phone is the door and cannot be removed", async () => {
+    const added = ok(await phone.post<AddContactResponse>("/me/contacts", { kind: "email", value: "Laura.Gomez@example.com" }), 201, "contact");
+    expect(added.contact).toMatchObject({ kind: "email", masked: "l•••@example.com", verified: false });
+    const door = added.member.contacts.find((contact) => contact.kind === "phone");
+    refused(await phone.delete(`/me/contacts/${door?.id}`), 403, "forbidden", "removing the door");
   });
 });
 
@@ -368,7 +403,8 @@ describe("the first purchase at the counter", () => {
     expect(found.member).toMatchObject({
       firstName: "Laura",
       lastInitial: "G.",
-      cedulaLast4: "6789",
+      // no cedula on the account yet
+      cedulaLast4: "",
       cerezas: 100,
       level: "rumbo",
       verificationLevel: 0,
@@ -466,21 +502,26 @@ describe("the first purchase at the counter", () => {
 });
 
 describe("cédula vista, and the first reward", () => {
-  it("only the lead marks the cedula as seen, with the document in hand", async () => {
+  it("only the lead marks the cedula as seen, with the document in hand; the first document becomes the account's cedula", async () => {
     refused(await cashierBrowser.post("/counter/members/id-seen", { memberRef: day.cashierRef, cedula: MEMBER_CEDULA }), 403, "forbidden", "a cashier");
 
-    // the lead types the number from the document
-    const found = ok(await leadBrowser.post<ResolveMemberResponse>("/counter/members/resolve", { cedula: "1.032.456.789" }), 200, "the lead finds the member");
-    expect(found.identifiedBy).toBe("cedula");
-    refused(await leadBrowser.post("/counter/members/id-seen", { memberRef: found.memberRef, cedula: "1032456780" }), 422, "cedula_mismatch", "another number");
+    // the account was born at the phone door and has no cedula: the number finds nobody yet
+    refused(await leadBrowser.post("/counter/members/resolve", { cedula: "1.032.456.789" }), 404, "member_not_found", "the lead types the number too soon");
+    // the lead reads the QR instead, and types the number from the document in hand
+    const found = await scan(phone, leadBrowser, "the lead finds the member");
     // a reference issued to the cashier is not the lead's
     refused(await leadBrowser.post("/counter/members/id-seen", { memberRef: day.cashierRef, cedula: MEMBER_CEDULA }), 400, "member_ref_invalid", "the cashier's reference");
 
-    const seen = ok(await leadBrowser.post<CounterMemberResponse>("/counter/members/id-seen", { memberRef: found.memberRef, cedula: MEMBER_CEDULA }), 200, "cedula seen");
-    expect(seen.member).toMatchObject({ verificationLevel: 1, canRedeem: true });
+    const seen = ok(await leadBrowser.post<CounterMemberResponse>("/counter/members/id-seen", { memberRef: found.memberRef, cedula: "1.032.456.789" }), 200, "cedula seen");
+    expect(seen.member).toMatchObject({ verificationLevel: 1, canRedeem: true, cedulaLast4: "6789" });
+
+    // from now on the number is the account's: it finds it, and any other number is a mismatch
+    const byCedula = ok(await leadBrowser.post<ResolveMemberResponse>("/counter/members/resolve", { cedula: MEMBER_CEDULA }), 200, "the lead finds the member by the number");
+    expect(byCedula.identifiedBy).toBe("cedula");
+    refused(await leadBrowser.post("/counter/members/id-seen", { memberRef: byCedula.memberRef, cedula: "1032456780" }), 422, "cedula_mismatch", "another number");
 
     const me = ok(await phone.get<MemberSessionResponse>("/me"), 200, "me");
-    expect(me.member).toMatchObject({ verificationLevel: 1, canRedeem: true });
+    expect(me.member).toMatchObject({ verificationLevel: 1, canRedeem: true, cedulaMasked: "•••• 6789", hasCedula: true });
     expect(me.member.nudges).not.toContain("show_cedula_at_counter");
   });
 
@@ -580,59 +621,29 @@ describe("mistakes at the till are reversed, inside the time each person has", (
   });
 });
 
-describe("the member forgets the password", () => {
-  it("the cashier cannot issue a reset; the lead does, with the three checks, and gets a code, never a password", async () => {
-    const checks = { originalDocument: true, photoMatches: true, nameMatches: true };
-    refused(await cashierBrowser.post("/counter/password-resets", { cedula: MEMBER_CEDULA, checks }), 403, "forbidden", "a cashier");
-    refused(await leadBrowser.post("/counter/password-resets", { cedula: MEMBER_CEDULA, checks: { ...checks, photoMatches: false } }), 422, "checks_incomplete", "a check missing");
+describe("the member picks up a second phone", () => {
+  it("the code to the same number signs the new phone in; the first stays in, and a stranger's guess opens nothing", async () => {
+    refused(await newPhone.get("/me"), 401, "unauthenticated", "the new phone before the code");
+    t.clock.advance(MINUTE + 1000);
+    ok(await t.client().post("/auth/code", { phone: MEMBER_PHONE, country: "CO" }), 200, "a stranger asks for a code to the member's number");
+    refused(await t.client().post("/auth/code/login", { phone: MEMBER_PHONE, code: "123456" }), 400, "login_code_invalid", "a stranger's guess");
 
-    const issued = ok(await leadBrowser.post<CounterPasswordResetResponse>("/counter/password-resets", { cedula: MEMBER_CEDULA, checks }), 201, "reset code");
-    expect(issued.code).toMatch(/^\S{8}$/);
-    expect(issued.memberFirstName).toBe("Laura");
-    day.resetCode = issued.code;
-
-    // issuing the code signed the lost phone out at once
-    refused(await phone.get("/me"), 401, "unauthenticated", "the old phone");
-  });
-
-  it("the member sets a new password with the code on another phone, and is signed in", async () => {
-    refused(
-      await newPhone.post("/auth/password-reset/consume", { cedula: MEMBER_CEDULA, code: "AAAAAAAA", newPassword: MEMBER_NEW_PASSWORD }),
-      400,
-      "reset_code_invalid",
-      "a wrong code",
-    );
-    const res = await newPhone.post<MemberSessionResponse>("/auth/password-reset/consume", { cedula: MEMBER_CEDULA, code: day.resetCode, newPassword: MEMBER_NEW_PASSWORD });
-    const signed = ok(res, 200, "consume the code");
-    expect(signed.member).toMatchObject({ id: day.memberId, cerezas: 20, canRedeem: false });
-    const frozenUntil = new Date(signed.member.redemptionsFrozenUntil ?? 0).getTime();
-    expect(Math.abs(frozenUntil - (t.clock.now().getTime() + RESET_FREEZE_HOURS * HOUR))).toBeLessThan(MINUTE);
+    const entered = await codeAtTheDoor(newPhone, "the member's new phone");
+    expect(entered.outcome).toBe("signed_in");
+    if (entered.outcome !== "signed_in") throw new Error("unreachable");
+    expect(entered.member).toMatchObject({ id: day.memberId, cerezas: 20, canRedeem: true });
     ok(await newPhone.get("/me"), 200, "the new phone is signed in");
+    ok(await phone.get("/me"), 200, "the first phone stays in");
 
-    refused(
-      await t.client().post("/auth/password-reset/consume", { cedula: MEMBER_CEDULA, code: day.resetCode, newPassword: "y otra clave mas 123" }),
-      400,
-      "reset_code_invalid",
-      "the code again",
-    );
-  });
-
-  it("the old password is dead and the new one signs in", async () => {
-    refused(await phone.post("/auth/login", { cedula: MEMBER_CEDULA, password: MEMBER_PASSWORD }), 401, "invalid_credentials", "the old password");
-    const back = ok(await phone.post<MemberSessionResponse>("/auth/login", { cedula: "1.032.456.789", password: MEMBER_NEW_PASSWORD }), 200, "the new password");
-    expect(back.member.id).toBe(day.memberId);
-    // both phones are the member's now
-    ok(await newPhone.get("/me"), 200, "the other phone stays in");
-  });
-
-  it("redemptions rest for a day after a reset", async () => {
-    const res = await phone.post("/me/redemptions", { rewardId: "invite" }, { idempotencyKey: true });
-    refused(res, 403, "redemptions_frozen", "a hold inside the 24 hours");
-    expect(res.error?.details?.until).toEqual(expect.any(String));
-    const found = await scan(phone, cashierBrowser, "the counter sees the freeze");
-    expect(found.member).toMatchObject({ canRedeem: false });
-    expect(found.member.redemptionsFrozenUntil).toEqual(expect.any(String));
+    // the counter sees one member behind both phones
+    const found = await scan(newPhone, cashierBrowser, "the new phone at the counter");
+    expect(found.member).toMatchObject({ firstName: "Laura", cerezas: 20, verificationLevel: 1 });
     day.cashierRef = found.memberRef;
+  });
+
+  it("no password opens a member's account any more: the old doors are gone", async () => {
+    refused(await t.client().post("/auth/login", { cedula: MEMBER_CEDULA, password: "cualquier clave 123" }), 404, "not_found", "the password door");
+    refused(await t.client().post("/auth/password-reset/consume", { cedula: MEMBER_CEDULA, code: "AAAAAAAA", newPassword: "otra clave 456" }), 404, "not_found", "the reset door");
   });
 });
 
@@ -669,7 +680,7 @@ describe("the admin's afternoon", () => {
   it("reads the member's file: the books of the whole day in one place", async () => {
     const profile = ok(await adminBrowser.get<AdminMemberProfile>(`/admin/members/${day.memberId}`), 200, "profile");
     expect(profile.member).toMatchObject({ id: day.memberId, cerezas: 320, verificationLevel: 1, idSeenBy: { id: day.leadId } });
-    expect(profile.member.contacts.map((contact) => contact.masked)).toEqual(["•••• 4567"]);
+    expect(profile.member.contacts.map((contact) => contact.masked)).toEqual(["•••• 4567", "l•••@example.com"]);
     expect(profile.ledger.map((row) => `${row.kind}:${row.delta}`).reverse()).toEqual([
       "welcome:100",
       "purchase:50",
@@ -733,8 +744,8 @@ describe("the admin's afternoon", () => {
       "member.contact_added",
       "counter.member_resolved",
       "member.id_seen",
-      "member.password_reset_issued",
-      "member.password_reset_consumed",
+      "member.login_code_sent",
+      "member.phone_verified",
       "admin.member_searched",
       "member.adjusted",
       "admin.member_viewed",
@@ -748,7 +759,7 @@ describe("the admin's afternoon", () => {
     expect(purchases.items.map((row) => row.actorId).sort()).toEqual([day.cashierId, day.leadId].sort());
 
     const everything = JSON.stringify(await t.db.selectFrom("audit_log").selectAll().execute()) + t.logText();
-    for (const secret of [MEMBER_CEDULA, "1.032.456.789", MEMBER_PASSWORD, MEMBER_NEW_PASSWORD, CASHIER_PASSWORD, LEAD_PASSWORD, ADMIN_PASSWORD, BOOT_PASSWORD, day.resetCode, day.leadSetupCode, day.cashierSetupCode, "3001234567", MEMBER_NAME]) {
+    for (const secret of [MEMBER_CEDULA, "1.032.456.789", CASHIER_PASSWORD, LEAD_PASSWORD, ADMIN_PASSWORD, BOOT_PASSWORD, day.phoneProof, day.leadSetupCode, day.cashierSetupCode, MEMBER_PHONE, MEMBER_NAME]) {
       expect(everything.includes(secret), `"${secret.slice(0, 4)}…" in the audit log or the logs`).toBe(false);
     }
   });
@@ -848,6 +859,9 @@ describe("what the app tells the house about its use", () => {
 });
 
 describe("the switches and the brakes", () => {
+  // an hour on: the number's allowance of codes per hour starts again
+  beforeAll(() => t.clock.advance(HOUR));
+
   it("with `earn_counter` off the till registers nothing", async () => {
     ok(await adminBrowser.put<FlagResponse>("/admin/flags/earn_counter", { enabled: false }), 200, "switch earning off");
     const res = await cashierBrowser.post("/counter/purchases", { memberRef: day.cashierRef, receiptRef: "36725-033-0120", amountCop: 20_000 }, { idempotencyKey: true });
@@ -864,7 +878,7 @@ describe("the switches and the brakes", () => {
     refused(await phone.patch("/me", { locale: "en" }), 503, "maintenance", "a change during maintenance");
     refused(await cashierBrowser.post("/counter/members/resolve", { cedula: MEMBER_CEDULA }), 503, "maintenance", "the till during maintenance");
     ok(await phone.get("/me/home"), 200, "a read during maintenance");
-    ok(await t.client().post("/auth/login", { cedula: MEMBER_CEDULA, password: MEMBER_NEW_PASSWORD }), 200, "a sign-in during maintenance");
+    expect((await codeAtTheDoor(t.client(), "a sign-in during maintenance")).outcome).toBe("signed_in");
     expect(ok(await t.client().get<ConfigResponse>("/config"), 200, "config")).toMatchObject({ maintenance: true, signup: { open: false } });
 
     ok(await adminBrowser.put<FlagResponse>("/admin/flags/maintenance", { enabled: false }), 200, "maintenance off");
@@ -878,9 +892,13 @@ describe("the switches and the brakes", () => {
     expect(suspended.member.status).toBe("suspended");
 
     refused(await phone.get("/me"), 401, "unauthenticated", "the phone of a suspended member");
-    // told why only to somebody who proves the password
-    refused(await phone.post("/auth/login", { cedula: MEMBER_CEDULA, password: "no es esta clave" }), 401, "invalid_credentials", "a wrong password");
-    refused(await phone.post("/auth/login", { cedula: MEMBER_CEDULA, password: MEMBER_NEW_PASSWORD }), 403, "account_suspended", "the right password");
+    refused(await newPhone.get("/me"), 401, "unauthenticated", "the other phone of a suspended member");
+    // told why only to somebody who proves the phone
+    t.clock.advance(MINUTE + 1000);
+    ok(await phone.post("/auth/code", { phone: MEMBER_PHONE, country: "CO" }), 200, "a code while suspended");
+    refused(await phone.post("/auth/code/login", { phone: MEMBER_PHONE, code: "000000" }), 400, "login_code_invalid", "a wrong code");
+    refused(await phone.post("/auth/code/login", { phone: MEMBER_PHONE, code: otp.codeFor(MEMBER_PHONE_E164) }), 403, "account_suspended", "the right code");
+    refused(await phone.get("/me"), 401, "unauthenticated", "still out");
 
     // the counter still finds them, sees why, and can register nothing
     const found = ok(await leadBrowser.post<ResolveMemberResponse>("/counter/members/resolve", { cedula: MEMBER_CEDULA }), 200, "the lead finds the member");
@@ -893,9 +911,11 @@ describe("the switches and the brakes", () => {
     );
 
     ok(await adminBrowser.post<AdminMemberResponse>(`/admin/members/${day.memberId}/status`, { status: "active", reason: "Reclamo resuelto a favor del cliente" }), 200, "restore");
-    const back = ok(await phone.post<MemberSessionResponse>("/auth/login", { cedula: MEMBER_CEDULA, password: MEMBER_NEW_PASSWORD }), 200, "sign-in after the restore");
+    const back = await codeAtTheDoor(phone, "sign-in after the restore");
+    expect(back.outcome).toBe("signed_in");
+    if (back.outcome !== "signed_in") throw new Error("unreachable");
     expect(back.member).toMatchObject({ id: day.memberId, cerezas: 320, verificationLevel: 1 });
-    ok(await newPhone.post("/auth/login", { cedula: MEMBER_CEDULA, password: MEMBER_NEW_PASSWORD }), 200, "the other phone signs in again");
+    expect((await codeAtTheDoor(newPhone, "the other phone signs in again")).outcome).toBe("signed_in");
   });
 });
 
@@ -1054,7 +1074,10 @@ describe("the next morning", () => {
 
     // nobody is behind the number any more: not at the phone, not at the counter, not in the search
     refused(await phone.get("/me"), 401, "unauthenticated", "the phone of a deleted account");
-    refused(await phone.post("/auth/login", { cedula: MEMBER_CEDULA, password: MEMBER_NEW_PASSWORD }), 401, "invalid_credentials", "signing in to a deleted account");
+    // the number is nobody's: the code earns a proof for a new account, never the old one back
+    const atTheDoor = await codeAtTheDoor(phone, "the number of a deleted account");
+    expect(atTheDoor.outcome).toBe("new_phone");
+    day.phoneProof = atTheDoor.outcome === "new_phone" ? atTheDoor.phoneProof : "";
     refused(await leadBrowser.post("/counter/members/resolve", { cedula: MEMBER_CEDULA }), 404, "member_not_found", "the counter");
     expect(ok(await adminBrowser.post<AdminMemberSearchResponse>("/admin/members/search", { cedula: MEMBER_CEDULA }), 200, "search").items).toEqual([]);
 
@@ -1072,8 +1095,8 @@ describe("the next morning", () => {
     // the same person signs up again, with the last use of the invite: a new account, a new welcome
     const form = {
       name: MEMBER_NAME,
-      cedula: MEMBER_CEDULA,
-      password: MEMBER_PASSWORD,
+      phone: MEMBER_PHONE_E164,
+      phoneProof: day.phoneProof,
       inviteCode: day.inviteCode,
       policyVersion: day.policyVersion,
       consents: { adult: true, data_treatment: true, terms: true, personalisation: true, marketing_whatsapp: false, marketing_email: false, marketing_sms: false },
@@ -1082,10 +1105,18 @@ describe("the next morning", () => {
     expect(fresh.member.id).not.toBe(day.memberId);
     expect(fresh.member).toMatchObject({ cerezas: WELCOME_BONUS, stampCount: WELCOME_STAMPS, verificationLevel: 0, visits: 0 });
     expect(fresh.member.consents.personalisation.granted).toBe(true);
+    // the new account has no cedula until the counter sees one: the search by number finds nobody
     const found = ok(await adminBrowser.post<AdminMemberSearchResponse>("/admin/members/search", { cedula: MEMBER_CEDULA }), 200, "search");
-    expect(found.items.map((item) => item.id)).toEqual([fresh.member.id]);
+    expect(found.items).toEqual([]);
+    const byName = ok(await adminBrowser.post<AdminMemberSearchResponse>("/admin/members/search", { name: "gomez laura" }), 200, "search by name");
+    expect(byName.items.map((item) => item.id)).toEqual([fresh.member.id]);
 
-    // the cohort is full now
-    refused(await t.client().post("/auth/signup", { ...form, cedula: "52345678", password: "una clave distinta 31" }), 403, "invite_invalid", "a third use of two");
+    // the cohort is full now: somebody else, with a proof of their own number, is told so
+    const other = t.client();
+    t.clock.advance(MINUTE + 1000);
+    ok(await other.post("/auth/code", { phone: "3109998877", country: "CO" }), 200, "another number asks for a code");
+    const theirs = ok(await other.post<LoginWithCodeResponse>("/auth/code/login", { phone: "3109998877", code: otp.codeFor("+573109998877") }), 200, "and types it");
+    if (theirs.outcome !== "new_phone") throw new Error("expected a proof");
+    refused(await other.post("/auth/signup", { ...form, phone: theirs.phone, phoneProof: theirs.phoneProof }), 403, "invite_invalid", "a third use of two");
   });
 });

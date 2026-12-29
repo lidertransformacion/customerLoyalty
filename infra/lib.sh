@@ -10,7 +10,10 @@
 # Every setting can be overridden from the environment, the region included:
 # an AWS_REGION already exported in the terminal wins over the default below.
 # require_identity prints the region in use; read that line.
-AWS_REGION="${AWS_REGION:-sa-east-1}"
+# us-east-1 (N. Virginia): the closest full region to Bogotá by latency after
+# the US east coast itself, and cheaper than São Paulo (28-Dec). Everything,
+# including iam/deployer-policy.json, names this region: change both or none.
+AWS_REGION="${AWS_REGION:-us-east-1}"
 export AWS_REGION
 export AWS_DEFAULT_REGION="$AWS_REGION"
 # Without this the CLI opens "less" on long answers and the script hangs.

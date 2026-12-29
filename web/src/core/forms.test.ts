@@ -1,26 +1,26 @@
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/src/data/rules";
 import { describe, expect, it } from "vitest";
 
 import {
-  cedulaProblem,
+  cleanCode,
   cleanInviteCode,
   cleanName,
-  cleanResetCode,
+  cleanPhone,
+  codeProblem,
   consentsFrom,
   contactProblem,
   destinationAfterEntering,
   EMPTY_SIGNUP,
-  fieldOfFailure,
   inviteProblem,
   nameProblem,
   normaliseCedula,
   normaliseContact,
-  passwordProblem,
-  resetCodeProblem,
+  phoneProblem,
+  phoneProofExpired,
+  phoneProofFrom,
   signupProblems,
   signupProblemsFromFailure,
   signupRequest,
-  typedPasswordProblem,
+  type PhoneProof,
   type SignupForm,
 } from "./forms";
 
@@ -28,10 +28,12 @@ const GOOD: SignupForm = {
   ...EMPTY_SIGNUP,
   name: "Ana María",
   lastName: "Gómez",
-  phone: "300 123 4567",
   inviteCode: "amigos-93",
   accept: true,
 };
+
+/** What `/auth/code/login` gives a number without an account: the sign-up carries it. */
+const PROOF: PhoneProof = { outcome: "new_phone", phone: "+573001234567", phoneProof: "p".repeat(43), expiresAt: "2026-12-29T15:10:00.000Z" };
 
 describe("the name", () => {
   it("is kept as the server keeps it", () => {
@@ -60,42 +62,46 @@ describe("the cedula, read the way the server reads it", () => {
     for (const value of ["", "12345", "12345678901", "5234567A", "2032456789", "11111111", "000000"]) expect(normaliseCedula(value)).toBeNull();
   });
 
-  it("says what is wrong in one word", () => {
-    expect(cedulaProblem("")).toBe("required");
-    expect(cedulaProblem("abc")).toBe("invalid");
-    expect(cedulaProblem("52.345.678")).toBeNull();
-  });
 });
 
-describe("a new password", () => {
-  it("uses the lengths of the shared rules", () => {
-    expect(passwordProblem("")).toBe("required");
-    expect(passwordProblem("x".repeat(PASSWORD_MIN_LENGTH - 1))).toBe("too_short");
-    expect(passwordProblem("x".repeat(PASSWORD_MIN_LENGTH))).toBeNull();
-    expect(passwordProblem("x".repeat(PASSWORD_MAX_LENGTH))).toBeNull();
-    expect(passwordProblem("x".repeat(PASSWORD_MAX_LENGTH + 1))).toBe("too_long");
+describe("the mobile and its code (29-Dec)", () => {
+  it("keeps the digits and a leading plus, nothing else", () => {
+    expect(cleanPhone(" 300 123-4567 ")).toBe("3001234567");
+    expect(cleanPhone("+57 (300) 123 4567")).toBe("+573001234567");
+    expect(cleanPhone("abc")).toBe("");
   });
 
-  it("counts characters, not bytes", () => {
-    expect(passwordProblem("ñandú☕☕☕")).toBeNull();
-    expect(passwordProblem("☕☕☕☕☕☕☕")).toBe("too_short");
+  it("only refuses what any country would: empty, or too few or too many digits; the server reads the rest", () => {
+    expect(phoneProblem("")).toBe("required");
+    expect(phoneProblem("   ")).toBe("required");
+    expect(phoneProblem("12345")).toBe("invalid");
+    expect(phoneProblem("1".repeat(16))).toBe("invalid");
+    expect(phoneProblem("3001234567")).toBeNull();
+    expect(phoneProblem("+52 55 1234 5678")).toBeNull();
+    expect(phoneProblem("601234")).toBeNull();
   });
 
-  it("cannot carry the cedula, however it was typed", () => {
-    expect(passwordProblem("mi1032456789!", "1.032.456.789")).toBe("contains_cedula");
-    expect(passwordProblem("cc 1.032.456.789", "1032456789")).toBe("contains_cedula");
-    expect(passwordProblem("cafe-tostado-7", "1032456789")).toBeNull();
-    // too short to be a cedula: nothing to compare with
-    expect(passwordProblem("abcd1234", "1234")).toBeNull();
+  it("the code is six digits, however they were typed", () => {
+    expect(cleanCode(" 12 34 56 ")).toBe("123456");
+    expect(cleanCode("1234567")).toBe("123456");
+    expect(cleanCode("12a3")).toBe("123");
+    expect(codeProblem("")).toBe("required");
+    expect(codeProblem("12345")).toBe("invalid");
+    expect(codeProblem("123 456")).toBeNull();
   });
 
-  it("is judged short before it is judged for the cedula, like the server", () => {
-    expect(passwordProblem("123456", "123456")).toBe("too_short");
+  it("reads the proof out of the router's state and nothing that is not one", () => {
+    expect(phoneProofFrom({ proof: PROOF })).toEqual(PROOF);
+    expect(phoneProofFrom({ proof: { ...PROOF, outcome: "signed_in" } })).toBeNull();
+    expect(phoneProofFrom({ proof: { ...PROOF, phoneProof: 7 } })).toBeNull();
+    for (const state of [null, undefined, {}, { proof: null }, { proof: "x" }, "x"]) expect(phoneProofFrom(state)).toBeNull();
   });
 
-  it("to sign in, anything typed is sent", () => {
-    expect(typedPasswordProblem("")).toBe("required");
-    expect(typedPasswordProblem("x")).toBeNull();
+  it("knows when the proof's time is up", () => {
+    const at = Date.parse(PROOF.expiresAt);
+    expect(phoneProofExpired(PROOF, at - 1000)).toBe(false);
+    expect(phoneProofExpired(PROOF, at)).toBe(true);
+    expect(phoneProofExpired({ ...PROOF, expiresAt: "nonsense" }, at)).toBe(true);
   });
 });
 
@@ -108,18 +114,9 @@ describe("codes", () => {
     expect(inviteProblem("EQUIPO", true)).toBeNull();
     expect(inviteProblem("X".repeat(65), false)).toBe("too_long");
   });
-
-  it("the counter's code is eight letters and numbers, however it was dictated", () => {
-    expect(cleanResetCode(" k7mq-2xpz ")).toBe("K7MQ2XPZ");
-    expect(resetCodeProblem("")).toBe("required");
-    expect(resetCodeProblem("K7MQ 2XPZ")).toBeNull();
-    expect(resetCodeProblem("K7MQ2XP")).toBe("invalid");
-    expect(resetCodeProblem("K7MQ2XPZ9")).toBe("invalid");
-    expect(resetCodeProblem("K7MQ2XP!")).toBe("invalid");
-  });
 });
 
-describe("a way to get the account back", () => {
+describe("the contacts of an account", () => {
   it("a Colombian mobile gets its prefix; any other number needs its own", () => {
     expect(normaliseContact("phone", "300 123 4567")).toBe("+573001234567");
     expect(normaliseContact("phone", "+57 (300) 123-4567")).toBe("+573001234567");
@@ -152,13 +149,8 @@ describe("the sign-up form", () => {
   });
 
   it("an empty form names every field, and the invitation only while it is required", () => {
-    expect(signupProblems(EMPTY_SIGNUP, { inviteRequired: true })).toEqual({ name: "required", lastName: "required", phone: "required", inviteCode: "required", accept: "required" });
+    expect(signupProblems(EMPTY_SIGNUP, { inviteRequired: true })).toEqual({ name: "required", lastName: "required", inviteCode: "required", accept: "required" });
     expect(signupProblems(EMPTY_SIGNUP, { inviteRequired: false })).not.toHaveProperty("inviteCode");
-  });
-
-  it("reads the phone the way the server reads it: ten digits, starting with 3", () => {
-    expect(signupProblems({ ...GOOD, phone: "12345" }, { inviteRequired: true })).toEqual({ phone: "invalid" });
-    expect(signupProblems({ ...GOOD, phone: "+57 300 123 4567" }, { inviteRequired: true })).toEqual({});
   });
 
   it("the one required box becomes the three purposes it covers; the optional ones are whatever was ticked", () => {
@@ -173,11 +165,12 @@ describe("the sign-up form", () => {
     });
   });
 
-  it("sends the policy version shown, the cleaned name and code, and never a balance", () => {
-    const request = signupRequest(GOOD, { policyVersion: "2026-11", inviteRequired: true, locale: "es" });
+  it("sends the policy version shown, the cleaned name and code, the mobile and its proof as the server gave them, and never a balance", () => {
+    const request = signupRequest(GOOD, PROOF, { policyVersion: "2026-11", inviteRequired: true, locale: "es" });
     expect(request).toEqual({
       name: "Ana María Gómez",
-      phone: "300 123 4567",
+      phone: "+573001234567",
+      phoneProof: PROOF.phoneProof,
       inviteCode: "AMIGOS-93",
       policyVersion: "2026-11",
       consents: consentsFrom(GOOD),
@@ -185,7 +178,7 @@ describe("the sign-up form", () => {
     });
     expect(Object.keys(request)).not.toContain("cerezas");
     expect(Object.keys(request)).not.toContain("level");
-    expect(signupRequest({ ...GOOD, inviteCode: " " }, { policyVersion: "2026-11", inviteRequired: false, locale: "en" })).not.toHaveProperty("inviteCode");
+    expect(signupRequest({ ...GOOD, inviteCode: " " }, PROOF, { policyVersion: "2026-11", inviteRequired: false, locale: "en" })).not.toHaveProperty("inviteCode");
   });
 });
 
@@ -196,8 +189,10 @@ describe("where the server's refusals land", () => {
     expect(signupProblemsFromFailure({ code: "weak_password", fields: { password: "common" } })).toEqual({});
   });
 
-  it("a phone that already has an account on the phone", () => {
+  it("a phone that already has an account, or a spent proof, on the phone: the screen goes back to the code", () => {
     expect(signupProblemsFromFailure({ code: "phone_taken", fields: none })).toEqual({ phone: "invalid" });
+    expect(signupProblemsFromFailure({ code: "phone_proof_invalid", fields: none })).toEqual({ phone: "invalid" });
+    expect(signupProblemsFromFailure({ code: "validation_failed", fields: { phoneProof: "required" } })).toEqual({ phone: "required" });
   });
 
   it("the invitation on its field", () => {
@@ -221,12 +216,6 @@ describe("where the server's refusals land", () => {
   it("what belongs to no field comes back empty, to be said as a note", () => {
     for (const code of ["rate_limited", "network", "maintenance", "feature_off", "internal"]) expect(signupProblemsFromFailure({ code, fields: none })).toEqual({});
   });
-
-  it("a weak new password lands on the new password of a reset or a change", () => {
-    expect(fieldOfFailure({ code: "weak_password", fields: { password: "contains_cedula" } }, ["cedula", "code", "newPassword"])).toEqual({ newPassword: "contains_cedula" });
-    expect(fieldOfFailure({ code: "validation_failed", fields: { cedula: "invalid", other: "invalid" } }, ["cedula", "code", "newPassword"])).toEqual({ cedula: "invalid" });
-    expect(fieldOfFailure({ code: "reset_code_invalid", fields: none }, ["cedula", "code", "newPassword"])).toEqual({});
-  });
 });
 
 describe("after signing in", () => {
@@ -237,7 +226,7 @@ describe("after signing in", () => {
   });
 
   it("and to Home when there is nowhere, or it was one of the doors", () => {
-    for (const state of [null, undefined, {}, { from: 7 }, { from: "/" }, { from: "/login" }, { from: "/signup?i=EQUIPO" }, { from: "/reset" }, { from: "/welcome" }]) {
+    for (const state of [null, undefined, {}, { from: 7 }, { from: "/" }, { from: "/login" }, { from: "/signup?i=EQUIPO" }, { from: "/welcome" }]) {
       expect(destinationAfterEntering(state)).toBe("/home");
     }
   });

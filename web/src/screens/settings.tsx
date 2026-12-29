@@ -1,15 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import type { ContactKind, MemberExport, OptionalConsentPurpose } from "@/src/contract/api";
-import { lealToPoints, PASSWORD_MIN_LENGTH } from "@/src/data/program";
+import { lealToPoints } from "@/src/data/program";
 
 import { cardCode } from "../core/account";
 import { errorText } from "../core/api";
 import { CITIES, type CityId } from "../core/catalog";
 import { CLIENT_VERSION } from "../core/client-version";
-import { fieldOfFailure, passwordProblem, typedPasswordProblem } from "../core/forms";
-import { haptics } from "../core/haptics";
 import { DECLINE, ERASE, profileState, showProfileSection } from "../core/profile-details";
 import { MARKETS, type MarketId } from "../core/market";
 import { consentLine, contactOf, initialOf } from "../core/settings";
@@ -18,14 +16,12 @@ import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
 import { useConfig, useFlag } from "../state/config";
 import { useAlert } from "../ui/alert";
-import { PasswordField } from "../ui/field";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Screen } from "../ui/screen";
 import { Sheet } from "../ui/sheet";
 import { Toggle } from "../ui/toggle";
 import { ContactSheet } from "./contact-sheet";
-import { problemText } from "./form-text";
 import { ProfileDetailsSheet } from "./profile-details";
 import { ChoiceSheet, Group, IconTile, Row, type IconName } from "./settings-parts";
 import "./settings.css";
@@ -66,7 +62,6 @@ export function SettingsScreen() {
   const [leal, setLeal] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
   const [contactKind, setContactKind] = useState<ContactKind | null>(null);
-  const [passwordOpen, setPasswordOpen] = useState(false);
   const [working, setWorking] = useState<"download" | "signout" | "erase" | "decline" | "taste-erase" | null>(null);
 
   const lealPoints = Number(leal);
@@ -235,8 +230,6 @@ export function SettingsScreen() {
                 />
               );
             })}
-            {/* an account whose door is its phone (21-Dec) has no password to change */}
-            {account.hasPassword ? <Row icon="lock" title={words.password} onClick={() => setPasswordOpen(true)} testId="change-password" /> : null}
             {/* Gender and birth year: optional, the member decides. With the switch off, only someone who answered before sees it, to erase. */}
             {showProfileSection(profileOn, profile) ? (
               <Row icon="person" title={words.aboutYou} value={aboutValue} valueMuted={aboutState !== "answered"} valueTestId="about-you-value" onClick={() => setAboutOpen(true)} testId="about-you-row" />
@@ -339,12 +332,9 @@ export function SettingsScreen() {
         open={contactKind !== null}
         onClose={() => setContactKind(null)}
         {...(contactKind ? { only: contactKind } : {})}
-        // 0016: the phone of an account without a password is its door: it can be changed, not removed
-        {...(account && contactKind
-          ? { current: contactOf(account.contacts, contactKind), ...(contactKind === "phone" && !account.hasPassword ? {} : { onRemove: onRemoveContact }), removing: saving }
-          : {})}
+        // 29-Dec: the phone is the door of every account: it can be changed (with a code to the new one), never removed
+        {...(account && contactKind ? { current: contactOf(account.contacts, contactKind), ...(contactKind === "phone" ? {} : { onRemove: onRemoveContact }), removing: saving } : {})}
       />
-      <PasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <ProfileDetailsSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
       <Sheet open={aboutOpen} onClose={() => setAboutOpen(false)} kicker={words.yourAccount} title={words.aboutYou}>
         <AboutYou
@@ -403,104 +393,6 @@ function PermissionsInfoSheet({ open, onClose }: { open: boolean; onClose: () =>
             {copy.legal.policy}
           </a>
         ) : null}
-      </div>
-    </Sheet>
-  );
-}
-
-/** The password of now and a new one. The other phones are signed out; this one stays in. */
-function PasswordSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const copy = useCopy();
-  const { changePassword, say } = useAccount();
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [errors, setErrors] = useState<{ currentPassword?: string; newPassword?: string; form?: string }>({});
-  const [sending, setSending] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setCurrent("");
-    setNext("");
-    setErrors({});
-  }, [open]);
-
-  const submit = async () => {
-    if (sending) return;
-    const found = {
-      currentPassword: problemText(copy, "currentPassword", typedPasswordProblem(current) ?? undefined),
-      newPassword: problemText(copy, "newPassword", passwordProblem(next) ?? undefined),
-    };
-    if (found.currentPassword || found.newPassword) {
-      setErrors(found);
-      haptics.warn();
-      return;
-    }
-    setErrors({});
-    setSending(true);
-    const result = await changePassword(current, next);
-    setSending(false);
-    if (result.ok) {
-      say(copy.settings.passwordChanged);
-      onClose();
-      return;
-    }
-    haptics.warn();
-    const error = result.error;
-    if (error.code === "invalid_credentials") {
-      setErrors({ currentPassword: copy.settings.wrongPassword });
-      return;
-    }
-    const onFields = fieldOfFailure(error, ["currentPassword", "newPassword"]);
-    if (Object.keys(onFields).length > 0) {
-      setErrors({
-        currentPassword: problemText(copy, "currentPassword", onFields.currentPassword),
-        newPassword: problemText(copy, "newPassword", onFields.newPassword),
-      });
-      return;
-    }
-    setErrors({ form: errorText(copy.errors, error) });
-  };
-
-  return (
-    <Sheet open={open} onClose={onClose} kicker={copy.settings.password} title={copy.settings.changePassword}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }} data-testid="password-sheet">
-        <div style={{ fontSize: 14, color: "var(--smoke)", lineHeight: 1.45, marginBottom: 2 }} data-testid="password-note">{copy.settings.passwordShort}</div>
-        <PasswordField
-          label={copy.auth.currentPassword}
-          value={current}
-          error={errors.currentPassword}
-          onChange={(value) => {
-            setCurrent(value);
-            setErrors({});
-          }}
-          autoComplete="current-password"
-          showLabel={copy.auth.show}
-          hideLabel={copy.auth.hide}
-          testId="password-current"
-        />
-        <PasswordField
-          label={copy.auth.newPassword}
-          hint={copy.auth.passwordRules(PASSWORD_MIN_LENGTH)}
-          value={next}
-          error={errors.newPassword}
-          onChange={(value) => {
-            setNext(value);
-            setErrors({});
-          }}
-          onEnter={() => void submit()}
-          autoComplete="new-password"
-          showLabel={copy.auth.show}
-          hideLabel={copy.auth.hide}
-          testId="password-new"
-        />
-        {errors.form ? (
-          <div role="alert" style={{ fontSize: 14, color: "var(--roast)", lineHeight: 1.4, margin: "0 4px" }} data-testid="password-error">
-            {errors.form}
-          </div>
-        ) : null}
-        <Press className="ink-button" style={{ marginTop: 4 }} onClick={() => void submit()} disabled={sending} data-testid="password-save">
-          {sending ? copy.recovery.saving : copy.settings.savePassword}
-        </Press>
       </div>
     </Sheet>
   );

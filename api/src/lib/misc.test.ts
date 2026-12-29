@@ -167,11 +167,11 @@ describe("codes", () => {
   it("are compared as typed: any case, with or without spaces and dashes", () => {
     expect(normaliseCode(" k7m2-q9xw ")).toBe("K7M2Q9XW");
     const key = Buffer.from("unit-test-code-key-0123456789abcdef0123");
-    const stored = hashCode(key, "password_reset", "K7M2Q9XW");
+    const stored = hashCode(key, "login_code", "K7M2Q9XW");
     expect(stored).toHaveLength(32);
-    expect(codesMatch(stored, hashCode(key, "password_reset", "k7m2 q9xw"))).toBe(true);
-    expect(codesMatch(stored, hashCode(key, "password_reset", "K7M2Q9XV"))).toBe(false);
-    // a reset code is not a setup code, even with the same characters
+    expect(codesMatch(stored, hashCode(key, "login_code", "k7m2 q9xw"))).toBe(true);
+    expect(codesMatch(stored, hashCode(key, "login_code", "K7M2Q9XV"))).toBe(false);
+    // a code of one purpose is not a code of another, even with the same characters
     expect(codesMatch(stored, hashCode(key, "staff_setup", "K7M2Q9XW"))).toBe(false);
     expect(codesMatch(stored, Buffer.alloc(8))).toBe(false);
   });

@@ -86,14 +86,14 @@ describe("CSRF on state-changing requests", () => {
     // an unknown route and a broken body still answer csrf_failed first
     const unknown = await t.app.inject({ method: "POST", url: `${API_PREFIX}/does/not/exist` });
     expect(unknown.statusCode).toBe(403);
-    const broken = await t.app.inject({ method: "POST", url: `${API_PREFIX}/auth/login`, payload: "{not json", headers: { "content-type": "application/json" } });
+    const broken = await t.app.inject({ method: "POST", url: `${API_PREFIX}/auth/code/login`, payload: "{not json", headers: { "content-type": "application/json" } });
     expect(broken.statusCode).toBe(403);
   });
 
   it("never answers with CORS headers: there is no cross-origin access to open", async () => {
     const preflight = await t.app.inject({
       method: "OPTIONS",
-      url: `${API_PREFIX}/auth/login`,
+      url: `${API_PREFIX}/auth/code/login`,
       headers: { origin: "https://evil.example", "access-control-request-method": "POST", "access-control-request-headers": CSRF_HEADER },
     });
     expect(preflight.headers["access-control-allow-origin"]).toBeUndefined();

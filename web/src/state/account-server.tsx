@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from "react-router";
 import {
   ROUTES,
   type CampaignEventType,
-  type ContactKind,
   type HomeDocument,
   type LedgerEntryView,
   type MemberExport,
@@ -51,7 +50,7 @@ import {
   type EventQueue,
   type UsageInput,
 } from "../core/events";
-import { signupRequest, type SignupForm } from "../core/forms";
+import { signupRequest, type PhoneProof, type SignupForm } from "../core/forms";
 import { haptics } from "../core/haptics";
 import { acknowledgeRetirement, retireDemo, type SyncStore } from "../core/legacy";
 import { afterPoll, FIRST_POLL_MS, POLL_START, pollDelay, shouldPoll, type PollMode, type PollOutcome } from "../core/polling";
@@ -356,7 +355,7 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback<AccountApi["signUp"]>(
-    async (form: SignupForm) => {
+    async (form: SignupForm, proof: PhoneProof) => {
       const current = configRef.current;
       if (!current.policy) {
         // the policy the member accepts has to be the one the server holds: without it nothing is sent
@@ -364,7 +363,7 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: { code: "unavailable", status: 0, fields: {}, retryAfter: null, details: {}, requestId: null } };
       }
       const result = await api.call("auth.signup", {
-        body: signupRequest(form, { policyVersion: current.policy.version, inviteRequired: current.signup.inviteRequired, locale: lang }),
+        body: signupRequest(form, proof, { policyVersion: current.policy.version, inviteRequired: current.signup.inviteRequired, locale: lang }),
       });
       if (!result.ok) {
         if (result.error.code === "policy_outdated") void current.refresh();
@@ -378,34 +377,19 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
     [enter, lang],
   );
 
-  const signIn = useCallback<AccountApi["signIn"]>(
-    async (cedula, password) => {
-      const result = await api.call("auth.login", { body: { cedula: cedula.trim(), password } });
-      if (!result.ok) return result;
-      await enter({ note: copyRef.current.auth.welcomeBack(firstNameOf(result.data.member.name)) }, false);
-      return { ok: true, data: undefined };
-    },
-    [enter],
+  const requestCode = useCallback<AccountApi["requestCode"]>(
+    async (phone, { country, turnstileToken }) =>
+      api.call("auth.codeRequest", { body: { phone: phone.trim(), country, locale: lang, ...(turnstileToken ? { turnstileToken } : {}) } }),
+    [lang],
   );
-
-  const requestCode = useCallback<AccountApi["requestCode"]>(async (phone) => api.call("auth.codeRequest", { body: { phone: phone.trim() } }), []);
 
   const signInWithCode = useCallback<AccountApi["signInWithCode"]>(
-    async (phone, code) => {
-      const result = await api.call("auth.codeLogin", { body: { phone: phone.trim(), code: code.replace(/\s+/g, "") } });
+    async (phone, code, { country }) => {
+      const result = await api.call("auth.codeLogin", { body: { phone: phone.trim(), code: code.replace(/\s+/g, ""), country } });
       if (!result.ok) return result;
-      await enter({ note: copyRef.current.auth.welcomeBack(firstNameOf(result.data.member.name)) }, false);
-      return { ok: true, data: undefined };
-    },
-    [enter],
-  );
-
-  const resetPassword = useCallback<AccountApi["resetPassword"]>(
-    async (cedula, code, newPassword) => {
-      const result = await api.call("auth.passwordResetConsume", { body: { cedula: cedula.trim(), code, newPassword } });
-      if (!result.ok) return result;
-      await enter({ note: copyRef.current.auth.resetDone }, false);
-      return { ok: true, data: undefined };
+      // only an approved code with an account behind it opens anything; `new_phone` is the sign-up's to take further
+      if (result.data.outcome === "signed_in") await enter({ note: copyRef.current.auth.welcomeBack(firstNameOf(result.data.member.name)) }, false);
+      return result;
     },
     [enter],
   );
@@ -677,9 +661,21 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
     [putMember, reload, run],
   );
 
+  const requestPhoneCode = useCallback<AccountApi["requestPhoneCode"]>(
+    async (phone, { country }) => api.call("me.phoneCodeRequest", { body: { phone: phone.trim(), country, locale: lang } }),
+    [lang],
+  );
+
+  const requestReauthCode = useCallback<AccountApi["requestReauthCode"]>(async () => api.call("me.reauthCodeRequest", { body: { locale: lang } }), [lang]);
+
+  const reauth = useCallback<AccountApi["reauth"]>(async (code) => {
+    const result = await api.call("me.reauth", { body: { code: code.replace(/\s+/g, "") } });
+    return result.ok ? { ok: true, data: undefined } : result;
+  }, []);
+
   const addContact = useCallback<AccountApi["addContact"]>(
-    async (kind: ContactKind, value: string) => {
-      const result = await api.call("me.addContact", { body: { kind, value } });
+    async (contact) => {
+      const result = await api.call("me.addContact", { body: contact.kind === "phone" ? { kind: "phone", value: contact.value, code: contact.code.replace(/\s+/g, "") } : { kind: "email", value: contact.value } });
       if (!result.ok) return result;
       putMember(result.data.member);
       return { ok: true, data: undefined };
@@ -701,12 +697,6 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
     },
     [putMember, run],
   );
-
-  const changePassword = useCallback<AccountApi["changePassword"]>(async (currentPassword, newPassword) => {
-    const result = await api.call("me.changePassword", { body: { currentPassword, newPassword } });
-    if (!result.ok) return result;
-    return { ok: true, data: undefined };
-  }, []);
 
   const exportData = useCallback(async (): Promise<Outcome<MemberExport>> => api.call("me.export"), []);
 
@@ -838,18 +828,18 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
       say,
       dispatch,
       signUp,
-      signIn,
       requestCode,
       signInWithCode,
-      resetPassword,
       signOut,
       refresh,
       redeem,
       cancelRedemption,
       setConsent,
+      requestPhoneCode,
+      requestReauthCode,
+      reauth,
       addContact,
       removeContact,
-      changePassword,
       exportData,
       setProfileDetails,
       setTasteAnswers,
@@ -876,18 +866,18 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
       say,
       dispatch,
       signUp,
-      signIn,
       requestCode,
       signInWithCode,
-      resetPassword,
       signOut,
       refresh,
       redeem,
       cancelRedemption,
       setConsent,
+      requestPhoneCode,
+      requestReauthCode,
+      reauth,
       addContact,
       removeContact,
-      changePassword,
       exportData,
       setProfileDetails,
       setTasteAnswers,

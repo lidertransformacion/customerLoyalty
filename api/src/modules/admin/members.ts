@@ -228,7 +228,6 @@ export function registerMemberRoutes(routes: AdminRoutes): void {
             details: { memberId: member.id, rewardId: hold.reward_id, cost: hold.cost, cause: "member_deleted" },
           });
         }
-        await trx.updateTable("password_resets").set({ cancelled_at: now }).where("member_id", "=", member.id).where("used_at", "is", null).where("cancelled_at", "is", null).execute();
         // erased, not hidden: a contact marked `removed_at` would still hold the number
         const contacts = await trx.deleteFrom("member_contacts").where("member_id", "=", member.id).executeTakeFirst();
         // What the member's own withdrawal of `personalisation` erases (`PUT /me/consents/personalisation`),

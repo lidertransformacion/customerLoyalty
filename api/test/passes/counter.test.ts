@@ -111,18 +111,6 @@ describe("the card code at the counter", () => {
     expect((await resolve(cashier, { token: fresh })).status).toBe(200);
   });
 
-  it("a counter password reset revokes the card code (a lost phone takes its pass with it)", async () => {
-    const lead = await till(t, "store_lead");
-    const cashier = await till(t);
-    const member = await makeMember(t);
-    const old = await cardCodeOf(member.row.id);
-    const reset = await lead.client.post("/counter/password-resets", { cedula: member.cedula, checks: { originalDocument: true, photoMatches: true, nameMatches: true } });
-    expect(reset.status, JSON.stringify(reset.error)).toBeLessThan(300);
-    expect((await resolve(cashier, { token: old })).error?.code).toBe("token_invalid");
-    const [line] = await audits(t, "member.password_reset_issued", { targetId: member.row.id });
-    expect(line?.details).toMatchObject({ cardCodeRevoked: true });
-  });
-
   it("while the wallet_passes flag is off the card code is 403 feature_off; the app's QR is not affected", async () => {
     const cashier = await till(t);
     const member = await makeMember(t);

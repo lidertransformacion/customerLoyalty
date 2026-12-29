@@ -4,14 +4,16 @@ import type { HomeDocument, MemberExport, MemberSessionResponse } from "@/src/co
 
 import { createTestApp, type TestApp } from "../helpers/app";
 import { makeInviteCode, makeMember, makePilotStore, makePolicy, makePurchase, memberClient, setFlag } from "../helpers/factories";
-import { signupForm } from "../auth/helpers";
+import { fakeOtp, freshProof, signupWithProof } from "../helpers/otp";
 
 /** `PUT /me/profile-details`: gender and birth year, optional, never at sign-up, under the `demographics` consent. */
 
 let t: TestApp;
 
+const otp = fakeOtp();
+
 beforeAll(async () => {
-  t = await createTestApp();
+  t = await createTestApp({ otp });
   await makePolicy(t, "test-1");
   await makePilotStore(t);
 });
@@ -195,9 +197,11 @@ describe("where it shows and where it does not", () => {
 
   it("never at sign-up: the form has no such field, and a new account has no answer and no consent for it", async () => {
     const invite = await makeInviteCode(t);
-    const withGender = await t.client().post("/auth/signup", { ...signupForm({ inviteCode: invite }), gender: "woman" });
+    const browser = t.client();
+    const proof = await freshProof(t, otp, browser);
+    const withGender = await browser.post("/auth/signup", { ...signupWithProof(proof, { inviteCode: invite }), gender: "woman" });
     expect(withGender.status).toBe(400);
-    const res = await t.client().post<MemberSessionResponse>("/auth/signup", signupForm({ inviteCode: invite }));
+    const res = await browser.post<MemberSessionResponse>("/auth/signup", signupWithProof(proof, { inviteCode: invite }));
     expect(res.status).toBe(201);
     expect(res.body.member.profileDetails).toEqual({ gender: null, birthYear: null, askedAt: null, consent: { granted: false, at: null, policyVersion: null } });
     expect(await demographicsRows(res.body.member.id)).toHaveLength(0);

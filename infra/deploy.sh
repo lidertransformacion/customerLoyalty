@@ -34,7 +34,7 @@
 #   AI_MONTHLY_BUDGET_USD schema 6: estimated Claude spend a month before the API
 #                     falls back to the rules (default: the stack's, 50; 0 = AI off)
 #   ALLOW_HOST_CHANGE=1 accept an APP_HOST different from the one in service
-#   DESIRED_COUNT     tasks to run (default 1)
+#   DESIRED_COUNT     tasks to run and the floor of the auto scaling (default 2)
 #   ENABLE_EXEC       true/false, ECS Exec on the service
 #   SKIP_NPM_CI=1     reuse the installed node_modules (faster, less exact)
 #   MIGRATE_COMMAND   command of the migration task (default: node --enable-source-maps
@@ -57,10 +57,10 @@ DOCKER_CONTEXT="${DOCKER_CONTEXT:-.}"
 # Empty means: use whichever of dist/migrate.cjs or dist/migrate.js the API build produced.
 MIGRATE_COMMAND="${MIGRATE_COMMAND:-}"
 MIGRATE_TIMEOUT="${MIGRATE_TIMEOUT:-900}"
-DESIRED_COUNT="${DESIRED_COUNT:-1}"
+DESIRED_COUNT="${DESIRED_COUNT:-2}"
 DIRTY_IGNORE="${DIRTY_IGNORE:-analisis web/print}"
 RDS_CA_URL="${RDS_CA_URL:-https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem}"
-REQUIRED_SECRET_KEYS="DATABASE_URL,API_DATABASE_URL,SESSION_SECRET,CEDULA_HMAC_KEY,PASSWORD_PEPPER,COUNTER_TOKEN_KEY,BOOTSTRAP_ADMIN_USERNAME,BOOTSTRAP_ADMIN_PASSWORD"
+REQUIRED_SECRET_KEYS="DATABASE_URL,API_DATABASE_URL,SESSION_SECRET,CEDULA_HMAC_KEY,PASSWORD_PEPPER,COUNTER_TOKEN_KEY,WALLET_CARD_CODE_SECRET,BOOTSTRAP_ADMIN_USERNAME,BOOTSTRAP_ADMIN_PASSWORD"
 # Schema 6: present in the secret, value may be empty (empty = the API runs without the AI layer).
 OPTIONAL_SECRET_KEYS="ANTHROPIC_API_KEY"
 

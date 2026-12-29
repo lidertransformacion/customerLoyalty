@@ -1,13 +1,13 @@
 import { createContext, useContext } from "react";
 
-import type { CampaignEventType, ContactKind, LoginCodeResponse, MemberExport, OptionalConsentPurpose, SetProfileDetailsRequest, TasteAnswerInput } from "@/src/contract/api";
+import type { CampaignEventType, LoginCodeResponse, LoginWithCodeResponse, MemberExport, OptionalConsentPurpose, SetProfileDetailsRequest, TasteAnswerInput } from "@/src/contract/api";
 import type { RewardId } from "@/src/data/rules";
 
 import type { Account, Action } from "../core/account";
 import type { ApiFailure } from "../core/api";
 import type { CounterReceipt } from "../core/counter-news";
 import type { UsageInput } from "../core/events";
-import type { SignupForm } from "../core/forms";
+import type { PhoneProof, SignupForm } from "../core/forms";
 
 /**
  * What the screens can read and ask of the account. Types and the context only, so the menu-only
@@ -42,13 +42,19 @@ export type AccountApi = {
   /** What needs no answer: the order kept on this phone, the member's own house. */
   dispatch: (action: Action) => void;
 
-  signUp: (form: SignupForm) => Promise<Outcome>;
-  signIn: (cedula: string, password: string) => Promise<Outcome>;
-  /** 21-Dec: a sign-in code to the phone of an account. The answer says where it went, never whether the number has an account. */
-  requestCode: (phone: string) => Promise<Outcome<LoginCodeResponse>>;
-  /** 21-Dec: the phone and the code it received. */
-  signInWithCode: (phone: string, code: string) => Promise<Outcome>;
-  resetPassword: (cedula: string, code: string, newPassword: string) => Promise<Outcome>;
+  /** 29-Dec: the form and the proof that the mobile just received a code (`signInWithCode` answered `new_phone`). */
+  signUp: (form: SignupForm, proof: PhoneProof) => Promise<Outcome>;
+  /**
+   * 21-Dec / 29-Dec: a six-digit code to a mobile, through Twilio Verify. The same answer whether or not
+   * the number has an account. `country` is the selector's (ISO 3166-1 alpha-2), for a number typed
+   * without `+`; `turnstileToken` goes along while the house asks for the human check.
+   */
+  requestCode: (phone: string, options: { country: string; turnstileToken?: string }) => Promise<Outcome<LoginCodeResponse>>;
+  /**
+   * The mobile and the code it received. `signed_in` opens the account on this phone; `new_phone`
+   * means the number has no account yet and carries the proof the sign-up needs. No session otherwise.
+   */
+  signInWithCode: (phone: string, code: string, options: { country: string }) => Promise<Outcome<LoginWithCodeResponse>>;
   /** True when the session was closed. False when the server could not be told (no network). */
   signOut: () => Promise<boolean>;
   /** Asks the server again for everything Home draws. */
@@ -60,9 +66,14 @@ export type AccountApi = {
   cancelRedemption: () => Promise<boolean>;
 
   setConsent: (purpose: OptionalConsentPurpose, granted: boolean) => Promise<boolean>;
-  addContact: (kind: ContactKind, value: string) => Promise<Outcome>;
+  /** 29-Dec: a code to a NEW mobile for this account (the signed-in member changing phones). */
+  requestPhoneCode: (phone: string, options: { country: string }) => Promise<Outcome<LoginCodeResponse>>;
+  /** 29-Dec: a code to the mobile already on file, and the code typed: an old session proves itself before changing the mobile. */
+  requestReauthCode: () => Promise<Outcome<LoginCodeResponse>>;
+  reauth: (code: string) => Promise<Outcome>;
+  /** An email as typed, or a phone (E.164, as `requestPhoneCode` gave it back) with the code it received. */
+  addContact: (contact: { kind: "email"; value: string } | { kind: "phone"; value: string; code: string }) => Promise<Outcome>;
   removeContact: (id: string) => Promise<boolean>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<Outcome>;
   exportData: () => Promise<Outcome<MemberExport>>;
   /**
    * Saves, declines or erases the optional gender and birth year. The outcome is said as a note;
@@ -127,18 +138,18 @@ export const NO_ACCOUNT: AccountApi = {
   say: nothing,
   dispatch: nothing,
   signUp: async () => clientFailure(),
-  signIn: async () => clientFailure(),
   requestCode: async () => clientFailure(),
   signInWithCode: async () => clientFailure(),
-  resetPassword: async () => clientFailure(),
   signOut: async () => false,
   refresh: async () => {},
   redeem: async () => false,
   cancelRedemption: async () => false,
   setConsent: async () => false,
+  requestPhoneCode: async () => clientFailure(),
+  requestReauthCode: async () => clientFailure(),
+  reauth: async () => clientFailure(),
   addContact: async () => clientFailure(),
   removeContact: async () => false,
-  changePassword: async () => clientFailure(),
   exportData: async () => clientFailure(),
   setProfileDetails: async () => false,
   setTasteAnswers: async () => false,

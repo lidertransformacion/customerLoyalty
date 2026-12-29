@@ -59,6 +59,41 @@ cd cloudflare && npm run logs # registros en vivo
 
 Una migración nueva: `cd cloudflare && npm run bootstrap` (no toca llaves que ya existen) y luego `deploy.sh`.
 
+## La puerta: código al celular con Twilio Verify (29-dic)
+
+Desde el 29-dic un cliente entra y crea su cuenta **solo** con los seis dígitos que Twilio Verify manda a
+su celular. No hay contraseña, ni cédula en la puerta, ni código de la barra para el cliente (el personal
+sigue entrando con usuario y contraseña). Sin proveedor configurado nadie puede entrar ni registrarse:
+la app dice «por ahora no podemos mandar códigos». La migración 0019 cierra todas las sesiones de
+clientes que existían (las del personal no se tocan).
+
+1. En Twilio: el servicio de Verify ya existe (`VAc344…`; no se crea otro) y una API key (`SK…` con su
+   secreto). El auth token de la cuenta **no** se usa: la API se niega a arrancar si está puesto.
+2. Agregar a `~/.config/brujula-mvp/secrets.env` (nunca al repo ni a un chat):
+
+   ```
+   LOGIN_CODE_PROVIDER=twilio
+   TWILIO_VERIFY_SERVICE_SID=VA…
+   TWILIO_API_KEY_SID=SK…
+   TWILIO_API_KEY_SECRET=…
+   # opcionales
+   LOGIN_CODE_CHANNEL=sms            # o whatsapp (el servicio debe tener el canal activo)
+   OTP_ALLOWED_COUNTRIES=CO          # países del selector, en orden; el primero es el de siempre
+   OTP_DAILY_LIMIT=50                # tope de códigos de toda la casa en 24 horas (Santiago, 29-dic)
+   TURNSTILE_SITE_KEY=…              # Cloudflare Turnstile, las dos o ninguna
+   TURNSTILE_SECRET_KEY=…
+   ```
+
+3. `cd cloudflare && npm run bootstrap` (manda al Worker solo las llaves que estén en el archivo y
+   aplica la migración 0019) y `cloudflare/deploy.sh`. La API revisa la forma de cada llave al arrancar
+   y se niega a arrancar si falta una o sobra el auth token; `/api/health/ready` dice si arrancó.
+   El código nunca sale en un log ni en la auditoría: solo el sid de la verificación de Twilio, el
+   canal y los últimos cuatro dígitos del número.
+
+Límites en el servidor (`src/data/rules.ts`): 60 s entre códigos al mismo número, 5 por hora y 10 por
+día por número, 40 por hora por red (/24 o /64: el wifi de una tienda), y el tope diario de la casa.
+Las variables completas están en `api/.env.example`; el cliente de Verify en `api/src/otp/`.
+
 ## Para borrarlo todo
 
 `npx wrangler delete` en `cloudflare/` y borrar el proyecto en Railway. Los datos se pierden.

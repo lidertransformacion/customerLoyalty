@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { OTP_DAILY_LIMIT_DEFAULT, OTP_DEFAULT_COUNTRY } from "@/src/data/rules";
+
+import { isKnownCountry } from "./lib/phone";
+
 /**
  * Configuration, read once at boot and validated as a whole: the process either starts with
  * every value it needs or stops with one message that lists everything that is wrong.
@@ -99,16 +103,32 @@ export type Env = {
    */
   push: PushConfig | null;
   /**
-   * 21-Dec, the sender of sign-in codes (`LOGIN_CODE_PROVIDER`; `src/login-codes`). Null: none, and
-   * `POST /auth/code` answers `503 login_code_unavailable` (the counter helps instead). `log` is
-   * refused in production: it writes the code to the console and sends nothing.
+   * 21-Dec / 29-Dec, the sender of sign-in codes (`LOGIN_CODE_PROVIDER`; `src/otp`). Null: none, and
+   * `POST /auth/code` answers `503 login_code_unavailable`: nobody can sign in or sign up (the door
+   * is the code). `log` is refused in production: it writes the code to the console and sends
+   * nothing. `twilio` is Twilio Verify (`TWILIO_VERIFY_SERVICE_SID` with an API key `SK…` and its
+   * secret; never the account's auth token), by SMS or WhatsApp (`LOGIN_CODE_CHANNEL`).
    */
   loginCodes: LoginCodesConfig | null;
+  /** 29-Dec: the rest of the door by phone: the countries codes go to, the house's daily cap and the human check. */
+  otp: OtpSettings;
 };
 
 export type PushConfig = { provider: "log" } | { provider: "expo"; expo: { accessToken: string | null } };
 
-export type LoginCodesConfig = { provider: "log" };
+export type LoginCodesConfig = { provider: "log" } | { provider: "twilio"; channel: "sms" | "whatsapp"; verify: TwilioVerifyConfig };
+
+/** Twilio Verify (29-Dec; `src/otp/twilio-verify.ts`): the Verify service and an API key. Values checked for shape only, never printed. */
+export type TwilioVerifyConfig = { serviceSid: string; keySid: string; keySecret: string };
+
+export type OtpSettings = {
+  /** `OTP_ALLOWED_COUNTRIES`: ISO 3166-1 alpha-2, in the order the app's selector shows them. Default `OTP_DEFAULT_COUNTRY` alone. */
+  allowedCountries: string[];
+  /** `OTP_DAILY_LIMIT`: codes the whole house sends in 24 hours (each costs money). */
+  dailyLimit: number;
+  /** `TURNSTILE_SECRET_KEY` + `TURNSTILE_SITE_KEY` (Cloudflare Turnstile), or null: no human check before a code. */
+  turnstile: { secretKey: string; siteKey: string } | null;
+};
 
 export type IdentityConfig =
   | { provider: "sandbox" }
@@ -176,6 +196,55 @@ const MIN_SECRET_LENGTH = 32;
 
 type Source = Record<string, string | undefined>;
 
+const TWILIO_NAMES = ["TWILIO_VERIFY_SERVICE_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET"] as const;
+
+/**
+ * Twilio Verify (29-Dec; `src/otp/twilio-verify.ts`): the Verify service (`VA…`, created once in
+ * the Twilio console, never by this code) and an API key (`SK…` and its secret: revocable on its
+ * own; the account's auth token is not accepted). Each value is checked for its shape only; none
+ * is ever printed.
+ */
+function readTwilioVerify(source: Source, problems: string[]): TwilioVerifyConfig | null {
+  const before = problems.length;
+  const sid = (name: string, prefix: string): string | undefined => {
+    const value = read(source, name);
+    if (value === undefined) problems.push(`${name} is missing (LOGIN_CODE_PROVIDER=twilio)`);
+    else if (!new RegExp(`^${prefix}[0-9a-f]{32}$`).test(value)) problems.push(`${name} does not look like a Twilio sid (${prefix} and 32 hex characters)`);
+    return value;
+  };
+  const serviceSid = sid("TWILIO_VERIFY_SERVICE_SID", "VA");
+  const keySid = sid("TWILIO_API_KEY_SID", "SK");
+  const keySecret = read(source, "TWILIO_API_KEY_SECRET");
+  if (keySecret === undefined) problems.push("TWILIO_API_KEY_SECRET is missing (LOGIN_CODE_PROVIDER=twilio)");
+  else if (!/^[\x21-\x7e]{16,200}$/.test(keySecret)) problems.push("TWILIO_API_KEY_SECRET does not look like a Twilio API key secret");
+  if (read(source, "TWILIO_AUTH_TOKEN") !== undefined) problems.push("TWILIO_AUTH_TOKEN is not used: Verify signs in with an API key (TWILIO_API_KEY_SID + TWILIO_API_KEY_SECRET)");
+  if (problems.length > before || serviceSid === undefined || keySid === undefined || keySecret === undefined) return null;
+  return { serviceSid, keySid, keySecret };
+}
+
+/** `OTP_ALLOWED_COUNTRIES=CO,MX,CR`: upper-case ISO 3166-1 alpha-2 codes, in the order given, without repeats. */
+function readCountries(source: Source, problems: string[]): string[] {
+  const raw = read(source, "OTP_ALLOWED_COUNTRIES");
+  if (raw === undefined) return [OTP_DEFAULT_COUNTRY];
+  const codes: string[] = [];
+  for (const part of raw.split(",")) {
+    const code = part.trim().toUpperCase();
+    if (code === "") continue;
+    if (!/^[A-Z]{2}$/.test(code)) {
+      problems.push("OTP_ALLOWED_COUNTRIES must be two-letter country codes separated by commas (CO,MX)");
+      return [OTP_DEFAULT_COUNTRY];
+    }
+    if (!isKnownCountry(code)) {
+      // a typo here would silently shut a country out; better not to start
+      problems.push(`OTP_ALLOWED_COUNTRIES names a country the phone library does not know: ${code}`);
+      return [OTP_DEFAULT_COUNTRY];
+    }
+    if (!codes.includes(code)) codes.push(code);
+  }
+  if (codes.length === 0) return [OTP_DEFAULT_COUNTRY];
+  return codes;
+}
+
 function read(source: Source, name: string): string | undefined {
   const value = source[name]?.trim();
   return value === undefined || value === "" ? undefined : value;
@@ -223,8 +292,50 @@ function originOf(value: string): string | null {
   }
 }
 
-export function loadEnv(source: Source = process.env): Env {
+/**
+ * `APP_SECRETS_JSON` (28-Dec, AWS): the whole application secret of Secrets Manager, injected
+ * as one variable by the task definition. Its keys become environment variables for the API,
+ * so a new optional key (a Twilio or Wompi key, a Wallet certificate) is added to the secret
+ * and nowhere else. A variable set on its own wins over the blob, and the database URLs and
+ * passwords are never taken from it: the task definition decides which role the API connects
+ * as (`loyalty_api`, never the owner), and the blob holds both.
+ */
+const NEVER_FROM_SECRETS_JSON = new Set(["DATABASE_URL", "API_DATABASE_URL", "MIGRATION_DATABASE_URL", "DB_APP_PASSWORD", "DB_API_PASSWORD", "APP_SECRETS_JSON"]);
+
+export function withSecretsJson(source: Source, problems: string[]): Source {
+  const raw = read(source, "APP_SECRETS_JSON");
+  if (raw === undefined) return source;
+  let blob: unknown;
+  try {
+    blob = JSON.parse(raw);
+  } catch {
+    problems.push("APP_SECRETS_JSON is not valid JSON");
+    return source;
+  }
+  if (blob === null || typeof blob !== "object" || Array.isArray(blob)) {
+    problems.push("APP_SECRETS_JSON must be a JSON object of key: value");
+    return source;
+  }
+  const merged: Record<string, string | undefined> = { ...source };
+  for (const [key, value] of Object.entries(blob as Record<string, unknown>)) {
+    if (NEVER_FROM_SECRETS_JSON.has(key)) continue;
+    if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(key)) {
+      problems.push(`APP_SECRETS_JSON has a key that is not a variable name: ${key.slice(0, 24)}`);
+      continue;
+    }
+    if (typeof value !== "string") {
+      problems.push(`APP_SECRETS_JSON: ${key} is not a string`);
+      continue;
+    }
+    if (read(source, key) === undefined) merged[key] = value;
+  }
+  delete merged.APP_SECRETS_JSON;
+  return merged;
+}
+
+export function loadEnv(rawSource: Source = process.env): Env {
   const problems: string[] = [];
+  const source = withSecretsJson(rawSource, problems);
 
   // The origin first: it decides how strict everything after it is.
   const rawOrigin = read(source, "PUBLIC_ORIGIN");
@@ -517,15 +628,42 @@ export function loadEnv(source: Source = process.env): Env {
   }
   if (rawExpoToken !== undefined && rawPush !== "expo") problems.push("EXPO_ACCESS_TOKEN is set but PUSH_PROVIDER is not expo");
 
-  // 21-Dec, the sender of sign-in codes.
+  // 21-Dec / 29-Dec, the sender of sign-in codes (Twilio Verify).
   let loginCodes: LoginCodesConfig | null = null;
   const rawLoginCodes = read(source, "LOGIN_CODE_PROVIDER");
+  const rawLoginChannel = read(source, "LOGIN_CODE_CHANNEL");
   if (rawLoginCodes === "log") {
     if (isProduction) problems.push("LOGIN_CODE_PROVIDER=log is for development only: it writes the code to the console and sends nothing");
     else loginCodes = { provider: "log" };
+  } else if (rawLoginCodes === "twilio") {
+    const channel = rawLoginChannel ?? "sms";
+    if (channel !== "sms" && channel !== "whatsapp") problems.push('LOGIN_CODE_CHANNEL must be empty (sms), "sms" or "whatsapp"');
+    const verify = readTwilioVerify(source, problems);
+    if (verify) loginCodes = { provider: "twilio", channel: channel === "whatsapp" ? "whatsapp" : "sms", verify };
   } else if (rawLoginCodes !== undefined) {
-    problems.push('LOGIN_CODE_PROVIDER must be empty or "log" (an SMS or WhatsApp sender is added in api/src/login-codes)');
+    problems.push('LOGIN_CODE_PROVIDER must be empty, "log" or "twilio" (another sender is added in api/src/otp)');
   }
+  if (rawLoginCodes !== "twilio") {
+    if (rawLoginChannel !== undefined) problems.push("LOGIN_CODE_CHANNEL is set but LOGIN_CODE_PROVIDER is not twilio");
+    const stray = TWILIO_NAMES.filter((name) => read(source, name) !== undefined);
+    if (stray.length > 0) problems.push(`${stray.join(", ")} ${stray.length === 1 ? "is" : "are"} set but LOGIN_CODE_PROVIDER is not twilio`);
+  }
+
+  // 29-Dec, the rest of the door by phone.
+  const turnstileSecret = read(source, "TURNSTILE_SECRET_KEY");
+  const turnstileSite = read(source, "TURNSTILE_SITE_KEY");
+  let turnstile: OtpSettings["turnstile"] = null;
+  if (turnstileSecret !== undefined || turnstileSite !== undefined) {
+    if (turnstileSecret === undefined || turnstileSite === undefined) problems.push("TURNSTILE_SECRET_KEY and TURNSTILE_SITE_KEY go together");
+    else if (!/^[0-9A-Za-z_-]{20,128}$/.test(turnstileSecret) || !/^[0-9A-Za-z_-]{10,128}$/.test(turnstileSite)) problems.push("TURNSTILE_SECRET_KEY / TURNSTILE_SITE_KEY do not look like Turnstile keys");
+    else if (isProduction && turnstileSecret.startsWith(DEV_ONLY_PREFIX)) problems.push("TURNSTILE_SECRET_KEY still holds a local development value");
+    else turnstile = { secretKey: turnstileSecret, siteKey: turnstileSite };
+  }
+  const otp: OtpSettings = {
+    allowedCountries: readCountries(source, problems),
+    dailyLimit: integer("OTP_DAILY_LIMIT", OTP_DAILY_LIMIT_DEFAULT, 1, 1_000_000),
+    turnstile,
+  };
 
   const rawRelease = read(source, "RELEASE_ID") ?? read(source, "APP_VERSION");
   const releaseId = rawRelease && /^[\w.:@+-]{1,80}$/.test(rawRelease) ? rawRelease : null;
@@ -561,6 +699,7 @@ export function loadEnv(source: Source = process.env): Env {
     identity,
     push,
     loginCodes,
+    otp,
   };
 
   if (!["fatal", "error", "warn", "info", "debug", "trace", "silent"].includes(env.logLevel)) {

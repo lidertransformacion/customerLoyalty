@@ -40,16 +40,19 @@ import type { AppContext } from "./context";
  */
 
 /**
- * Routes that verify or create a password: limited per IP before anything is parsed or hashed.
- * A signed-in route belongs here too when it hashes: a stolen session must not get 600 guesses a
- * minute at the current password, nor keep the two hashing slots busy for everybody else.
- * `test/ratelimit.test.ts` fails when a route whose request carries a password is missing.
+ * Routes that verify or create a password, or ask for or carry a sign-in code: limited per IP
+ * before anything is parsed or hashed. A signed-in route belongs here too when it guesses at a
+ * code: a stolen session must not get 600 guesses a minute. `test/ratelimit.test.ts` fails when a
+ * route whose request carries a password or a code is missing.
  */
 export const AUTH_LIMITED: ReadonlySet<RouteId> = new Set<RouteId>([
   "auth.signup",
-  "auth.login",
-  "auth.passwordResetConsume",
-  "me.changePassword",
+  // 29-Dec: the code routes cost money (a text each) or guess at a code; the same bucket as a password
+  "auth.codeRequest",
+  "auth.codeLogin",
+  "me.phoneCodeRequest",
+  "me.reauthCodeRequest",
+  "me.reauth",
   "staff.login",
   "staff.password",
 ]);

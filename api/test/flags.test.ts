@@ -248,12 +248,12 @@ describe("maintenance", () => {
   it("an admin can still sign in and switch it off", () => {
     const stillOpen = (Object.entries(ROUTES) as [RouteId, RouteDef][]).filter(([, route]) => route.duringMaintenance).map(([id]) => id).sort();
     // schema 9: a payment provider's notice settles money that already moved, maintenance or not
-    expect(stillOpen).toEqual(["admin.setFlag", "auth.login", "auth.logout", "staff.login", "staff.logout", "staff.password", "staff.setStore", "wallet.webhook"].concat(
+    expect(stillOpen).toEqual(["admin.setFlag", "auth.logout", "staff.login", "staff.logout", "staff.password", "staff.setStore", "wallet.webhook"].concat(
       // schema 10: Apple Wallet's own calls about a device (the passes track)
       ["passes.appleLog", "passes.appleRegister", "passes.appleUnregister", "passes.hero"],
       // schema 11: an identity provider's notice settles a decision already taken
       ["identity.webhook"],
-      // 0016: the sign-in by phone is a door, like the sign-in by cedula
+      // 0016: the sign-in by phone is a door; since 29-Dec the only one
       ["auth.codeRequest", "auth.codeLogin"],
     ).sort());
   });
@@ -263,15 +263,15 @@ describe("the client version gate", () => {
   it("an app older than the API accepts gets 426 client_outdated; a current one and a plain client pass", async () => {
     const strict = await createTestApp({ database: t.database, env: { MIN_CLIENT_VERSION: "12" } });
     const client = strict.client();
-    const old = await client.post("/auth/login", {}, { headers: { "x-client-version": "11" } });
+    const old = await client.post("/auth/code/login", {}, { headers: { "x-client-version": "11" } });
     expect(old.status).toBe(426);
     expect(old.error).toMatchObject({ code: "client_outdated", details: { minClientVersion: 12 } });
-    expectPastTheDoor(await client.post("/auth/login", {}, { headers: { "x-client-version": "12" } }));
-    expectPastTheDoor(await client.post("/auth/login", {}, { headers: { "x-client-version": "300" } }));
+    expectPastTheDoor(await client.post("/auth/code/login", {}, { headers: { "x-client-version": "12" } }));
+    expectPastTheDoor(await client.post("/auth/code/login", {}, { headers: { "x-client-version": "300" } }));
     // curl, the tests and the load balancer send no version
-    expectPastTheDoor(await client.post("/auth/login", {}));
+    expectPastTheDoor(await client.post("/auth/code/login", {}));
     // nonsense in the header is ignored, not trusted
-    expectPastTheDoor(await client.post("/auth/login", {}, { headers: { "x-client-version": "-1 OR 1=1" } }));
+    expectPastTheDoor(await client.post("/auth/code/login", {}, { headers: { "x-client-version": "-1 OR 1=1" } }));
     await strict.app.close();
   });
 });

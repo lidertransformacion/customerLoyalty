@@ -1,11 +1,12 @@
 import type { FastifyPluginAsync } from "fastify";
 
-import { API_VERSION, type ConfigResponse } from "@/src/contract/api";
-import { RULE_VERSION } from "@/src/data/rules";
+import { API_VERSION, type ConfigResponse, type OtpCountry } from "@/src/contract/api";
+import { LOGIN_CODE_MINUTES, OTP_RESEND_SECONDS, RULE_VERSION } from "@/src/data/rules";
 
 import type { Queryable } from "../../db/tx";
 import type { PolicyRow, StoreRow } from "../../db/types";
 import { toPolicyView, toStoreView } from "../../domain/views";
+import { dialCodeOf } from "../../lib/phone";
 import { moduleRoutes } from "../../http/route";
 
 /**
@@ -46,6 +47,18 @@ export const coreModule: FastifyPluginAsync = async (app) => {
       signup: { open: flags.signup_open && !flags.maintenance, inviteRequired: flags.invite_required },
       // schema 18: a card from the phone needs the flag and a provider (`PAYMENTS_PROVIDER`)
       cardPayments: flags.payments && ctx.payments !== null,
+      // 29-Dec: the door by phone as this server has it; the secret keys stay here, the site key is public by design
+      otp: {
+        countries: ctx.env.otp.allowedCountries.flatMap((code): OtpCountry[] => {
+          const dial = dialCodeOf(code);
+          return dial ? [{ code, dial }] : [];
+        }),
+        defaultCountry: ctx.env.otp.allowedCountries[0] ?? "CO",
+        resendSeconds: OTP_RESEND_SECONDS,
+        codeMinutes: LOGIN_CODE_MINUTES,
+        turnstileSiteKey: ctx.env.otp.turnstile?.siteKey ?? null,
+        available: ctx.otp !== null,
+      },
       serverTime: now.toISOString(),
     };
   });

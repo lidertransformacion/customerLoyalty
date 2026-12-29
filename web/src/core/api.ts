@@ -394,6 +394,14 @@ const CUSTOMER_TEXT: Record<ApiFailureCode, ErrorTextKey> = {
   phone_taken: "phoneTaken",
   login_code_invalid: "loginCodeInvalid",
   login_code_unavailable: "loginCodeUnavailable",
+  // 29-Dec: the door is the mobile and the code Twilio Verify sends to it
+  login_code_expired: "loginCodeExpired",
+  phone_proof_invalid: "phoneProofInvalid",
+  reauth_required: "reauthRequired",
+  otp_country_not_allowed: "otpCountryNotAllowed",
+  otp_number_blocked: "otpNumberBlocked",
+  otp_failed: "otpFailed",
+  captcha_failed: "captchaFailed",
   receipt_already_registered: "conflict",
   policy_outdated: "policyOutdated",
   already_reversed: "conflict",
@@ -420,7 +428,6 @@ const CUSTOMER_TEXT: Record<ApiFailureCode, ErrorTextKey> = {
   client_outdated: "clientOutdated",
   rate_limited: "rateLimited",
   member_daily_limit: "rateLimited",
-  reset_limit: "rateLimited",
   // 0002: the member meets only the daily cap; the rest are the till's and the panel's
   redemption_daily_limit: "redemptionDailyLimit",
   // schema 12: the welcome experience, once per member

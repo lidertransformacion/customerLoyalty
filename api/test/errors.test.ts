@@ -49,7 +49,7 @@ function expectEnvelope(body: string, code: string) {
 
 describe("the error envelope", () => {
   it("an unknown API path is 404 not_found as JSON, never the app shell", async () => {
-    for (const path of ["/api/v1/nope", "/api/v2/config", "/api", "/api/v1/auth/login/extra"]) {
+    for (const path of ["/api/v1/nope", "/api/v2/config", "/api", "/api/v1/auth/code/login/extra"]) {
       const res = await t.app.inject({ method: "GET", url: path });
       expect(res.statusCode, path).toBe(404);
       expect(res.headers["content-type"]).toContain("application/json");
@@ -82,10 +82,10 @@ describe("the error envelope", () => {
   });
 
   it("malformed JSON is 400 bad_request", async () => {
-    const res = await raw("POST", "/auth/login", '{"cedula": "1032456789", "password": ', { "content-type": "application/json" });
+    const res = await raw("POST", "/auth/code/login", '{"phone": "3001234567", "code": ', { "content-type": "application/json" });
     expect(res.statusCode).toBe(400);
     expectEnvelope(res.body, "bad_request");
-    expect(res.body).not.toContain("1032456789");
+    expect(res.body).not.toContain("3001234567");
   });
 
   it("an empty body declared as JSON is simply no body: most fetch wrappers send the header on every request", async () => {
@@ -113,20 +113,20 @@ describe("the error envelope", () => {
 
   it("anything but JSON is 415 unsupported_media_type: no forms, no plain text", async () => {
     for (const type of ["application/x-www-form-urlencoded", "text/plain", "multipart/form-data; boundary=x", "application/xml"]) {
-      const res = await raw("POST", "/auth/login", "cedula=1032456789&password=x", { "content-type": type });
+      const res = await raw("POST", "/auth/code/login", "phone=3001234567&code=123456", { "content-type": type });
       expect(res.statusCode, type).toBe(415);
       expectEnvelope(res.body, "unsupported_media_type");
     }
   });
 
   it("a body over the limit is 413 payload_too_large", async () => {
-    const res = await raw("POST", "/auth/login", JSON.stringify({ padding: "x".repeat(70 * 1024) }), { "content-type": "application/json" });
+    const res = await raw("POST", "/auth/code/login", JSON.stringify({ padding: "x".repeat(70 * 1024) }), { "content-type": "application/json" });
     expect(res.statusCode).toBe(413);
     expectEnvelope(res.body, "payload_too_large");
   });
 
   it("an attempt at prototype poisoning is refused as a bad request", async () => {
-    const res = await raw("POST", "/auth/login", '{"__proto__": {"admin": true}}', { "content-type": "application/json" });
+    const res = await raw("POST", "/auth/code/login", '{"__proto__": {"admin": true}}', { "content-type": "application/json" });
     expect(res.statusCode).toBe(400);
     expectEnvelope(res.body, "bad_request");
   });

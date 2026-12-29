@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import type { ConfigResponse, PolicyView, StoreView } from "@/src/contract/api";
+import type { ConfigResponse, OtpConfig, PolicyView, StoreView } from "@/src/contract/api";
 import { FLAG_DEFAULTS, FLAG_KEYS, type FlagKey, type Flags } from "@/src/contract/flags";
+import { LOGIN_CODE_MINUTES, OTP_DEFAULT_COUNTRY, OTP_RESEND_SECONDS } from "@/src/data/rules";
 
 import { createApi, uuidFromBytes, type Api, type ApiClock } from "../core/api";
 import { CLIENT_VERSION, isOutdated } from "../core/client-version";
@@ -61,7 +62,33 @@ export type ConfigValues = {
   /** Schema 18: an order can be paid with a card from the phone (`payments` flag on and a provider on the server). */
   cardPayments: boolean;
   signup: { open: boolean; inviteRequired: boolean };
+  /** 29-Dec: the door. Which countries a code can go to, how long before asking again, and whether the house can send at all. */
+  otp: OtpConfig;
 };
+
+/** Before the server answers, and when it cannot be reached: Colombia alone, and no sender until it says so. */
+export const DEFAULT_OTP: OtpConfig = {
+  countries: [{ code: OTP_DEFAULT_COUNTRY, dial: "57" }],
+  defaultCountry: OTP_DEFAULT_COUNTRY,
+  resendSeconds: OTP_RESEND_SECONDS,
+  codeMinutes: LOGIN_CODE_MINUTES,
+  turnstileSiteKey: null,
+  available: false,
+};
+
+/** The server's `otp` block, with the house defaults for anything an older server leaves out. */
+function otpFrom(otp: Partial<OtpConfig> | undefined): OtpConfig {
+  const countries = Array.isArray(otp?.countries) && otp.countries.length > 0 ? otp.countries : DEFAULT_OTP.countries;
+  const defaultCountry = countries.some((country) => country.code === otp?.defaultCountry) ? (otp?.defaultCountry as string) : (countries[0]?.code ?? OTP_DEFAULT_COUNTRY);
+  return {
+    countries,
+    defaultCountry,
+    resendSeconds: typeof otp?.resendSeconds === "number" && otp.resendSeconds >= 0 ? otp.resendSeconds : DEFAULT_OTP.resendSeconds,
+    codeMinutes: typeof otp?.codeMinutes === "number" && otp.codeMinutes > 0 ? otp.codeMinutes : DEFAULT_OTP.codeMinutes,
+    turnstileSiteKey: typeof otp?.turnstileSiteKey === "string" && otp.turnstileSiteKey !== "" ? otp.turnstileSiteKey : null,
+    available: otp?.available === true,
+  };
+}
 
 export type Config = ConfigValues & {
   /** Asks the server again. Used by the "try again" of the notices; never needed by a normal screen. */
@@ -84,6 +111,7 @@ export function defaultConfig(status: "loading" | "fallback"): ConfigValues {
     stores: [],
     cardPayments: false,
     signup: { open: FLAG_DEFAULTS.signup_open, inviteRequired: FLAG_DEFAULTS.invite_required },
+    otp: DEFAULT_OTP,
   };
 }
 
@@ -103,6 +131,7 @@ export function configFromResponse(response: ConfigResponse, clientVersion: numb
       open: response.signup?.open ?? flags.signup_open,
       inviteRequired: response.signup?.inviteRequired ?? flags.invite_required,
     },
+    otp: otpFrom(response.otp),
   };
 }
 
@@ -116,6 +145,7 @@ const OFF: Config = {
   stores: [],
   cardPayments: false,
   signup: { open: false, inviteRequired: false },
+  otp: DEFAULT_OTP,
   refresh: async () => {},
   updateApp: () => {},
 };

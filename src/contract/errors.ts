@@ -20,7 +20,7 @@ export const ERROR_STATUS = {
   member_ref_invalid: 400,
   /** Wrong, used, expired or exhausted reset or setup code. One answer for all four. */
   reset_code_invalid: 400,
-  /** 21-Dec: the sign-in code is wrong, used or expired, or the phone has no account. One answer for all of them. */
+  /** 21-Dec / 29-Dec (Twilio Verify): the code typed is not the one sent. The sender's own count of tries applies. */
   login_code_invalid: 400,
   /** The presenceRef is not ours, or belongs to another cashier or store. */
   presence_invalid: 400,
@@ -55,6 +55,23 @@ export const ERROR_STATUS = {
   redemptions_frozen: 403,
   /** The staff member must set their own password before doing anything else. */
   password_change_required: 403,
+  /**
+   * 29-Dec (OTP): the sign-up carries no proof that this phone just received a code, or the proof
+   * expired, was used, or belongs to another number. Ask for a code again.
+   */
+  phone_proof_invalid: 403,
+  /**
+   * 29-Dec: changing the mobile (the door) needs a session opened or re-confirmed less than
+   * `PHONE_CHANGE_FRESH_MINUTES` ago. Ask for a code to the number on file (`me.reauthCodeRequest`),
+   * type it (`me.reauth`), then try again.
+   */
+  reauth_required: 403,
+  /** 29-Dec: the phone belongs to a country the house does not send codes to (`OTP_ALLOWED_COUNTRIES`). `details.country`. */
+  otp_country_not_allowed: 403,
+  /** 29-Dec: the sender refuses this number for now (Twilio 60605 / 60410: a country it blocks, or its fraud guard). */
+  otp_number_blocked: 403,
+  /** 29-Dec: the human check (Cloudflare Turnstile) is missing or did not pass. The app asks for it again. */
+  captcha_failed: 403,
   /** Purchases are registered only at a store marked `pilot` (`StoreView.pilot`). */
   store_not_pilot: 403,
   /**
@@ -118,6 +135,8 @@ export const ERROR_STATUS = {
   member_ref_expired: 410,
   /** More than three minutes since the QR was read for a redemption. Read it again. */
   presence_expired: 410,
+  /** 29-Dec: the sign-in code expired or was already used (the sender no longer knows it). Ask for a new one. */
+  login_code_expired: 410,
 
   /* 413, 415 */
   payload_too_large: 413,
@@ -155,8 +174,6 @@ export const ERROR_STATUS = {
   rate_limited: 429,
   /** Three purchases per member per business day. */
   member_daily_limit: 429,
-  /** Three counter resets per staff member per day (`RESETS_PER_STAFF_PER_DAY`), one per member per 24 hours (`RESET_MEMBER_COOLDOWN_HOURS`). `details.limit` says which (schema 3). */
-  reset_limit: 429,
   /** One delivered redemption per member per business day (`MEMBER_DAILY_REDEMPTIONS`). A voided one still counts. */
   redemption_daily_limit: 429,
   /** Schema 11: `IDENTITY_ATTEMPTS_PER_DAY` identity checks started this Bogotá day (each costs money at the provider). `retryAfter` runs to midnight. */
@@ -171,6 +188,8 @@ export const ERROR_STATUS = {
   unavailable: 503,
   /** 21-Dec: no sender of sign-in codes is configured (`LOGIN_CODE_PROVIDER`): the counter helps instead. */
   login_code_unavailable: 503,
+  /** 29-Dec: the sender (Twilio Verify) did not answer, or answered with an error this API does not map. Try again in a moment. */
+  otp_failed: 503,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;
@@ -199,6 +218,17 @@ export type ErrorDetails = {
   until?: string;
   /** `client_outdated` */
   minClientVersion?: number;
+  /** `otp_country_not_allowed`: the ISO 3166-1 alpha-2 country of the number typed. */
+  country?: string;
+  /**
+   * `429 rate_limited` on `POST /auth/code` (29-Dec): which allowance said no.
+   *   `resend`   the same number asked less than `OTP_RESEND_SECONDS` ago
+   *   `phone`    `OTP_PER_PHONE_PER_HOUR` / `OTP_PER_PHONE_PER_DAY` codes for this number
+   *   `network`  `OTP_PER_NETWORK_PER_HOUR` codes from this network (a shop's Wi-Fi counts as one)
+   *   `house`    the house's own daily cap (`OTP_DAILY_LIMIT`)
+   *   `sender`   Twilio's own limit on this number (60202 / 60203)
+   */
+  otpLimit?: OtpLimit;
   /**
    * Why a `403 forbidden` (or another refusal that needs telling apart) was given:
    *   `staff_cedula_required`  a cashier or lead without their own cedula on file, at any counter route
@@ -207,8 +237,6 @@ export type ErrorDetails = {
    *   `phone_is_door`          0016: removing the phone of an account that has no password; it can be replaced, not removed
    */
   reason?: ForbiddenReason;
-  /** `reset_limit`: which allowance ran out. `retryAfter` says when it opens again. */
-  limit?: ResetLimit;
   /** `forbidden` with `reason: "reversal_shortfall"`: the cerezas that would become the member's debt. */
   shortfall?: number;
   /**
@@ -248,13 +276,8 @@ export type OrderLimit = "open_orders" | "hourly" | "store_day";
 /** `details.reason` of a refusal that needs telling apart. Additive since schema 3. */
 export type ForbiddenReason = "staff_cedula_required" | "reversal_shortfall" | "own_cedula" | "phone_is_door";
 
-/**
- * `details.limit` of `429 reset_limit` (schema 3):
- *   `staff_daily`      this staff member issued `RESETS_PER_STAFF_PER_DAY` codes in 24 hours
- *   `member_cooldown`  this member used a code less than `RESET_MEMBER_COOLDOWN_HOURS` ago
- * In both cases an admin can still issue one from another account at the counter.
- */
-export type ResetLimit = "staff_daily" | "member_cooldown";
+/** `details.otpLimit` of a `429 rate_limited` when asking for a sign-in code (29-Dec). */
+export type OtpLimit = "resend" | "phone" | "network" | "house" | "sender";
 
 export type ApiErrorBody = {
   error: {

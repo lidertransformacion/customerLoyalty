@@ -13,7 +13,9 @@ let t: TestApp;
 
 const CEDULA = "1032456789";
 const PASSWORD = "mi clave secreta 2026";
-const CODE = "K7M2Q9XW";
+const CODE = "K7M2Q9";
+const PROOF = "p".repeat(43);
+const TOKEN = "turnstile-token-very-secret";
 
 beforeAll(async () => {
   t = await createTestApp();
@@ -37,26 +39,28 @@ describe("logs", () => {
     const staffToken = [...staff.cookies.values()][0] ?? "";
     const counterToken = t.ctx.tokens.issueCounterToken(member.row.id, new Date()).token;
 
+    await t.client().post("/auth/signup", { name: "Laura Gómez Secreta", phone: "+573001234567", phoneProof: PROOF, inviteCode: "AMIGOS-93" });
+    await t.client().post("/auth/code", { phone: "3001234567", country: "CO", turnstileToken: TOKEN });
+    await t.client().post("/auth/code/login", { phone: "3001234567", code: CODE });
     await t.client().post("/auth/signup", { name: "Laura Gómez Secreta", cedula: CEDULA, password: PASSWORD, inviteCode: "AMIGOS-93" });
-    await t.client().post("/auth/login", { cedula: CEDULA, password: PASSWORD });
-    await t.client().post("/auth/password-reset/consume", { cedula: CEDULA, code: CODE, newPassword: PASSWORD });
-    await client.post("/me/password", { currentPassword: PASSWORD, newPassword: `${PASSWORD}!` });
-    await client.post("/me/contacts", { kind: "phone", value: "+573001234567" });
+    await client.post("/me/reauth", { code: CODE });
+    await client.post("/me/contacts/phone/code", { phone: "+573001234567" });
+    await client.post("/me/contacts", { kind: "phone", value: "+573001234567", code: CODE });
     await staff.post("/counter/members/resolve", { token: counterToken });
     await staff.post("/counter/members/resolve", { cedula: CEDULA });
-    await staff.post("/counter/password-resets", { cedula: CEDULA, checks: { originalDocument: true, photoMatches: true, nameMatches: true } });
+    await client.post("/me/reauth/code", { locale: "es" });
     // a broken body, a wrong content type and a query string with something that looks personal
-    await t.app.inject({ method: "POST", url: `${API_PREFIX}/auth/login`, payload: `{"cedula":"${CEDULA}","password":"${PASSWORD}"`, headers: { origin: TEST_ORIGIN, [CSRF_HEADER]: "1", "content-type": "application/json" } });
-    await t.app.inject({ method: "POST", url: `${API_PREFIX}/auth/login`, payload: `cedula=${CEDULA}&password=${PASSWORD}`, headers: { origin: TEST_ORIGIN, [CSRF_HEADER]: "1", "content-type": "application/x-www-form-urlencoded" } });
+    await t.app.inject({ method: "POST", url: `${API_PREFIX}/auth/code/login`, payload: `{"phone":"3001234567","code":"${CODE}"`, headers: { origin: TEST_ORIGIN, [CSRF_HEADER]: "1", "content-type": "application/json" } });
+    await t.app.inject({ method: "POST", url: `${API_PREFIX}/auth/code/login`, payload: `phone=3001234567&code=${CODE}`, headers: { origin: TEST_ORIGIN, [CSRF_HEADER]: "1", "content-type": "application/x-www-form-urlencoded" } });
     await client.get("/me/home", { query: { since: "12", cedula: CEDULA } });
     await t.client().get(`/nope/${CEDULA}`, { headers: { authorization: `Bearer ${sessionToken}` } });
 
     const text = t.logText();
     expect(text.length).toBeGreaterThan(500);
-    for (const secret of [CEDULA, PASSWORD, CODE, sessionToken, staffToken, counterToken, "Laura Gómez Secreta", "+573001234567", "AMIGOS-93", "Bearer"]) {
+    for (const secret of [CEDULA, PASSWORD, CODE, PROOF, TOKEN, sessionToken, staffToken, counterToken, "Laura Gómez Secreta", "3001234567", "AMIGOS-93", "Bearer"]) {
       expect(text.includes(secret), `the logs contain ${secret.slice(0, 12)}…`).toBe(false);
     }
-    expect(text).not.toMatch(/"(body|headers|cookie|cookies|authorization|password|cedula)":/);
+    expect(text).not.toMatch(/"(body|headers|cookie|cookies|authorization|password|cedula|phone|code|phoneProof|turnstileToken)":/);
   });
 
   it("log the route pattern, never the path or the query string as they were typed", async () => {

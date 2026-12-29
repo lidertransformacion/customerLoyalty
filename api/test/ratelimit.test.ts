@@ -37,9 +37,9 @@ describe("per-IP limit on the routes that hash a password", () => {
   it(`lets ${IP_LIMITS.auth.max} attempts through in five minutes and answers 429 to the next`, async () => {
     const client = t.client();
     for (let index = 0; index < IP_LIMITS.auth.max; index += 1) {
-      expectPastTheDoor(await client.post("/auth/login", {}, { ip: "203.0.113.10" }), `attempt ${index + 1}`);
+      expectPastTheDoor(await client.post("/auth/code/login", {}, { ip: "203.0.113.10" }), `attempt ${index + 1}`);
     }
-    const refused = await client.post("/auth/login", {}, { ip: "203.0.113.10" });
+    const refused = await client.post("/auth/code/login", {}, { ip: "203.0.113.10" });
     expect(refused.status).toBe(429);
     expect(refused.error?.code).toBe("rate_limited");
     expect(refused.error?.retryAfter).toBeGreaterThan(0);
@@ -50,26 +50,26 @@ describe("per-IP limit on the routes that hash a password", () => {
   it("counts every route that hashes together, per address", async () => {
     const client = t.client();
     const member = await memberClient(t, (await makeMember(t)).row.id);
-    const paths = ["/auth/signup", "/auth/login", "/auth/password-reset/consume", "/staff/auth/login", "/staff/auth/password"];
+    const paths = ["/auth/signup", "/auth/code", "/auth/code/login", "/staff/auth/login", "/staff/auth/password"];
     for (let index = 0; index < IP_LIMITS.auth.max; index += 1) {
-      await client.post(paths[index % paths.length] ?? "/auth/login", {}, { ip: "203.0.113.11" });
+      await client.post(paths[index % paths.length] ?? "/auth/code/login", {}, { ip: "203.0.113.11" });
     }
     for (const path of paths) {
       expect((await client.post(path, {}, { ip: "203.0.113.11" })).status, path).toBe(429);
     }
-    // a signed-in route that hashes is in the same bucket: a stolen session gets no more guesses than a stranger
-    expect((await member.post("/me/password", {}, { ip: "203.0.113.11" })).status).toBe(429);
+    // a signed-in route that guesses at a code is in the same bucket: a stolen session gets no more guesses than a stranger
+    expect((await member.post("/me/reauth", {}, { ip: "203.0.113.11" })).status).toBe(429);
     // another address, and routes that do not hash, are untouched
-    expectPastTheDoor(await client.post("/auth/login", {}, { ip: "203.0.113.12" }));
-    expectPastTheDoor(await member.post("/me/password", {}, { ip: "203.0.113.12" }));
+    expectPastTheDoor(await client.post("/auth/code/login", {}, { ip: "203.0.113.12" }));
+    expectPastTheDoor(await member.post("/me/reauth", {}, { ip: "203.0.113.12" }));
     expect((await client.get("/config", { ip: "203.0.113.11" })).status).toBe(200);
     expectPastTheDoor(await client.post("/auth/logout", undefined, { ip: "203.0.113.11" }));
   });
 
-  it("every route whose request carries a password is in the bucket", () => {
-    // If a track adds a route that takes a password, it goes in AUTH_LIMITED (http/route.ts)
-    // and in this list. The names are the contract's request types that hold a password.
-    const hashing: RouteId[] = ["auth.signup", "auth.login", "auth.passwordResetConsume", "me.changePassword", "staff.login", "staff.password"];
+  it("every route whose request carries a password, or asks for or carries a sign-in code, is in the bucket", () => {
+    // If a track adds a route that takes a password or a code, it goes in AUTH_LIMITED (http/route.ts)
+    // and in this list. The names are the contract's request types that hold one.
+    const hashing: RouteId[] = ["auth.signup", "auth.codeRequest", "auth.codeLogin", "me.phoneCodeRequest", "me.reauthCodeRequest", "me.reauth", "staff.login", "staff.password"];
     expect([...AUTH_LIMITED].sort()).toEqual([...hashing].sort());
     for (const id of hashing) expect(ROUTES[id].method, id).toBe("POST");
   });
@@ -78,7 +78,7 @@ describe("per-IP limit on the routes that hash a password", () => {
     const send = () =>
       t.app.inject({
         method: "POST",
-        url: `${API_PREFIX}/auth/login`,
+        url: `${API_PREFIX}/auth/code/login`,
         payload: "{this is not json",
         headers: { origin: TEST_ORIGIN, [CSRF_HEADER]: "1", "content-type": "application/json", "x-forwarded-for": "203.0.113.13" },
       });
@@ -89,19 +89,19 @@ describe("per-IP limit on the routes that hash a password", () => {
 
   it("opens again when the window ends: a pause, never a lockout", async () => {
     const client = t.client();
-    for (let index = 0; index <= IP_LIMITS.auth.max; index += 1) await client.post("/auth/login", {}, { ip: "203.0.113.14" });
-    expect((await client.post("/auth/login", {}, { ip: "203.0.113.14" })).status).toBe(429);
+    for (let index = 0; index <= IP_LIMITS.auth.max; index += 1) await client.post("/auth/code/login", {}, { ip: "203.0.113.14" });
+    expect((await client.post("/auth/code/login", {}, { ip: "203.0.113.14" })).status).toBe(429);
     t.clock.advance(IP_LIMITS.auth.windowMs + 1000);
-    expectPastTheDoor(await client.post("/auth/login", {}, { ip: "203.0.113.14" }));
+    expectPastTheDoor(await client.post("/auth/code/login", {}, { ip: "203.0.113.14" }));
   });
 
   it("takes the client address from the load balancer's hop, not from what the client claims", async () => {
     // "X-Forwarded-For: <claimed>, <real>": with one trusted proxy the real client is the last entry
     const client = t.client();
     for (let index = 0; index <= IP_LIMITS.auth.max; index += 1) {
-      await client.post("/auth/login", {}, { ip: `10.0.0.${index}, 203.0.113.15` });
+      await client.post("/auth/code/login", {}, { ip: `10.0.0.${index}, 203.0.113.15` });
     }
-    const refused = await client.post("/auth/login", {}, { ip: "10.9.9.9, 203.0.113.15" });
+    const refused = await client.post("/auth/code/login", {}, { ip: "10.9.9.9, 203.0.113.15" });
     expect(refused.status).toBe(429);
   });
 

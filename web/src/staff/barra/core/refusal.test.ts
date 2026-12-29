@@ -20,29 +20,9 @@ describe("the counter's sentence for each refusal", () => {
     const missing = fail("forbidden", { status: 403, details: { reason: "staff_cedula_required" } });
     expect(isStaffCedulaMissing(missing)).toBe(true);
     expect(isStaffCedulaMissing(fail("forbidden", { status: 403 }))).toBe(false);
-    for (const action of ["resolve", "void", "purchase", "today", "reset"] as CounterAction[]) {
+    for (const action of ["resolve", "void", "purchase", "today", "idSeen"] as CounterAction[]) {
       expect(refusalText(action, missing, cashier)).toBe("Tu usuario no tiene cédula registrada: pídele al administrador que la agregue.");
     }
-  });
-
-  it("the reset code: which limit, when it opens again, and that the admin can issue it (S2)", () => {
-    // 30-Nov-2026 15:00 in Bogotá
-    const now = Date.parse("2026-11-30T20:00:00.000Z");
-    const member = fail("reset_limit", { status: 429, retryAfter: 2 * 3600, details: { limit: "member_cooldown" } });
-    const staff = fail("reset_limit", { status: 429, retryAfter: 20 * 3600, details: { limit: "staff_daily" } });
-    const memberText = refusalText("reset", member, { ...lead, now });
-    expect(memberText).toContain("últimas 24 horas");
-    expect(memberText).toMatch(/hoy a las 5:00\u00a0p\.\u00a0?m\. Mientras tanto/);
-    // the cool-down holds for everyone, the admin too: nobody is promised
-    expect(memberText).not.toContain("administrador");
-    expect(memberText).not.toContain("..");
-    const staffText = refusalText("reset", staff, { ...lead, now });
-    expect(staffText).toMatch(/^Ya generaste 3 códigos, el tope de tu usuario\. Puedes generar otro mañana a las 11:00/);
-    expect(staffText).toContain("el administrador puede generarlo");
-    // without a clock or a retryAfter, still which limit and who can help
-    expect(refusalText("reset", member, lead)).toContain("uno por día");
-    expect(refusalText("reset", staff, lead)).toContain("el administrador puede generarlo");
-    expect(refusalText("reset", fail("reset_limit", { status: 429 }), lead)).toBe(r.resetLimit);
   });
 
   it("knows the day the limit opens again, at the store", () => {
@@ -59,7 +39,6 @@ describe("the counter's sentence for each refusal", () => {
 
   it("acting on one's own member account, by step", () => {
     expect(refusalText("idSeen", fail("self_redemption_blocked"), lead)).toBe(r.selfIdSeen);
-    expect(refusalText("reset", fail("self_redemption_blocked"), lead)).toBe(r.selfReset);
     expect(refusalText("redeem", fail("self_redemption_blocked"), lead)).toBe(r.selfRedemption);
   });
 

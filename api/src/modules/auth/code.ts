@@ -1,158 +1,85 @@
-import { LOGIN_CODE_ATTEMPTS, LOGIN_CODE_LENGTH, LOGIN_CODE_MINUTES, normaliseContact } from "@/src/data/rules";
-
 import { withMemberLock, withTransaction } from "../../db/tx";
 import { findMemberByPhone } from "../../domain/members";
 import { maskContact } from "../../domain/views";
 import { requestOrigin } from "../../http/auth";
-import type { AppContext } from "../../http/context";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
-import { codesMatch, loginCodeHash, randomDigits } from "../../lib/codes";
-import { apiError, invalidField } from "../../lib/errors";
-import { ipPrefix } from "../../lib/ip";
-import { beginAttempt, clearThrottle, throttleSubject } from "../../lib/ratelimit";
-import { addMinutes } from "../../lib/time";
+import { apiError } from "../../lib/errors";
+import { checkCode, issuePhoneProof, readPhone, sendCode } from "../../otp/service";
 import { memberViewNow } from "../me/view";
 import { signInOnThisPhone } from "./session";
 
 /**
- * The sign-in by phone (21-Dec, Felipe): an account with a phone and no password signs in on
- * another phone with a code sent to its number.
+ * The door (29-Dec, Twilio Verify): the only way a member gets in or starts an account.
  *
- * `POST /auth/code`: the number as typed. The answer is the same whether or not the number has an
- * account (nothing to learn from a phone), and the same work: the gate first. For an account, the
- * previous open code is cancelled, the new one is stored hashed under the password pepper (like a
- * counter reset code) and sent AFTER the commit by the configured sender; without one the route
- * answers `503 login_code_unavailable` before anything else, and the app says the counter helps.
+ * `POST /auth/code`: the number as typed and the selector's country. The human check first when
+ * it is on (`TURNSTILE_*`), then `otp/service.ts` reads the number, refuses a country the house
+ * does not send to, counts the request and asks the sender. The answer is the same whether or
+ * not the number has an account: nothing to learn from a phone.
  *
- * `POST /auth/code/login`: the number and the code. One answer, `400 login_code_invalid`, for an
- * unknown number, no open code, an expired one, one with its tries used up and a wrong one. A
- * wrong guess is counted on the code (`LOGIN_CODE_ATTEMPTS`) and in the throttle (progressive
- * delay, as for a password). The right code signs in on this phone and marks the number verified:
- * the phone just proved it receives what the house sends.
+ * `POST /auth/code/login`: the number and the six digits. The throttle gates the guess, the
+ * sender judges it; only `approved` goes on. Then one of two things: the number has an active
+ * account, and this phone signs in (the number is marked verified: it just proved it receives
+ * what the house sends); or no account has it, and the answer is a short-lived, single-use proof
+ * the sign-up must carry (`auth.signup`). No code, no account; no proof, no sign-up.
  */
 
-/** The throttle row: this number from this network, so a stranger slows only themselves. */
-function codeSubject(ctx: AppContext, phone: string, ip: string | undefined): Buffer {
-  return throttleSubject(ctx.env.cedulaHmacKey, "login_code", phone, ipPrefix(ip));
-}
-
-function requirePhone(input: string): string {
-  const phone = normaliseContact("phone", input);
-  if (!phone) throw invalidField("phone");
-  return phone;
-}
-
 export const requestLoginCode: Handler<"auth.codeRequest"> = async ({ body, ctx, now, request }) => {
-  const phone = requirePhone(body.phone);
-  const sender = ctx.loginCodes;
-  if (!sender) throw apiError("login_code_unavailable");
-
-  // the gate and the count, in one statement: asking for codes is slowed like guessing passwords
-  const subject = codeSubject(ctx, phone, request.ip);
-  await beginAttempt(ctx.db, subject, "login_code", now);
-
-  const expiresAt = addMinutes(now, LOGIN_CODE_MINUTES);
-  const found = await findMemberByPhone(ctx.db, phone);
-  if (found && found.member.status === "active") {
-    const code = randomDigits(LOGIN_CODE_LENGTH);
-    const origin = requestOrigin(request);
-    await withMemberLock(ctx.db, found.member.id, async (trx, locked) => {
-      // only the newest code works
-      await trx.updateTable("login_codes").set({ cancelled_at: now }).where("member_id", "=", locked.id).where("used_at", "is", null).where("cancelled_at", "is", null).execute();
-      const row = await trx
-        .insertInto("login_codes")
-        .values({
-          member_id: locked.id,
-          contact_id: found.contact.id,
-          code_hash: loginCodeHash({ passwordPepper: ctx.env.passwordPepper }, code),
-          channel: sender.channel,
-          created_at: now,
-          expires_at: expiresAt,
-          ip_prefix: origin.ipPrefix,
-        })
-        .returning("id")
-        .executeTakeFirstOrThrow();
-      await audit(trx, {
-        action: "member.login_code_sent",
-        actor: { type: "member", id: null },
-        target: { type: "member", id: locked.id },
-        ...origin,
-        // which code row and how it travelled; never the number, never the code
-        details: { loginCodeId: row.id, channel: sender.channel, expiresAt: expiresAt.toISOString() },
-        at: now,
-      });
-    });
-    // after the commit: a code whose hash is not stored is never sent
-    try {
-      await sender.send({ to: phone, code, expiresAt });
-    } catch (error) {
-      request.log.warn({ err: error, channel: sender.channel }, "login code not sent");
-    }
+  if (!ctx.otp) throw apiError("login_code_unavailable");
+  // the human check, before anything is counted or sent; without the keys there is none
+  if (ctx.turnstile) {
+    const token = body.turnstileToken;
+    if (!token || !(await ctx.turnstile.verify({ token, ip: request.ip }))) throw apiError("captcha_failed");
   }
-
-  return { sentTo: maskContact("phone", phone), channel: sender.channel, expiresAt: expiresAt.toISOString() };
+  const phone = readPhone(ctx, body.phone, body.country);
+  // the account behind the number, if any: only so the audit row names it; the answer does not change
+  const found = await findMemberByPhone(ctx.db, phone.e164);
+  const sent = await sendCode(ctx, {
+    phone,
+    purpose: "login",
+    memberId: found?.member.id ?? null,
+    locale: body.locale ?? "es",
+    ip: request.ip,
+    requestId: request.id,
+    now,
+    log: request.log,
+  });
+  return {
+    phone: phone.e164,
+    sentTo: maskContact("phone", phone.e164),
+    channel: sent.receipt.channel,
+    expiresAt: sent.expiresAt.toISOString(),
+    resendAfter: sent.resendAfter,
+  };
 };
 
-type Outcome = { ok: false } | { ok: true; suspended: boolean };
-
 export const loginWithCode: Handler<"auth.codeLogin"> = async ({ body, ctx, now, request, reply }) => {
-  const phone = requirePhone(body.phone);
-  const subject = codeSubject(ctx, phone, request.ip);
-  await beginAttempt(ctx.db, subject, "login_code", now);
-
-  const found = await findMemberByPhone(ctx.db, phone);
-  let outcome: Outcome = { ok: false };
-  if (found) {
-    const typed = loginCodeHash({ passwordPepper: ctx.env.passwordPepper }, body.code);
-    outcome = await withMemberLock(ctx.db, found.member.id, async (trx, locked): Promise<Outcome> => {
-      const open = await trx
-        .selectFrom("login_codes")
-        .selectAll()
-        .where("member_id", "=", locked.id)
-        .where("used_at", "is", null)
-        .where("cancelled_at", "is", null)
-        .forUpdate()
-        .executeTakeFirst();
-      if (!open || open.expires_at <= now || open.attempts >= LOGIN_CODE_ATTEMPTS) return { ok: false };
-      if (!codesMatch(open.code_hash, typed)) {
-        // the wrong guess is counted on the code and that count must commit: a return, not a throw
-        await trx.updateTable("login_codes").set((eb) => ({ attempts: eb("attempts", "+", 1) })).where("id", "=", open.id).execute();
-        return { ok: false };
-      }
-      await trx.updateTable("login_codes").set({ used_at: now }).where("id", "=", open.id).execute();
-      // the number received the code: it is verified from now on
-      await trx.updateTable("member_contacts").set({ verified_at: now }).where("id", "=", open.contact_id).where("verified_at", "is", null).execute();
-      const suspended = locked.status !== "active";
-      if (suspended) return { ok: true, suspended };
-      const sessionId = await signInOnThisPhone(trx, request, reply, locked.id, now);
-      await audit(trx, {
-        action: "member.login",
-        actor: { type: "member", id: locked.id },
-        target: { type: "session", id: sessionId },
-        ...requestOrigin(request),
-        details: { method: "code", loginCodeId: open.id },
-        at: now,
-      });
-      return { ok: true, suspended };
-    });
+  const phone = readPhone(ctx, body.phone, body.country);
+  const origin = requestOrigin(request);
+  try {
+    await checkCode(ctx, { phone, code: body.code, ip: request.ip, now });
+  } catch (error) {
+    // every refused sign-in leaves its line; the number is never written
+    await withTransaction(ctx.db, (trx) => audit(trx, { action: "member.login_failed", actor: { type: "member", id: null }, ...origin, details: { method: "code" }, at: now }));
+    throw error;
   }
 
-  if (!outcome.ok) {
-    // every refused sign-in leaves its line, account or not; the number is never written
-    await withTransaction(ctx.db, (trx) =>
-      audit(trx, {
-        action: "member.login_failed",
-        actor: { type: "member", id: null },
-        ...(found ? { target: { type: "member", id: found.member.id } as const } : {}),
-        ...requestOrigin(request),
-        details: { method: "code" },
-        at: now,
-      }),
-    );
-    throw apiError("login_code_invalid");
+  const found = await findMemberByPhone(ctx.db, phone.e164);
+  if (!found) {
+    // no account has this number: the phone proved itself, the sign-up may go on
+    const proof = await issuePhoneProof(ctx, ctx.db, { phone, ip: request.ip, now });
+    return { outcome: "new_phone", phone: phone.e164, phoneProof: proof.token, expiresAt: proof.expiresAt.toISOString() };
   }
-  await clearThrottle(ctx.db, subject);
+
+  const outcome = await withMemberLock(ctx.db, found.member.id, async (trx, locked) => {
+    // the number received the code: it is verified from now on
+    await trx.updateTable("member_contacts").set({ verified_at: now }).where("id", "=", found.contact.id).where("verified_at", "is", null).execute();
+    await audit(trx, { action: "member.phone_verified", actor: { type: "member", id: locked.id }, target: { type: "member", id: locked.id }, ...origin, details: { contactId: found.contact.id, via: "login" }, at: now });
+    if (locked.status !== "active") return { suspended: true as const };
+    const sessionId = await signInOnThisPhone(trx, request, reply, locked.id, now);
+    await audit(trx, { action: "member.login", actor: { type: "member", id: locked.id }, target: { type: "session", id: sessionId }, ...origin, details: { method: "code" }, at: now });
+    return { suspended: false as const };
+  });
   if (outcome.suspended) throw apiError("account_suspended");
-  return { member: await memberViewNow(ctx, found!.member.id, now) };
+  return { outcome: "signed_in", member: await memberViewNow(ctx, found.member.id, now) };
 };

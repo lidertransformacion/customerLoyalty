@@ -21,7 +21,6 @@ export type CounterAction =
   | "reverse"
   | "purchase"
   | "idSeen"
-  | "reset"
   | "today";
 
 export type RefusalContext = {
@@ -110,16 +109,9 @@ export function refusalText(action: CounterAction, error: Failure, context: Refu
       return text.alreadyClaimed;
     case "self_redemption_blocked":
       if (action === "idSeen") return text.selfIdSeen;
-      if (action === "reset") return text.selfReset;
       return text.selfRedemption;
     case "self_accrual_blocked":
       return text.selfPurchase;
-    case "reset_limit": {
-      const reopens = typeof error.retryAfter === "number" && error.retryAfter > 0 && typeof context.now === "number" ? reopensAt(context.now, error.retryAfter) : null;
-      if (error.details.limit === "member_cooldown") return text.resetMemberCooldown(reopens);
-      if (error.details.limit === "staff_daily") return text.resetStaffDaily(reopens);
-      return text.resetLimit;
-    }
     case "receipt_format_invalid":
       return error.fields.receiptRef === "cedula" ? barra.purchase.problems.receiptCedula : barra.purchase.problems.receiptInvalid;
     case "receipt_already_registered":

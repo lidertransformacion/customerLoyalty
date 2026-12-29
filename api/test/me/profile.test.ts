@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { MemberExport, MemberSessionResponse, TasteAnswersResponse } from "@/src/contract/api";
 
 import { createTestApp, type TestApp } from "../helpers/app";
-import { grantConsent, makeHeldRedemption, makeMember, makePilotStore, makePolicy, makePurchase, memberClient, setFlag } from "../helpers/factories";
+import { grantConsent, makeContact, makeHeldRedemption, makeMember, makePilotStore, makePolicy, makePurchase, memberClient, setFlag } from "../helpers/factories";
 
 let t: TestApp;
 
@@ -332,7 +332,7 @@ describe("GET /me/export", () => {
     await grantConsent(t, member.row.id, "terms");
     await browser.put("/me/consents/personalisation", { granted: true });
     await browser.put("/me/taste-answers", { answers: [{ question: "pairing", answer: "savoury" }] });
-    await browser.post("/me/contacts", { kind: "phone", value: "+573009876543" });
+    await makeContact(t, member.row.id, { kind: "phone", value: "+573009876543" });
     await browser.post("/me/contacts", { kind: "email", value: "camila.privada@example.com" });
     const purchase = await makePurchase(t, member.row.id, { amountCop: 42_000 });
     const hold = await makeHeldRedemption(t, member.row.id, { rewardId: "invite" });

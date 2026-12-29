@@ -544,7 +544,36 @@ export type ConfigResponse = {
   signup: { open: boolean; inviteRequired: boolean };
   /** Schema 18: an order can be paid with a card from the phone (`payments` flag on AND a provider configured). */
   cardPayments: boolean;
+  /** 29-Dec: how the door by phone works on this server (the countries it sends codes to, the human check). */
+  otp: OtpConfig;
   serverTime: IsoDateTime;
+};
+
+/**
+ * 29-Dec (Twilio Verify). The only door for a member is a code sent to their mobile:
+ * `auth.codeRequest` sends it, `auth.codeLogin` checks it and either signs in (the number has an
+ * account) or hands back a short-lived proof the sign-up must carry (`SignupRequest.phoneProof`).
+ */
+export type OtpConfig = {
+  /** Where codes are sent (`OTP_ALLOWED_COUNTRIES`), in the order the selector shows them. Each with its dialling code. */
+  countries: OtpCountry[];
+  /** The country the selector starts on. Always one of `countries`. */
+  defaultCountry: string;
+  /** Seconds before the same number may ask again (`OTP_RESEND_SECONDS`). */
+  resendSeconds: number;
+  /** Minutes a code and a phone proof live. */
+  codeMinutes: number;
+  /** Cloudflare Turnstile's site key when the human check is on, else null. The app then sends `turnstileToken` with every request for a code. */
+  turnstileSiteKey: string | null;
+  /** False while the server has no sender: the app says so instead of asking for a number. */
+  available: boolean;
+};
+
+export type OtpCountry = {
+  /** ISO 3166-1 alpha-2 (`CO`). */
+  code: string;
+  /** The dialling code without the plus (`57`). */
+  dial: string;
 };
 
 /* ------------------------------------------------------------------ */
@@ -562,15 +591,17 @@ export type SignupRequest = {
   /** First name and surname together, as typed («Laura Gómez»). */
   name: string;
   /**
-   * The door of the account since 21-Dec (Felipe): a Colombian mobile (`3001234567` or
-   * `+573001234567`). With it, no cedula and no password are asked; signing in on another phone is
-   * by a code sent to this number (`auth.codeRequest`). One live account per number.
+   * The door of the account (21-Dec, Felipe; the only one since 29-Dec): the member's mobile in
+   * E.164 (`+573001234567`), exactly as `LoginCodeResponse.phone` gave it back. No cedula and no
+   * password: the cedula comes later, at the counter, for the higher levels. One live account per number.
    */
-  phone?: string;
-  /** Digits; dots, spaces and dashes are tolerated and stripped. Optional since 21-Dec: the cedula comes later, for the higher levels. */
-  cedula?: string;
-  /** Optional since 21-Dec. Without a phone, the cedula and a password are both required (the old door). */
-  password?: string;
+  phone: string;
+  /**
+   * 29-Dec: the proof that this phone just received a code: `LoginWithCodeResponse.phoneProof` of
+   * the `new_phone` outcome. Ten minutes, one use, bound to the number. Without it, or with somebody
+   * else's, `403 phone_proof_invalid`; the app sends the person back to ask for a code.
+   */
+  phoneProof: string;
   /** Required while the `invite_required` flag is on. Case-insensitive. */
   inviteCode?: string;
   /** `config.policy.version`, as shown to the member. */
@@ -582,30 +613,52 @@ export type SignupRequest = {
 
 export type MemberSessionResponse = { member: MemberView };
 
-export type LoginRequest = { cedula: string; password: string };
-
-/** `POST /auth/code`: a sign-in code to the phone of an account. The answer is the same whether or not the number has one. */
-export type LoginCodeRequest = { phone: string };
+/**
+ * `POST /auth/code` (29-Dec): a sign-in code to a mobile, whether or not it has an account yet.
+ * The server reads the number with the country (`libphonenumber`), refuses a country the house
+ * does not send to, counts the request against the number, the network and the house's daily cap,
+ * and asks Twilio Verify to send the code. Nothing in the answer says whether the number has an account.
+ */
+export type LoginCodeRequest = {
+  /** As typed, national or international (`300 123 4567`, `+57 300 1234567`). */
+  phone: string;
+  /** ISO 3166-1 alpha-2 of the selector (`CO`). Used when the number has no `+`; defaults to `OtpConfig.defaultCountry`. */
+  country?: string;
+  /** The language of the app, so the text of the code is in it. */
+  locale?: Locale;
+  /** Cloudflare Turnstile's token, required while `OtpConfig.turnstileSiteKey` is set. */
+  turnstileToken?: string;
+};
 
 export type LoginCodeResponse = {
+  /** The number as the server keeps it (E.164). The app sends this one back with the code and with the sign-up. */
+  phone: string;
   /** `•••• 4567`. */
   sentTo: string;
   /** How the code travelled. `log`: the development sender, which only writes it to the server's log. */
   channel: LoginCodeChannel;
   expiresAt: IsoDateTime;
+  /** Seconds before the same number may ask again. */
+  resendAfter: number;
 };
 
 export type LoginCodeChannel = "sms" | "whatsapp" | "log";
 
-/** `POST /auth/code/login`: the phone and the code it received. Signs in on this phone and marks the number verified. */
-export type LoginWithCodeRequest = { phone: string; code: string };
+/** `POST /auth/code/login`: the phone (as `LoginCodeResponse.phone`) and the six digits it received. */
+export type LoginWithCodeRequest = { phone: string; code: string; country?: string };
 
-export type PasswordResetConsumeRequest = {
-  cedula: string;
-  /** The 8-character code the lead read out at the counter. */
-  code: string;
-  newPassword: string;
-};
+/**
+ * The right code either opens the account behind the number (`signed_in`: the session cookie is
+ * set and the number is marked verified) or, when no account has that number, hands back the
+ * proof the sign-up needs (`new_phone`). A wrong code is `400 login_code_invalid`; an expired or
+ * used one `410 login_code_expired`. Neither opens anything.
+ */
+export type LoginWithCodeResponse =
+  | { outcome: "signed_in"; member: MemberView }
+  | { outcome: "new_phone"; phone: string; phoneProof: string; expiresAt: IsoDateTime };
+
+/** `POST /me/contacts/phone/code` (29-Dec): a code to a NEW mobile the signed-in member wants on their account. */
+export type PhoneCodeRequest = { phone: string; country?: string; locale?: Locale };
 
 /* ------------------------------------------------------------------ */
 /* Member                                                              */
@@ -615,13 +668,26 @@ export type UpdateMeRequest = { name?: string; homeStoreId?: string | null; loca
 
 export type SetConsentRequest = { granted: boolean };
 
-export type ChangePasswordRequest = { currentPassword: string; newPassword: string };
+/** `POST /me/reauth/code` (29-Dec): a code to the mobile already on file. The body names only the language. */
+export type ReauthCodeRequest = { locale?: Locale };
 
-export type AddContactRequest = {
-  kind: ContactKind;
-  /** Phone in E.164 (`+573001234567`) or an email address. Replaces the previous one of that kind. */
-  value: string;
-};
+/** `POST /me/reauth` (29-Dec): the six digits sent to the mobile on file. Right: the session is fresh again (`PHONE_CHANGE_FRESH_MINUTES`). */
+export type ReauthRequest = { code: string };
+
+/**
+ * `POST /me/contacts`. An email is stored as typed (lower case), unverified. A phone (29-Dec) is
+ * the door of the account, so it is stored only with the code it just received
+ * (`me.phoneCodeRequest` first): the number arrives verified or not at all.
+ */
+export type AddContactRequest =
+  | { kind: "email"; value: string }
+  | {
+      kind: "phone";
+      /** E.164, as `LoginCodeResponse.phone` gave it back. */
+      value: string;
+      /** The six digits sent to that number. */
+      code: string;
+    };
 
 export type AddContactResponse = { contact: ContactView; member: MemberView };
 
@@ -1583,22 +1649,6 @@ export type ConsumeRedemptionRequest = { memberRef: string; redemptionId: Uuid }
 
 export type ConsumeRedemptionResponse = { redemption: RedemptionView; member: CounterMemberView };
 
-/** All three must be true: the lead ticks them with the document in hand. */
-export type ResetChecks = {
-  originalDocument: boolean;
-  photoMatches: boolean;
-  nameMatches: boolean;
-};
-
-export type CounterPasswordResetRequest = { cedula: string; checks: ResetChecks };
-
-export type CounterPasswordResetResponse = {
-  /** Eight characters, single use. The member types it with their cedula and a new password. Never a password. */
-  code: string;
-  expiresAt: IsoDateTime;
-  memberFirstName: string;
-};
-
 /** `mine` (default): what this staff member registered. `store`: the whole store (lead and admin). */
 export type CounterTodayQuery = { scope?: "mine" | "store" };
 
@@ -1879,10 +1929,15 @@ export const AUDIT_ACTIONS = [
   "member.login_failed",
   /** 21-Dec: a sign-in code was issued for the member's phone (never the number, never the code). */
   "member.login_code_sent",
+  /** 29-Dec: a phone proved it receives the house's codes (a sign-in, a sign-up, a change of number). Never the number. */
+  "member.phone_verified",
   "member.logout",
   "member.password_changed",
+  /** Until 29-Dec: the counter's reset codes. History only; nothing writes these any more. */
   "member.password_reset_issued",
   "member.password_reset_consumed",
+  /** 29-Dec: a code to the mobile on file re-confirmed a session (`POST /me/reauth`). Never the number. */
+  "member.reauthenticated",
   "member.sessions_revoked",
   "member.id_seen",
   "member.profile_updated",
@@ -2308,7 +2363,6 @@ export type StaffOpsRow = {
   typedSearches: number;
   searchesWithoutFollowUp: number;
   idSeen: number;
-  passwordResets: number;
   flags: StaffOpsFlag[];
 };
 
@@ -2872,7 +2926,7 @@ export const ROUTES = {
   "config.get": { method: "GET", path: "/config", module: "core", access: "public", status: 200 },
 
   /* ---------- auth (member) ---------- */
-  /** Anyone with a valid invite code. Creates the account, the consent rows, the welcome and the session. */
+  /** Anyone holding a phone proof (`auth.codeLogin`, `new_phone`) and, while required, an invite code. Creates the account, the consent rows, the welcome and the session. */
   "auth.signup": {
     method: "POST",
     path: "/auth/signup",
@@ -2881,16 +2935,7 @@ export const ROUTES = {
     status: 201,
     flag: "signup_open",
   },
-  /** Anyone. Cedula and password; the answer is the same for an unknown cedula and a wrong password. */
-  "auth.login": {
-    method: "POST",
-    path: "/auth/login",
-    module: "auth",
-    access: "public",
-    status: 200,
-    duringMaintenance: true,
-  },
-  /** Anyone. Sends a sign-in code to the phone of an account; the same answer for an unknown number. `503 login_code_unavailable` without a sender. */
+  /** Anyone. Sends a sign-in code to a mobile (Twilio Verify); the same answer whether or not the number has an account. `503 login_code_unavailable` without a sender. */
   "auth.codeRequest": {
     method: "POST",
     path: "/auth/code",
@@ -2899,7 +2944,7 @@ export const ROUTES = {
     status: 200,
     duringMaintenance: true,
   },
-  /** Anyone holding a code sent to their phone. Signs in on this phone; one answer for every wrong code. */
+  /** Anyone holding a code sent to their phone. Signs in on this phone, or hands back the proof a sign-up needs. */
   "auth.codeLogin": {
     method: "POST",
     path: "/auth/code/login",
@@ -2917,14 +2962,6 @@ export const ROUTES = {
     status: 204,
     duringMaintenance: true,
   },
-  /** Anyone holding a reset code issued at the counter. Sets the password, closes every other session, signs in. */
-  "auth.passwordResetConsume": {
-    method: "POST",
-    path: "/auth/password-reset/consume",
-    module: "auth",
-    access: "public",
-    status: 200,
-  },
 
   /* ---------- member ---------- */
   /** The signed-in member. Cheap: polled while the counter sheet is open. */
@@ -2933,9 +2970,13 @@ export const ROUTES = {
   "me.update": { method: "PATCH", path: "/me", module: "me", access: "member", status: 200 },
   /** The signed-in member. Grants or withdraws one optional purpose; appends a consent row. */
   "me.setConsent": { method: "PUT", path: "/me/consents/:purpose", module: "me", access: "member", status: 200 },
-  /** The signed-in member, with their current password. Closes their other sessions. */
-  "me.changePassword": { method: "POST", path: "/me/password", module: "me", access: "member", status: 204 },
-  /** The signed-in member. Stores a phone or an email, unverified, to help recover the account later. */
+  /** The signed-in member. Sends a code to the mobile already on file (29-Dec), to re-confirm the session before changing it. Same limits as `auth.codeRequest`. */
+  "me.reauthCodeRequest": { method: "POST", path: "/me/reauth/code", module: "me", access: "member", status: 200 },
+  /** The signed-in member types that code: the session counts as fresh for `PHONE_CHANGE_FRESH_MINUTES`. */
+  "me.reauth": { method: "POST", path: "/me/reauth", module: "me", access: "member", status: 204 },
+  /** The signed-in member. Sends a code to a new mobile for their account (29-Dec). Same limits as `auth.codeRequest`, no human check: the session is one. Needs a fresh session (`403 reauth_required`). */
+  "me.phoneCodeRequest": { method: "POST", path: "/me/contacts/phone/code", module: "me", access: "member", status: 200 },
+  /** The signed-in member. Stores an email (unverified) or a phone with the code it just received (verified). */
   "me.addContact": { method: "POST", path: "/me/contacts", module: "me", access: "member", status: 201 },
   /** The signed-in member, their own contact only. */
   "me.removeContact": { method: "DELETE", path: "/me/contacts/:id", module: "me", access: "member", status: 204 },
@@ -3171,17 +3212,6 @@ export const ROUTES = {
     status: 200,
     flag: "redeem",
   },
-  /** Lead or admin only, with the document in hand. Issues a single-use code; never a password. */
-  "counter.passwordReset": {
-    method: "POST",
-    path: "/counter/password-resets",
-    module: "counter",
-    access: "staff",
-    roles: LEADS,
-    store: true,
-    status: 201,
-  },
-  /** Cashier: their own entries today. Lead and admin: the store's, with `?scope=store`. */
   "counter.today": {
     method: "GET",
     path: "/counter/today",
@@ -3654,16 +3684,9 @@ export interface Endpoints {
   "config.get": { params: None; query: None; body: None; response: ConfigResponse };
 
   "auth.signup": { params: None; query: None; body: SignupRequest; response: MemberSessionResponse };
-  "auth.login": { params: None; query: None; body: LoginRequest; response: MemberSessionResponse };
   "auth.codeRequest": { params: None; query: None; body: LoginCodeRequest; response: LoginCodeResponse };
-  "auth.codeLogin": { params: None; query: None; body: LoginWithCodeRequest; response: MemberSessionResponse };
+  "auth.codeLogin": { params: None; query: None; body: LoginWithCodeRequest; response: LoginWithCodeResponse };
   "auth.logout": { params: None; query: None; body: None; response: None };
-  "auth.passwordResetConsume": {
-    params: None;
-    query: None;
-    body: PasswordResetConsumeRequest;
-    response: MemberSessionResponse;
-  };
 
   "me.get": { params: None; query: None; body: None; response: MemberSessionResponse };
   "me.update": { params: None; query: None; body: UpdateMeRequest; response: MemberSessionResponse };
@@ -3674,7 +3697,9 @@ export interface Endpoints {
     body: SetConsentRequest;
     response: MemberSessionResponse;
   };
-  "me.changePassword": { params: None; query: None; body: ChangePasswordRequest; response: None };
+  "me.reauthCodeRequest": { params: None; query: None; body: ReauthCodeRequest; response: LoginCodeResponse };
+  "me.reauth": { params: None; query: None; body: ReauthRequest; response: None };
+  "me.phoneCodeRequest": { params: None; query: None; body: PhoneCodeRequest; response: LoginCodeResponse };
   "me.addContact": { params: None; query: None; body: AddContactRequest; response: AddContactResponse };
   "me.removeContact": { params: IdParam; query: None; body: None; response: None };
   "me.counterToken": { params: None; query: None; body: None; response: CounterTokenResponse };
@@ -3736,12 +3761,6 @@ export interface Endpoints {
     query: None;
     body: ConsumeRedemptionRequest;
     response: ConsumeRedemptionResponse;
-  };
-  "counter.passwordReset": {
-    params: None;
-    query: None;
-    body: CounterPasswordResetRequest;
-    response: CounterPasswordResetResponse;
   };
   "counter.today": { params: None; query: CounterTodayQuery; body: None; response: CounterTodayResponse };
   "counter.search": { params: None; query: None; body: CounterSearchRequest; response: CounterSearchResponse };
