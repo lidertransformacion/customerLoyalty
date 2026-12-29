@@ -729,6 +729,7 @@ export const manage = {
       "member.login_failed": "Intento de entrada fallido",
       "member.login_code_sent": "Se le envió un código para entrar con el celular",
       "member.phone_verified": "Verificó su celular con el código",
+      "member.email_verified": "Verificó su correo con el código",
       "member.logout": "Salió de la app",
       "member.password_changed": "Cambió su contraseña",
       "member.password_reset_issued": "Código para cambiar contraseña",

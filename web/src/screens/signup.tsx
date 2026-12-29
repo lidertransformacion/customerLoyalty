@@ -56,9 +56,10 @@ export function SignupScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const [sending, setSending] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
+  // an account is only ever created with a mobile: the email door (29-Dec) belongs to `/login`
   const door = usePhoneCode<LoginWithCodeResponse>({
-    request: (phone, country, turnstileToken) => requestCode(phone, { country, ...(turnstileToken ? { turnstileToken } : {}) }),
-    verify: (phone, code, country) => signInWithCode(phone, code, { country }),
+    request: (target, turnstileToken) => requestCode(target, turnstileToken ? { turnstileToken } : {}),
+    verify: (target, code) => signInWithCode(target, code),
     humanCheck: true,
   });
 
@@ -93,6 +94,8 @@ export function SignupScreen() {
       navigate(target, { replace: true });
       return;
     }
+    // this door only takes the mobile, so the answer is the proof the form needs
+    if (answer.outcome !== "new_phone") return;
     setProof(answer);
     setErrors({});
   };
@@ -244,7 +247,7 @@ export function SignupScreen() {
                   <div style={{ marginTop: 6 }}>
                     <div className="kicker">{copy.auth.optionalTitle}</div>
                     <Check label={copy.auth.personalisation} checked={form.personalisation} onChange={(value) => set("personalisation", value)} testId="consent-personalisation" />
-                    <Check label={copy.legal.whatsapp} checked={form.whatsapp} onChange={(value) => set("whatsapp", value)} testId="consent-whatsapp" />
+                    {/* WhatsApp invitations are off for now (Santiago, 29-Dec): the purpose stays in the contract, the box is not offered */}
                     <Check label={copy.legal.marketing} checked={form.email} onChange={(value) => set("email", value)} testId="consent-email" />
                     <Check label={copy.legal.sms} checked={form.sms} onChange={(value) => set("sms", value)} testId="consent-sms" />
                     <div style={{ fontSize: 13, color: "var(--smoke)", lineHeight: 1.4, marginTop: 4 }}>{copy.legal.permissionsNote}</div>

@@ -4,6 +4,7 @@ import {
   COUNTER_TOKEN_PREFIX,
   ROUTES,
   type AddContactResponse,
+  type LoginCodeResponse,
   type LoginWithCodeResponse,
   type AdjustCerezasResponse,
   type AdminMemberProfile,
@@ -159,7 +160,7 @@ async function codeAtTheDoor(browser: TestClient, step: string): Promise<LoginWi
 
 beforeAll(async () => {
   otp = fakeOtp();
-  t = await createTestApp({ otp });
+  t = await createTestApp({ otp, env: { LOGIN_CODE_EMAIL: "on" } });
   // The day starts at ten in the morning in Bogotá, tomorrow by the wall clock: far from midnight,
   // so "the same business day" and "the next one" mean what the steps say whenever the suite runs.
   const tomorrow = businessDate(new Date(Date.now() + 24 * HOUR));
@@ -360,9 +361,10 @@ describe("a guest becomes a member", () => {
     refused(await phone.post("/me/redemptions", { rewardId: "bagPaz" }, { idempotencyKey: true }), 403, "verification_required", "level 0");
   });
 
-  it("adds an email so the house can write; the phone is the door and cannot be removed", async () => {
-    const added = ok(await phone.post<AddContactResponse>("/me/contacts", { kind: "email", value: "Laura.Gomez@example.com" }), 201, "contact");
-    expect(added.contact).toMatchObject({ kind: "email", masked: "l•••@example.com", verified: false });
+  it("adds an email with the code sent to it; the phone is the door and cannot be removed", async () => {
+    const asked = ok(await phone.post<LoginCodeResponse>("/me/contacts/email/code", { email: "Laura.Gomez@example.com" }), 200, "email code");
+    const added = ok(await phone.post<AddContactResponse>("/me/contacts", { kind: "email", value: asked.email!, code: otp.codeFor(asked.email!) }), 201, "contact");
+    expect(added.contact).toMatchObject({ kind: "email", masked: "l•••@example.com", verified: true });
     const door = added.member.contacts.find((contact) => contact.kind === "phone");
     refused(await phone.delete(`/me/contacts/${door?.id}`), 403, "forbidden", "removing the door");
   });

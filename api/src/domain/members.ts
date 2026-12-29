@@ -76,6 +76,25 @@ export async function findMemberByPhone(db: Queryable, phone: string): Promise<{
   return member ? { member, contact: { id: contact.id } } : null;
 }
 
+/**
+ * 29-Dec (0022): the live account whose live, VERIFIED email is this one (lower case), with that
+ * contact, or null. One at most: `member_contacts_email_identity`. The door of a sign-in by a
+ * code to the email; an unverified email never opens it.
+ */
+export async function findMemberByVerifiedEmail(db: Queryable, email: string): Promise<{ member: MemberRow; contact: { id: string } } | null> {
+  const contact = await db
+    .selectFrom("member_contacts")
+    .select(["id", "member_id"])
+    .where("kind", "=", "email")
+    .where("value", "=", email)
+    .where("removed_at", "is", null)
+    .where("verified_at", "is not", null)
+    .executeTakeFirst();
+  if (!contact) return null;
+  const member = await findMemberById(db, contact.member_id);
+  return member ? { member, contact: { id: contact.id } } : null;
+}
+
 /* ------------------------------------------------------------------ */
 /* 0002: finding a member by name or by email                          */
 /* ------------------------------------------------------------------ */

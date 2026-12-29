@@ -239,12 +239,17 @@ export interface LoginCodesTable {
   ip_prefix: string | null;
 }
 
-/** 0019: a request for a sign-in code (Twilio Verify). The number as a keyed hash and its last four digits; counted, never deleted. */
+/**
+ * 0019: a request for a sign-in code (Twilio Verify); 0022: to a mobile or to an email. The address
+ * as a keyed hash (`contactHmac`), the mobile's last four digits and country (null for an email);
+ * counted, never deleted.
+ */
 export interface OtpRequestsTable {
   id: Generated<string>;
-  phone_hmac: Buffer;
-  phone_last4: string;
-  country: string;
+  kind: Generated<ContactKind>;
+  contact_hmac: Buffer;
+  contact_last4: string | null;
+  country: string | null;
   purpose: OtpPurpose;
   channel: LoginCodeChannel;
   member_id: string | null;

@@ -18,7 +18,7 @@ import { SEALS_PER_COLLECTION, sealCollection } from "../core/seals";
 import { useCopy, useLocale } from "../i18n";
 import { LivingPhoto } from "../motion/living-photo";
 import { useAccount } from "../state/account";
-import { useFlag } from "../state/config";
+import { useConfig, useFlag } from "../state/config";
 import { useFeedback } from "../state/feedback";
 import { usePresence } from "../state/presence";
 import { useTastePrompt } from "../state/taste-prompt";
@@ -179,7 +179,9 @@ export function Home() {
     setWelcomeDone(true);
     if (then) navigate(then);
   };
-  const contactDue = justJoined && !!account?.nudges.includes("add_contact");
+  // the email is offered only while the house opens that door (29-Dec: closed until Libertario has its own domain)
+  const { otp } = useConfig();
+  const contactDue = justJoined && otp.emailDoor && !!account?.nudges.includes("add_contact");
   const contactOpen = contactDue && greeted && !welcomeDue && !presence.promptDue;
   const courtesyLive = presence.live && !!presence.courtesy;
   const campaignCard = offered && offered.surface === "home_card" && !courtesyLive ? offered : null;

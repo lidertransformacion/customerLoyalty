@@ -12,11 +12,12 @@ export function createLogOtpProvider(log: { info: (object: object, message: stri
   const open = new Map<string, { code: string; expiresAt: number; attempts: number }>();
   return {
     channel: "log",
-    async start({ to }) {
+    async start({ to, kind }) {
       const code = randomDigits(LOGIN_CODE_LENGTH);
       open.set(to, { code, expiresAt: now().getTime() + LOGIN_CODE_MINUTES * 60_000, attempts: 0 });
       // `digits`, not `code`: the logger blanks every key called `code`, and this line exists to be read
-      log.info({ loginCode: { to: `•••• ${to.slice(-4)}`, digits: code, minutes: LOGIN_CODE_MINUTES } }, "login code (development sender)");
+      const masked = kind === "email" ? `${to[0]}•••${to.slice(to.lastIndexOf("@"))}` : `•••• ${to.slice(-4)}`;
+      log.info({ loginCode: { to: masked, kind, digits: code, minutes: LOGIN_CODE_MINUTES } }, "login code (development sender)");
       return { sid: null, channel: "log" };
     },
     async check({ to, code }) {

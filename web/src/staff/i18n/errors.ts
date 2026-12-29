@@ -35,6 +35,7 @@ export const errors = {
     member_not_found: "No hay ninguna cuenta con esa cédula. Revisa el número o invita al cliente a registrarse.",
     cedula_taken: "Esa cédula ya tiene cuenta.",
     phone_taken: "Ese celular ya tiene cuenta.",
+    email_taken: "Ese correo ya está verificado en otra cuenta.",
     login_code_invalid: "Ese código no sirve o ya venció.",
     login_code_unavailable: "No hay cómo enviar códigos por ahora.",
     login_code_expired: "Ese código ya venció o ya se usó.",

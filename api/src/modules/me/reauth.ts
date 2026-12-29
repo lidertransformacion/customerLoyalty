@@ -1,13 +1,12 @@
 import { PHONE_CHANGE_FRESH_MINUTES } from "@/src/data/rules";
 
-import { maskContact } from "../../domain/views";
 import { requestOrigin, type AuthedMember } from "../../http/auth";
 import type { AppContext } from "../../http/context";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
 import { apiError } from "../../lib/errors";
 import { parsePhone, type ParsedPhone } from "../../lib/phone";
-import { checkCode, sendCode } from "../../otp/service";
+import { checkCode, sendCode, sentView } from "../../otp/service";
 
 /**
  * Proving the session is held by the owner of the phone (29-Dec). The door is the mobile, so
@@ -42,14 +41,14 @@ export async function assertFreshSession(ctx: AppContext, member: Pick<AuthedMem
 /** `POST /me/reauth/code`: a code to the mobile on file. Same counts as at the door; no human check (the session is one). */
 export const requestReauthCode: Handler<"me.reauthCodeRequest"> = async ({ member, body, ctx, now, request }) => {
   const phone = await phoneOnFile(ctx, member.id);
-  const sent = await sendCode(ctx, { phone, purpose: "reauth", memberId: member.id, locale: body.locale ?? member.row.locale, ip: request.ip, requestId: request.id, now, log: request.log });
-  return { phone: phone.e164, sentTo: maskContact("phone", phone.e164), channel: sent.receipt.channel, expiresAt: sent.expiresAt.toISOString(), resendAfter: sent.resendAfter };
+  const sent = await sendCode(ctx, { target: { kind: "phone", phone }, purpose: "reauth", memberId: member.id, locale: body.locale ?? member.row.locale, ip: request.ip, requestId: request.id, now, log: request.log });
+  return sentView(sent);
 };
 
 /** `POST /me/reauth`: the code typed. Right: this session is fresh again. Wrong: nothing changes (`400 login_code_invalid`, slowed). */
 export const reauthenticate: Handler<"me.reauth"> = async ({ member, body, ctx, now, request }) => {
   const phone = await phoneOnFile(ctx, member.id);
-  await checkCode(ctx, { phone, code: body.code, ip: request.ip, now });
+  await checkCode(ctx, { target: { kind: "phone", phone }, code: body.code, ip: request.ip, now });
   await ctx.db.updateTable("sessions").set({ reauthenticated_at: now }).where("id", "=", member.sessionId).where("revoked_at", "is", null).execute();
   await audit(ctx.db, {
     action: "member.reauthenticated",

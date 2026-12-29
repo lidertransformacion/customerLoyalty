@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 
 import { moduleRoutes } from "../../http/route";
 import { zPageQuery } from "../../lib/validate";
-import { addContact, removeContact, requestPhoneCode } from "./contacts";
+import { addContact, removeContact, requestEmailCode, requestPhoneCode } from "./contacts";
 import { counterToken, home, ledger } from "./home";
 import { reauthenticate, requestReauthCode } from "./reauth";
 import { exportMe, getMe, setConsent, setProfileDetails, setTasteAnswers, updateMe } from "./profile";
@@ -14,6 +14,7 @@ import {
   createRedemptionBody,
   homeQuery,
   idParams,
+  emailCodeRequestBody,
   phoneCodeRequestBody,
   reauthBody,
   reauthCodeRequestBody,
@@ -32,7 +33,7 @@ import {
  * - `profile.ts`: `GET`/`PATCH /me`, the optional consents (a change is a new row, never an
  *   update), the optional details (gender, birth year; `demographics` in the same book), the
  *   taste answers and the export.
- * - `contacts.ts`: an email, stored unverified; a phone (29-Dec) only with the code sent to it
+ * - `contacts.ts`: a phone (29-Dec) or an email (29-Dec, the second door) only with the code sent to it
  *   (`POST /me/contacts/phone/code` first), stored verified. Masked in every view. Changing the
  *   phone needs a fresh session (`reauth.ts`): signed in, or re-confirmed with a code to the
  *   CURRENT number, within `PHONE_CHANGE_FRESH_MINUTES`; otherwise `403 reauth_required`.
@@ -53,6 +54,7 @@ export const meModule: FastifyPluginAsync = async (app) => {
   routes.handle("me.reauthCodeRequest", { body: reauthCodeRequestBody }, requestReauthCode); // POST /me/reauth/code
   routes.handle("me.reauth", { body: reauthBody }, reauthenticate); // POST /me/reauth
   routes.handle("me.phoneCodeRequest", { body: phoneCodeRequestBody }, requestPhoneCode); // POST /me/contacts/phone/code
+  routes.handle("me.emailCodeRequest", { body: emailCodeRequestBody }, requestEmailCode); // POST /me/contacts/email/code
   routes.handle("me.addContact", { body: addContactBody }, addContact); // POST /me/contacts
   routes.handle("me.removeContact", { params: idParams }, removeContact); // DELETE /me/contacts/:id
   routes.handle("me.counterToken", {}, counterToken); // GET /me/counter-token

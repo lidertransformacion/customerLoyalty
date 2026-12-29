@@ -45,6 +45,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   member_not_found: "No member with that cedula.",
   cedula_taken: "That cedula already has an account.",
   phone_taken: "That phone already has an account.",
+  email_taken: "Another account already verified that email.",
   receipt_already_registered: "That receipt was already registered.",
   policy_outdated: "The policy version is not the current one.",
   already_reversed: "The purchase was already reversed.",

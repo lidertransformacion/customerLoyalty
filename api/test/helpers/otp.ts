@@ -11,7 +11,7 @@ import type { TestApp, TestClient } from "./app";
  * network.
  */
 
-export type Sent = { to: string; locale: string; code: string };
+export type Sent = { to: string; kind: "phone" | "email"; locale: string; code: string };
 
 export type FakeOtp = OtpProvider & {
   /** Every code "sent", oldest first. */
@@ -51,7 +51,7 @@ export function fakeOtp(channel: "sms" | "whatsapp" = "sms"): FakeOtp {
       fake.forceCheck = null;
       fake.open.clear();
     },
-    async start({ to, locale }) {
+    async start({ to, kind, locale }) {
       if (fake.failSendWith) {
         const reason = fake.failSendWith;
         fake.failSendWith = null;
@@ -61,9 +61,10 @@ export function fakeOtp(channel: "sms" | "whatsapp" = "sms"): FakeOtp {
       codeCounter += 1;
       const code = fake.nextCode ?? String(100_000 + (codeCounter % 900_000)).padStart(6, "0");
       fake.nextCode = null;
-      fake.sent.push({ to, locale, code });
+      fake.sent.push({ to, kind, locale, code });
       fake.open.set(to, { code, attempts: 0 });
-      return { sid: `VE${"0".repeat(26)}${String(codeCounter).padStart(6, "0")}`, channel };
+      // a code to an email travels by email, whatever the mobile channel is
+      return { sid: `VE${"0".repeat(26)}${String(codeCounter).padStart(6, "0")}`, channel: kind === "email" ? "email" : channel };
     },
     async check({ to, code }) {
       if (fake.forceCheck === "throw") throw new OtpSendError("failed", null, 503);
@@ -109,7 +110,7 @@ export function e164(nationalDigits: string): string {
 export async function passTheDoor(t: TestApp, otp: FakeOtp, browser: TestClient, phone: string, options: { country?: string; turnstileToken?: string } = {}): Promise<LoginWithCodeResponse> {
   const asked = await browser.post<LoginCodeResponse>("/auth/code", { phone, country: options.country ?? "CO", ...(options.turnstileToken ? { turnstileToken: options.turnstileToken } : {}) });
   if (asked.status !== 200) throw new Error(`asking for a code: ${asked.status} ${asked.error?.code ?? ""} ${JSON.stringify(asked.error?.fields ?? asked.error?.details ?? "")}`);
-  const entered = await browser.post<LoginWithCodeResponse>("/auth/code/login", { phone: asked.body.phone, code: otp.codeFor(asked.body.phone) });
+  const entered = await browser.post<LoginWithCodeResponse>("/auth/code/login", { phone: asked.body.phone, code: otp.codeFor(asked.body.phone!) });
   if (entered.status !== 200) throw new Error(`typing the code: ${entered.status} ${entered.error?.code ?? ""}`);
   return entered.body;
 }

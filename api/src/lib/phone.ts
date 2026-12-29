@@ -62,3 +62,10 @@ export function phoneHmac(key: Buffer, e164: string): Buffer {
   const phoneKey = crypto.createHmac("sha256", key).update("phone:v1").digest();
   return crypto.createHmac("sha256", phoneKey).update(e164, "utf8").digest();
 }
+
+/** Keyed hash of an email (29-Dec, 0022), lower case as the contact table keeps it: the same purpose as `phoneHmac`, under its own derived key. */
+export function emailHmac(key: Buffer, email: string): Buffer {
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email !== email.toLowerCase()) throw new Error("emailHmac needs a normalised email");
+  const emailKey = crypto.createHmac("sha256", key).update("email:v1").digest();
+  return crypto.createHmac("sha256", emailKey).update(email, "utf8").digest();
+}

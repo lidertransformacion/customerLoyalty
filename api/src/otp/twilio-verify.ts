@@ -6,8 +6,13 @@ import { OtpSendError, type OtpChannel, type OtpCheckResult, type OtpProvider, t
  * service (`VA…`, `TWILIO_VERIFY_SERVICE_SID`), created once in Twilio's console; this code never
  * creates one. Signed in with an API key (`SK…` + secret), never the account's auth token.
  *
- *   POST /v2/Services/{VA}/Verifications       To, Channel (sms | whatsapp), Locale
+ *   POST /v2/Services/{VA}/Verifications       To, Channel (sms | whatsapp | email), Locale
  *   POST /v2/Services/{VA}/VerificationCheck   To, Code  →  200 { status: approved | pending } | 404 (20404: none open)
+ *
+ * A code to a mobile goes by the channel of `LOGIN_CODE_CHANNEL`; a code to an email (29-Dec) by
+ * `email`, which the Verify service must have configured (Twilio console → Verify → the service →
+ * Email integration, with a SendGrid API key and a template that prints `{{twilio_code}}`); without
+ * it Twilio refuses the send and the app says `otp_failed`.
  *
  * No `RiskCheck` parameter and nothing that turns Twilio's own guards off. No retry: a retried
  * send is a second text and a second charge. Errors carry Twilio's numeric code and the HTTP
@@ -21,7 +26,7 @@ type Answer = { ok: boolean; status: number; data: Record<string, unknown> };
 
 export function createTwilioVerifyProvider(
   config: TwilioVerifyConfig,
-  channel: Exclude<OtpChannel, "log">,
+  channel: Exclude<OtpChannel, "log" | "email">,
   options: { fetch?: typeof fetch; timeoutMs?: number } = {},
 ): OtpProvider {
   const fetchImpl = options.fetch ?? globalThis.fetch;
@@ -58,8 +63,9 @@ export function createTwilioVerifyProvider(
 
   return {
     channel,
-    async start({ to, locale }) {
-      const answer = await post("Verifications", { To: to, Channel: channel, Locale: locale });
+    async start({ to, kind, locale }) {
+      const via: OtpChannel = kind === "email" ? "email" : channel;
+      const answer = await post("Verifications", { To: to, Channel: via, Locale: locale });
       const code = errorCode(answer);
       if (!answer.ok) {
         if (code === 60200) throw new OtpSendError("invalid_number", code, answer.status);
@@ -70,7 +76,7 @@ export function createTwilioVerifyProvider(
       const sid = typeof answer.data.sid === "string" && /^VE[0-9a-f]{32}$/.test(answer.data.sid) ? answer.data.sid : null;
       const status = typeof answer.data.status === "string" ? answer.data.status : "";
       if (status !== "pending") throw new OtpSendError("failed", code, answer.status);
-      return { sid, channel } satisfies OtpStartResult;
+      return { sid, channel: via } satisfies OtpStartResult;
     },
     async check({ to, code }) {
       const answer = await post("VerificationCheck", { To: to, Code: code });

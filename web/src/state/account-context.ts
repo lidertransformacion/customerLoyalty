@@ -9,6 +9,9 @@ import type { CounterReceipt } from "../core/counter-news";
 import type { UsageInput } from "../core/events";
 import type { PhoneProof, SignupForm } from "../core/forms";
 
+/** Where a door's code goes: a mobile with the country of its selector, or an email the account verified. */
+export type CodeTarget = { kind: "phone"; phone: string; country: string } | { kind: "email"; email: string };
+
 /**
  * What the screens can read and ask of the account. Types and the context only, so the menu-only
  * build can hold it without carrying the server-backed provider (`account-server.tsx`).
@@ -45,16 +48,18 @@ export type AccountApi = {
   /** 29-Dec: the form and the proof that the mobile just received a code (`signInWithCode` answered `new_phone`). */
   signUp: (form: SignupForm, proof: PhoneProof) => Promise<Outcome>;
   /**
-   * 21-Dec / 29-Dec: a six-digit code to a mobile, through Twilio Verify. The same answer whether or not
-   * the number has an account. `country` is the selector's (ISO 3166-1 alpha-2), for a number typed
-   * without `+`; `turnstileToken` goes along while the house asks for the human check.
+   * 21-Dec / 29-Dec: a six-digit code to a mobile, through Twilio Verify, or (29-Dec, second door)
+   * to an email the account already verified. The same answer whether or not the address has an
+   * account. `country` is the selector's (ISO 3166-1 alpha-2), for a number typed without `+`;
+   * `turnstileToken` goes along while the house asks for the human check.
    */
-  requestCode: (phone: string, options: { country: string; turnstileToken?: string }) => Promise<Outcome<LoginCodeResponse>>;
+  requestCode: (target: CodeTarget, options?: { turnstileToken?: string }) => Promise<Outcome<LoginCodeResponse>>;
   /**
-   * The mobile and the code it received. `signed_in` opens the account on this phone; `new_phone`
-   * means the number has no account yet and carries the proof the sign-up needs. No session otherwise.
+   * The address and the code it received. `signed_in` opens the account on this phone; `new_phone`
+   * means the number has no account yet and carries the proof the sign-up needs; `unknown_email`
+   * means no account verified that email (an account is only ever created with a mobile). No session otherwise.
    */
-  signInWithCode: (phone: string, code: string, options: { country: string }) => Promise<Outcome<LoginWithCodeResponse>>;
+  signInWithCode: (target: CodeTarget, code: string) => Promise<Outcome<LoginWithCodeResponse>>;
   /** True when the session was closed. False when the server could not be told (no network). */
   signOut: () => Promise<boolean>;
   /** Asks the server again for everything Home draws. */
@@ -68,11 +73,13 @@ export type AccountApi = {
   setConsent: (purpose: OptionalConsentPurpose, granted: boolean) => Promise<boolean>;
   /** 29-Dec: a code to a NEW mobile for this account (the signed-in member changing phones). */
   requestPhoneCode: (phone: string, options: { country: string }) => Promise<Outcome<LoginCodeResponse>>;
-  /** 29-Dec: a code to the mobile already on file, and the code typed: an old session proves itself before changing the mobile. */
+  /** 29-Dec: a code to a NEW email for this account; once typed back the email is verified and opens the door too. */
+  requestEmailCode: (email: string) => Promise<Outcome<LoginCodeResponse>>;
+  /** 29-Dec: a code to the mobile already on file, and the code typed: an old session proves itself before changing a contact. */
   requestReauthCode: () => Promise<Outcome<LoginCodeResponse>>;
   reauth: (code: string) => Promise<Outcome>;
-  /** An email as typed, or a phone (E.164, as `requestPhoneCode` gave it back) with the code it received. */
-  addContact: (contact: { kind: "email"; value: string } | { kind: "phone"; value: string; code: string }) => Promise<Outcome>;
+  /** An email (as `requestEmailCode` gave it back) or a phone (E.164, as `requestPhoneCode` gave it back), each with the code it received. */
+  addContact: (contact: { kind: "email"; value: string; code: string } | { kind: "phone"; value: string; code: string }) => Promise<Outcome>;
   removeContact: (id: string) => Promise<boolean>;
   exportData: () => Promise<Outcome<MemberExport>>;
   /**
@@ -147,6 +154,7 @@ export const NO_ACCOUNT: AccountApi = {
   setConsent: async () => false,
   requestPhoneCode: async () => clientFailure(),
   requestReauthCode: async () => clientFailure(),
+  requestEmailCode: async () => clientFailure(),
   reauth: async () => clientFailure(),
   addContact: async () => clientFailure(),
   removeContact: async () => false,

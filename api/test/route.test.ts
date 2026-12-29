@@ -45,7 +45,7 @@ beforeAll(async () => {
       // sends the member id where the phone goes and says in `code` how the request ends.
       auth.handle("auth.codeLogin", { body: z.object({ phone: z.string(), code: z.string() }) }, async ({ body, ctx, request, reply }) => {
         await withTransaction(ctx.db, async (trx) => {
-          await openMemberSession(request, reply, body.phone, trx);
+          await openMemberSession(request, reply, body.phone!, trx);
           if (body.code === "the transaction fails") throw apiError("unavailable");
         });
         if (body.code === "refused after the commit") throw apiError("account_suspended");

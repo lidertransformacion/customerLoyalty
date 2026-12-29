@@ -34,7 +34,7 @@ function provider(answers: ({ status: number; body?: unknown } | "throw")[], cha
 describe("start", () => {
   it("POSTs the number, the channel and the language, form-encoded, signed with the API key; a pending answer is a sent code", async () => {
     const { otp, calls } = provider([{ status: 201, body: { sid: SID, status: "pending" } }]);
-    const result = await otp.start({ to: "+573001234567", locale: "es" });
+    const result = await otp.start({ to: "+573001234567", kind: "phone", locale: "es" });
     expect(result).toEqual({ sid: SID, channel: "sms" });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe(`${TWILIO_VERIFY_BASE}/Services/${CONFIG.serviceSid}/Verifications`);
@@ -49,8 +49,14 @@ describe("start", () => {
 
   it("sends by WhatsApp when the channel says so", async () => {
     const { otp, calls } = provider([{ status: 201, body: { sid: SID, status: "pending" } }], "whatsapp");
-    expect(await otp.start({ to: "+573001234567", locale: "en" })).toEqual({ sid: SID, channel: "whatsapp" });
+    expect(await otp.start({ to: "+573001234567", kind: "phone", locale: "en" })).toEqual({ sid: SID, channel: "whatsapp" });
     expect(String(calls[0]?.init.body)).toBe("To=%2B573001234567&Channel=whatsapp&Locale=en");
+  });
+
+  it("29-Dec: a code to an email travels by the email channel, whatever the mobile channel is", async () => {
+    const { otp, calls } = provider([{ status: 201, body: { sid: SID, status: "pending" } }], "whatsapp");
+    expect(await otp.start({ to: "laura@example.com", kind: "email", locale: "es" })).toEqual({ sid: SID, channel: "email" });
+    expect(String(calls[0]?.init.body)).toBe("To=laura%40example.com&Channel=email&Locale=es");
   });
 
   it("maps Twilio's refusals by their numeric code, never by their text", async () => {
@@ -65,7 +71,7 @@ describe("start", () => {
     ];
     for (const [status, code, reason] of cases) {
       const { otp, calls } = provider([{ status, body: { code, message: `Something about +573001234567`, more_info: "https://www.twilio.com/docs/errors/" + code } }]);
-      const error = await otp.start({ to: "+573001234567", locale: "es" }).catch((caught: unknown) => caught);
+      const error = await otp.start({ to: "+573001234567", kind: "phone", locale: "es" }).catch((caught: unknown) => caught);
       expect(error, String(code)).toBeInstanceOf(OtpSendError);
       expect(error, String(code)).toMatchObject({ reason, senderCode: code, httpStatus: status });
       expect(String((error as Error).message)).not.toContain("3001234567");
@@ -76,22 +82,22 @@ describe("start", () => {
 
   it("an answer without a pending status, a non-JSON body or no answer at all is a failure, and never a sent code", async () => {
     const odd = provider([{ status: 201, body: { sid: SID, status: "canceled" } }]);
-    await expect(odd.otp.start({ to: "+573001234567", locale: "es" })).rejects.toMatchObject({ reason: "failed", httpStatus: 201 });
+    await expect(odd.otp.start({ to: "+573001234567", kind: "phone", locale: "es" })).rejects.toMatchObject({ reason: "failed", httpStatus: 201 });
     const noJson = provider([{ status: 502 }]);
-    await expect(noJson.otp.start({ to: "+573001234567", locale: "es" })).rejects.toMatchObject({ reason: "failed", senderCode: null, httpStatus: 502 });
+    await expect(noJson.otp.start({ to: "+573001234567", kind: "phone", locale: "es" })).rejects.toMatchObject({ reason: "failed", senderCode: null, httpStatus: 502 });
     const down = provider(["throw"]);
-    await expect(down.otp.start({ to: "+573001234567", locale: "es" })).rejects.toMatchObject({ reason: "failed", senderCode: null, httpStatus: null });
+    await expect(down.otp.start({ to: "+573001234567", kind: "phone", locale: "es" })).rejects.toMatchObject({ reason: "failed", senderCode: null, httpStatus: null });
     expect(down.calls).toHaveLength(1);
   });
 
   it("a 429 without a code is still the sender's own limit", async () => {
     const { otp } = provider([{ status: 429, body: {} }]);
-    await expect(otp.start({ to: "+573001234567", locale: "es" })).rejects.toMatchObject({ reason: "too_many", senderCode: null, httpStatus: 429 });
+    await expect(otp.start({ to: "+573001234567", kind: "phone", locale: "es" })).rejects.toMatchObject({ reason: "too_many", senderCode: null, httpStatus: 429 });
   });
 
   it("keeps a sid only when it looks like one", async () => {
     const { otp } = provider([{ status: 201, body: { sid: "nope", status: "pending" } }]);
-    expect(await otp.start({ to: "+573001234567", locale: "es" })).toEqual({ sid: null, channel: "sms" });
+    expect(await otp.start({ to: "+573001234567", kind: "phone", locale: "es" })).toEqual({ sid: null, channel: "sms" });
   });
 });
 
@@ -132,7 +138,7 @@ describe("check", () => {
 
   it("the keys appear in the request and nowhere in an error", async () => {
     const { otp } = provider([{ status: 401, body: { code: 20003, message: "Authenticate" } }]);
-    const error: unknown = await otp.start({ to: "+573001234567", locale: "es" }).catch((caught: unknown) => caught);
+    const error: unknown = await otp.start({ to: "+573001234567", kind: "phone", locale: "es" }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(OtpSendError);
     const text = JSON.stringify({ message: (error as Error).message, ...(error as object) });
     expect(text).not.toContain(CONFIG.keySecret);

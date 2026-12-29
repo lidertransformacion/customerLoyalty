@@ -1,18 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { ContactKind, ContactView } from "@/src/contract/api";
 import { LOGIN_CODE_LENGTH } from "@/src/data/rules";
 
 import { errorText } from "../core/api";
-import { cleanCode, codeProblem, contactProblem } from "../core/forms";
+import { cleanCode, codeProblem } from "../core/forms";
 import { haptics } from "../core/haptics";
 import { useCopy } from "../i18n";
 import { useAccount } from "../state/account";
+import { useConfig } from "../state/config";
 import { Field } from "../ui/field";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Sheet } from "../ui/sheet";
-import { problemText } from "./form-text";
 import { PhoneCodeFields, usePhoneCode } from "./phone-code";
 
 type Props = {
@@ -31,19 +31,20 @@ type Props = {
 type Confirming = { sentTo: string; resendAt: number };
 
 /**
- * The email: typed and saved, nothing is sent to it. The mobile (29-Dec): a new number gets a
- * code from Twilio Verify and is saved only once the code is right; the old one leaves with it.
- * A session that was not opened a moment ago first confirms the CURRENT number with a code
- * (`reauth_required`): a phone left open somewhere cannot hand the account to another number.
- * The full value never comes back from the server (the app only ever shows it masked).
+ * A new mobile or a new email (29-Dec): the address gets a code from Twilio Verify and is saved
+ * only once the code is right; the old one leaves with it. A verified email opens the door too,
+ * so both go the same way. A session that was not opened a moment ago first confirms the CURRENT
+ * number with a code (`reauth_required`): a phone left open somewhere cannot hand the account to
+ * another address. The full value never comes back from the server (the app only ever shows it masked).
  */
 export function ContactSheet({ open, onClose, only, current, onRemove, removing }: Props) {
   const copy = useCopy();
-  const { addContact, requestPhoneCode, requestReauthCode, reauth, say } = useAccount();
+  const { addContact, requestPhoneCode, requestEmailCode, requestReauthCode, reauth, say } = useAccount();
   const kind: ContactKind = only ?? "email";
-  const [email, setEmail] = useState("");
-  const [emailError, setEmailError] = useState<string | undefined>(undefined);
-  const [saving, setSaving] = useState(false);
+  const kinds = useMemo<ContactKind[]>(() => [kind], [kind]);
+  const { otp } = useConfig();
+  /** The email door is closed (29-Dec: until Libertario has its own domain): a saved email can only be taken off. */
+  const closed = kind === "email" && !otp.emailDoor;
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmCode, setConfirmCode] = useState("");
   const [confirmError, setConfirmError] = useState<string | undefined>(undefined);
@@ -71,28 +72,28 @@ export function ContactSheet({ open, onClose, only, current, onRemove, removing 
   };
 
   const door = usePhoneCode<void>({
-    request: async (phone, country) => {
-      const result = await requestPhoneCode(phone, { country });
+    request: async (target) => {
+      const result = target.kind === "email" ? await requestEmailCode(target.email) : await requestPhoneCode(target.phone, { country: target.country });
       // an old session: first the code to the number on file, then back here
       if (!result.ok && result.error.code === "reauth_required") void askConfirmCode();
       return result;
     },
-    verify: async (phone, code) => {
-      const result = await addContact({ kind: "phone", value: phone, code });
+    verify: async (target, code) => {
+      const result = await addContact(target.kind === "email" ? { kind: "email", value: target.email, code } : { kind: "phone", value: target.phone, code });
       return result.ok ? { ok: true, data: undefined } : result;
     },
     humanCheck: false,
+    kinds,
   });
 
   useEffect(() => {
     if (!open) return;
-    setEmail("");
-    setEmailError(undefined);
     setConfirming(null);
     setConfirmCode("");
     setConfirmError(undefined);
     door.changePhone();
     door.setPhone("");
+    door.setEmail("");
     // the fields start empty each time the sheet opens (`door`'s setters are stable)
   }, [open]);
 
@@ -129,33 +130,11 @@ export function ContactSheet({ open, onClose, only, current, onRemove, removing 
     setConfirming(null);
     setConfirmCode("");
     say(copy.recovery.confirmed);
-    // fresh again: the code to the new number goes out now
-    door.setPhone(door.phone);
+    // fresh again: the code to the new address goes out now
     await door.askCode();
   };
 
-  const saveEmail = async () => {
-    if (saving) return;
-    const problem = contactProblem("email", email.trim());
-    if (problem) {
-      setEmailError(problemText(copy, "email", problem));
-      haptics.warn();
-      return;
-    }
-    setSaving(true);
-    const result = await addContact({ kind: "email", value: email.trim() });
-    setSaving(false);
-    if (!result.ok) {
-      haptics.warn();
-      if (result.error.code === "validation_failed") setEmailError(problemText(copy, "email", "invalid"));
-      else say(errorText(copy.errors, result.error), "warn");
-      return;
-    }
-    say(copy.recovery.saved);
-    onClose();
-  };
-
-  const savePhone = async () => {
+  const save = async () => {
     if (confirming) {
       await confirm();
       return;
@@ -166,12 +145,12 @@ export function ContactSheet({ open, onClose, only, current, onRemove, removing 
     }
     const done = await door.check();
     if (done === null) return;
-    say(copy.recovery.phoneSaved);
+    say(kind === "email" ? copy.recovery.emailSaved : copy.recovery.phoneSaved);
     onClose();
   };
 
-  const busy = saving || door.busy !== null || confirmBusy !== null;
-  const phoneLabel = confirming
+  const busy = door.busy !== null || confirmBusy !== null;
+  const buttonLabel = confirming
     ? confirmBusy === "checking"
       ? copy.recovery.confirming
       : copy.recovery.confirm
@@ -182,7 +161,7 @@ export function ContactSheet({ open, onClose, only, current, onRemove, removing 
       : door.busy || confirmBusy === "sending"
         ? copy.auth.sendingCode
         : copy.auth.sendCode;
-  const canSave = kind === "phone" ? (confirming ? confirmCode.length === LOGIN_CODE_LENGTH : door.phone.trim() !== "") : email.trim() !== "";
+  const canSave = confirming ? confirmCode.length === LOGIN_CODE_LENGTH : kind === "phone" ? door.phone.trim() !== "" : door.email.trim() !== "";
 
   // From Settings it is one contact, so the sheet says which one and what is saved now.
   const single = only ? (only === "phone" ? copy.recovery.sheetPhone : copy.recovery.sheetEmail) : null;
@@ -195,14 +174,19 @@ export function ContactSheet({ open, onClose, only, current, onRemove, removing 
             {confirming.sentTo ? copy.recovery.confirmLead(confirming.sentTo) : copy.recovery.confirmSending}
           </div>
         ) : (
-          <div style={{ fontSize: 14, color: "var(--smoke)", lineHeight: 1.45 }}>{single ? (only === "phone" ? copy.recovery.phoneNote : copy.recovery.sectionNote) : copy.recovery.lead}</div>
+          <div style={{ fontSize: 14, color: "var(--smoke)", lineHeight: 1.45 }} data-testid="contact-lead">
+            {closed ? copy.recovery.emailClosed : single ? (only === "phone" ? copy.recovery.phoneNote : current && !current.verified ? copy.recovery.emailUnverified : copy.recovery.emailNote) : copy.recovery.lead}
+          </div>
         )}
         {only && current && !confirming ? (
           <Glass flat className="settings-group" style={{ marginTop: 14 }}>
             <div className="settings-row plain" style={{ paddingLeft: 18 }} data-testid={`contact-row-${only}`}>
               <span className="grow">
                 <span style={{ display: "block", fontSize: 12.5, color: "var(--smoke)" }}>{copy.settings.current}</span>
-                <span style={{ display: "block", fontSize: 15.5, fontWeight: 500, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{current.masked}</span>
+                <span style={{ display: "block", fontSize: 15.5, fontWeight: 500, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {current.masked}
+                  {current.verified ? null : <span style={{ fontWeight: 400, color: "var(--roast)" }}> · {copy.recovery.unverified}</span>}
+                </span>
               </span>
               {onRemove && only !== "phone" ? (
                 <Press
@@ -219,8 +203,9 @@ export function ContactSheet({ open, onClose, only, current, onRemove, removing 
             </div>
           </Glass>
         ) : null}
+        {closed ? null : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 14 }}>
-          {kind === "phone" && confirming ? (
+          {confirming ? (
             <>
               <Field
                 label={copy.auth.loginCode}
@@ -255,33 +240,19 @@ export function ContactSheet({ open, onClose, only, current, onRemove, removing 
                 </Press>
               </div>
             </>
-          ) : kind === "phone" ? (
-            <PhoneCodeFields state={door} testId="contact" phoneHint={copy.recovery.phoneHint} onSubmit={() => void savePhone()} />
           ) : (
-            <Field
-              label={copy.recovery.email}
-              value={email}
-              error={emailError}
-              onChange={(value) => {
-                setEmail(value);
-                setEmailError(undefined);
-              }}
-              onEnter={() => void saveEmail()}
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              maxLength={254}
-              plain
-              testId="contact-email"
-            />
+            <PhoneCodeFields state={door} testId="contact" phoneHint={copy.recovery.phoneHint} emailHint={copy.recovery.emailHint} onSubmit={() => void save()} />
           )}
         </div>
+        )}
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
-          <Press className="ink-button" onClick={() => void (kind === "phone" ? savePhone() : saveEmail())} disabled={busy || !canSave} data-testid="contact-save">
-            {kind === "phone" ? phoneLabel : saving ? copy.recovery.saving : copy.recovery.save}
-          </Press>
+          {closed ? null : (
+            <Press className="ink-button" onClick={() => void save()} disabled={busy || !canSave} data-testid="contact-save">
+              {buttonLabel}
+            </Press>
+          )}
           <Press className="ghost-button" onClick={onClose} data-testid="contact-skip">
-            {copy.recovery.skip}
+            {closed ? copy.recovery.close : copy.recovery.skip}
           </Press>
         </div>
       </div>

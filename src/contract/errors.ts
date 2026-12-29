@@ -98,6 +98,8 @@ export const ERROR_STATUS = {
   cedula_taken: 409,
   /** 21-Dec: that phone already has an account. */
   phone_taken: 409,
+  /** 29-Dec: another live account already verified this email; an email opens one account. */
+  email_taken: 409,
   /** That receipt already earned cerezas in this country, or was reversed leaving a debt (then it never earns again). */
   receipt_already_registered: 409,
   /** The sign-up accepted an older policy version than the current one. */
@@ -279,6 +281,7 @@ export type OrderLimit = "open_orders" | "hourly" | "store_day";
 export type ForbiddenReason = "staff_cedula_required" | "reversal_shortfall" | "own_cedula" | "phone_is_door";
 
 /** `details.otpLimit` of a `429 rate_limited` when asking for a sign-in code (29-Dec). */
+/** `phone` is the allowance of one address, mobile or (29-Dec) email. */
 export type OtpLimit = "resend" | "phone" | "network" | "house" | "sender";
 
 export type ApiErrorBody = {

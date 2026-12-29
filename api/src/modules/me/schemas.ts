@@ -7,6 +7,7 @@ import {
   isMultiChoice,
   type AddContactRequest,
   type CreateRedemptionRequest,
+  type EmailCodeRequest,
   type HomeQuery,
   type IdentityConsentPurpose,
   type OptionalConsentPurpose,
@@ -52,7 +53,7 @@ export const reauthBody = z.strictObject({
   code: z.string().min(1).max(16),
 }) satisfies z.ZodType<ReauthRequest>;
 
-/** An email, or (29-Dec) a phone with the code it just received: the shape depends on `kind`. */
+/** A phone or (29-Dec) an email, each with the code it just received: the shape depends on `kind`. */
 export const addContactBody = oneShapeOf<AddContactRequest>((raw) =>
   raw.kind === "phone"
     ? z.strictObject({
@@ -66,6 +67,7 @@ export const addContactBody = oneShapeOf<AddContactRequest>((raw) =>
         kind: z.literal("email"),
         // an email address is at most 254 characters; `contacts.ts` normalises and judges the value
         value: z.string().min(3).max(254),
+        code: z.string().min(1).max(16),
       }),
 );
 
@@ -74,6 +76,11 @@ export const phoneCodeRequestBody = z.strictObject({
   country: z.string().regex(/^[A-Za-z]{2}$/).optional(),
   locale: zLocale.optional(),
 }) satisfies z.ZodType<PhoneCodeRequest>;
+
+export const emailCodeRequestBody = z.strictObject({
+  email: z.string().min(3).max(254),
+  locale: zLocale.optional(),
+}) satisfies z.ZodType<EmailCodeRequest>;
 
 export const idParams = z.object({ id: zUuid });
 

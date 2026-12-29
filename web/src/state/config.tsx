@@ -74,6 +74,7 @@ export const DEFAULT_OTP: OtpConfig = {
   codeMinutes: LOGIN_CODE_MINUTES,
   turnstileSiteKey: null,
   available: false,
+  emailDoor: false,
 };
 
 /** The server's `otp` block, with the house defaults for anything an older server leaves out. */
@@ -87,6 +88,7 @@ function otpFrom(otp: Partial<OtpConfig> | undefined): OtpConfig {
     codeMinutes: typeof otp?.codeMinutes === "number" && otp.codeMinutes > 0 ? otp.codeMinutes : DEFAULT_OTP.codeMinutes,
     turnstileSiteKey: typeof otp?.turnstileSiteKey === "string" && otp.turnstileSiteKey !== "" ? otp.turnstileSiteKey : null,
     available: otp?.available === true,
+    emailDoor: otp?.emailDoor === true,
   };
 }
 

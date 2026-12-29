@@ -63,7 +63,13 @@ describe("LOGIN_CODE_PROVIDER", () => {
 describe("OTP_ALLOWED_COUNTRIES and OTP_DAILY_LIMIT", () => {
   it("Colombia alone by default, the house's cap by default", () => {
     const env = testEnv({});
-    expect(env.otp).toEqual({ allowedCountries: ["CO"], dailyLimit: 50, turnstile: null });
+    expect(env.otp).toEqual({ allowedCountries: ["CO"], dailyLimit: 50, turnstile: null, emailDoor: false });
+  });
+
+  it("29-Dec: LOGIN_CODE_EMAIL=on opens the email door; anything but on/off is a mistake", () => {
+    expect(testEnv({ LOGIN_CODE_EMAIL: "on" }).otp.emailDoor).toBe(true);
+    expect(testEnv({ LOGIN_CODE_EMAIL: "off" }).otp.emailDoor).toBe(false);
+    expect(problems({ LOGIN_CODE_EMAIL: "yes" }).join("\n")).toMatch(/LOGIN_CODE_EMAIL/);
   });
 
   it("a list of ISO codes, in any case, with the first as the selector's default; unknown ones are refused", () => {

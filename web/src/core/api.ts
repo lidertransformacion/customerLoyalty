@@ -392,6 +392,7 @@ const CUSTOMER_TEXT: Record<ApiFailureCode, ErrorTextKey> = {
   member_not_found: "notFound",
   cedula_taken: "cedulaTaken",
   phone_taken: "phoneTaken",
+  email_taken: "emailTaken",
   login_code_invalid: "loginCodeInvalid",
   login_code_unavailable: "loginCodeUnavailable",
   // 29-Dec: the door is the mobile and the code Twilio Verify sends to it

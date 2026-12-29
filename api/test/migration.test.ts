@@ -105,7 +105,7 @@ describe("migration runner", () => {
   it("applied every migration in order and recorded each with a checksum", async () => {
     const rows = await database.db.selectFrom("schema_migrations").selectAll().orderBy("version").execute();
     expect(rows).toHaveLength(readMigrations(MIGRATIONS_DIR).length);
-    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     expect(rows[0]).toMatchObject({ version: 1, name: "init" });
     expect(rows[1]).toMatchObject({ version: 2, name: "dashboard_counter_profile" });
     expect(rows[2]).toMatchObject({ version: 3, name: "debt_receipts_roles" });
@@ -731,7 +731,7 @@ describe("0002: dashboard, counter redemption, profile details", () => {
         VALUES (${memberId}, 'cappuccino', 300, ${crypto.randomUUID()}, now() + interval '10 minutes', 1)
       `.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], current: 21 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], current: 22 });
       const redemption = await old.db.selectFrom("redemptions").selectAll().where("member_id", "=", memberId).executeTakeFirstOrThrow();
       expect(redemption).toMatchObject({ initiated_by: "member", value_cop: 12_500, cost_cop: null, presence_proof: null, voided_at: null });
       const row = await old.db.selectFrom("members").select(["name_folded", "gender", "birth_year", "demographics_asked_at"]).where("id", "=", memberId).executeTakeFirstOrThrow();
@@ -898,7 +898,7 @@ describe("0003: debt, receipts, the service role", () => {
       await purchase("367250330119", "posted", null); //   the standing one stays, nothing is burnt
       await purchase("367250330120", "reversed", 0);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], current: 21 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], current: 22 });
       const rows = await old.db.selectFrom("purchases").select(["receipt_ref", "status", "receipt_burnt"]).orderBy("receipt_ref").orderBy("status").execute();
       expect(rows).toEqual([
         { receipt_ref: "367250330118", status: "reversed", receipt_burnt: true },
@@ -965,7 +965,7 @@ describe("0007: the cards", () => {
       `.execute(old.db);
       const memberId = member.rows[0]?.id ?? "";
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], current: 21 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], current: 22 });
       expect(await old.db.selectFrom("member_tiers").select(["tier", "grace_until", "evaluated_on"]).where("member_id", "=", memberId).executeTakeFirstOrThrow()).toEqual({
         tier: "cafe",
         grace_until: null,
@@ -1322,16 +1322,26 @@ describe("0019: the code to the mobile is the only door", () => {
   it("has the two tables, with the hashes and the proof's rules; loyalty_service may add and update, never delete", async () => {
     const hmac = Buffer.alloc(32, 1);
     const request = await sql<{ id: string; status: string }>`
-      INSERT INTO otp_requests (phone_hmac, phone_last4, country, purpose, channel, ip_prefix) VALUES (${hmac}, '4567', 'CO', 'login', 'sms', '203.0.113.0/24') RETURNING id, status
+      INSERT INTO otp_requests (contact_hmac, contact_last4, country, purpose, channel, ip_prefix) VALUES (${hmac}, '4567', 'CO', 'login', 'sms', '203.0.113.0/24') RETURNING id, status
     `.execute(database.db);
     expect(request.rows[0]?.status).toBe("pending");
     await sql`UPDATE otp_requests SET status = 'sent', verification_sid = ${"VE" + "a".repeat(32)} WHERE id = ${request.rows[0]?.id}`.execute(database.db);
     // the number itself never fits: 32 bytes of hash, four digits, a two-letter country, a known purpose and channel
-    expect(await failure(sql`INSERT INTO otp_requests (phone_hmac, phone_last4, country, purpose, channel) VALUES (${Buffer.from("3001234567")}, '4567', 'CO', 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
-    expect(await failure(sql`INSERT INTO otp_requests (phone_hmac, phone_last4, country, purpose, channel) VALUES (${hmac}, '3001234567', 'CO', 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
-    expect(await failure(sql`INSERT INTO otp_requests (phone_hmac, phone_last4, country, purpose, channel) VALUES (${hmac}, '4567', 'COL', 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
-    expect(await failure(sql`INSERT INTO otp_requests (phone_hmac, phone_last4, country, purpose, channel) VALUES (${hmac}, '4567', 'CO', 'reset', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (contact_hmac, contact_last4, country, purpose, channel) VALUES (${Buffer.from("3001234567")}, '4567', 'CO', 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (contact_hmac, contact_last4, country, purpose, channel) VALUES (${hmac}, '3001234567', 'CO', 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (contact_hmac, contact_last4, country, purpose, channel) VALUES (${hmac}, '4567', 'COL', 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (contact_hmac, contact_last4, country, purpose, channel) VALUES (${hmac}, '4567', 'CO', 'reset', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
     expect(await failure(sql`UPDATE otp_requests SET verification_sid = 'not-a-sid' WHERE id = ${request.rows[0]?.id}`.execute(database.db))).toMatchObject({ code: "23514" });
+
+    // 0022: a code to an email: no country, no last four, by email (or the development log); a mobile never travels by email
+    const byEmail = await sql<{ kind: string }>`INSERT INTO otp_requests (kind, contact_hmac, purpose, channel) VALUES ('email', ${hmac}, 'login', 'email') RETURNING kind`.execute(database.db);
+    expect(byEmail.rows[0]?.kind).toBe("email");
+    await sql`INSERT INTO otp_requests (kind, contact_hmac, purpose, channel) VALUES ('email', ${hmac}, 'contact', 'log')`.execute(database.db);
+    expect(await failure(sql`INSERT INTO otp_requests (kind, contact_hmac, contact_last4, country, purpose, channel) VALUES ('email', ${hmac}, '4567', 'CO', 'login', 'email')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (kind, contact_hmac, purpose, channel) VALUES ('email', ${hmac}, 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (kind, contact_hmac, contact_last4, country, purpose, channel) VALUES ('phone', ${hmac}, '4567', 'CO', 'login', 'email')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (kind, contact_hmac, purpose, channel) VALUES ('phone', ${hmac}, 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
+    expect(await failure(sql`INSERT INTO otp_requests (kind, contact_hmac, purpose, channel) VALUES ('fax', ${hmac}, 'login', 'sms')`.execute(database.db))).toMatchObject({ code: "23514" });
 
     const member = await sql<{ id: string }>`INSERT INTO members (name, cedula_hmac, cedula_last4, password_hash) VALUES ('Puerta', NULL, NULL, NULL) RETURNING id`.execute(database.db);
     const proof = await sql<{ id: string }>`
@@ -1364,7 +1374,7 @@ describe("0019: the code to the mobile is the only door", () => {
       await sql`INSERT INTO sessions (token_hash, subject_type, staff_id, idle_expires_at, absolute_expires_at) VALUES (${Buffer.alloc(32, 5)}, 'staff', ${staff}, ${later}, ${later})`.execute(old.db);
       await sql`INSERT INTO push_devices (member_id, platform, token) VALUES (${member}, 'ios', 'ExponentPushToken[abcdefghijklmnopqrstuvwxyz]')`.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [19, 20, 21], current: 21 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [19, 20, 21, 22], current: 22 });
       const sessions = await sql<{ subject_type: string; revoked_reason: string | null }>`SELECT subject_type, revoked_reason FROM sessions ORDER BY token_hash`.execute(old.db);
       expect(sessions.rows).toEqual([
         { subject_type: "member", revoked_reason: "otp_rollout" },
@@ -1377,5 +1387,20 @@ describe("0019: the code to the mobile is the only door", () => {
     } finally {
       await old.drop();
     }
+  });
+});
+
+describe("0022: the email as a second door", () => {
+  it("one live VERIFIED email per account across the house; unverified copies are free", async () => {
+    const a = (await sql<{ id: string }>`INSERT INTO members (name, cedula_hmac, cedula_last4, password_hash) VALUES ('Ana', NULL, NULL, NULL) RETURNING id`.execute(database.db)).rows[0]!.id;
+    const b = (await sql<{ id: string }>`INSERT INTO members (name, cedula_hmac, cedula_last4, password_hash) VALUES ('Bea', NULL, NULL, NULL) RETURNING id`.execute(database.db)).rows[0]!.id;
+    await sql`INSERT INTO member_contacts (member_id, kind, value, verified_at) VALUES (${a}, 'email', 'puerta@example.com', now())`.execute(database.db);
+    // the same email, unverified, on another account: allowed (it opens nothing)
+    const copy = (await sql<{ id: string }>`INSERT INTO member_contacts (member_id, kind, value) VALUES (${b}, 'email', 'puerta@example.com') RETURNING id`.execute(database.db)).rows[0]!.id;
+    // verifying it would make two doors to two accounts: refused
+    expect(await failure(sql`UPDATE member_contacts SET verified_at = now() WHERE id = ${copy}`.execute(database.db))).toMatchObject({ code: "23505", constraint: "member_contacts_email_identity" });
+    // once the first is removed, the copy may be verified
+    await sql`UPDATE member_contacts SET removed_at = now() WHERE member_id = ${a} AND kind = 'email'`.execute(database.db);
+    await sql`UPDATE member_contacts SET verified_at = now() WHERE id = ${copy}`.execute(database.db);
   });
 });

@@ -56,7 +56,7 @@ import { acknowledgeRetirement, retireDemo, type SyncStore } from "../core/legac
 import { afterPoll, FIRST_POLL_MS, POLL_START, pollDelay, shouldPoll, type PollMode, type PollOutcome } from "../core/polling";
 import { readJson, writeJson } from "../core/storage";
 import { useLocale } from "../i18n";
-import { AccountContext, type AccountApi, type AccountStatus, type Flash, type Outcome } from "./account-context";
+import { AccountContext, type AccountApi, type AccountStatus, type CodeTarget, type Flash, type Outcome } from "./account-context";
 import { api, useConfig } from "./config";
 
 /**
@@ -120,6 +120,12 @@ type Older = { entries: LedgerEntryView[]; cursor: string | null };
 /** A refusal that leaves no doubt: the same request sent again would get the same answer. */
 function isDefinite(error: ApiFailure): boolean {
   return error.code !== "network" && error.code !== "timeout" && error.code !== "unavailable" && error.code !== "bad_response";
+}
+
+
+/** The body fields that name where a code goes: the mobile with its country, or the email. */
+function codeAddress(target: CodeTarget): { phone: string; country: string } | { email: string } {
+  return target.kind === "phone" ? { phone: target.phone.trim(), country: target.country } : { email: target.email.trim() };
 }
 
 export function ServerAccountProvider({ children }: { children: ReactNode }) {
@@ -378,14 +384,14 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
   );
 
   const requestCode = useCallback<AccountApi["requestCode"]>(
-    async (phone, { country, turnstileToken }) =>
-      api.call("auth.codeRequest", { body: { phone: phone.trim(), country, locale: lang, ...(turnstileToken ? { turnstileToken } : {}) } }),
+    async (target, options) =>
+      api.call("auth.codeRequest", { body: { ...codeAddress(target), locale: lang, ...(options?.turnstileToken ? { turnstileToken: options.turnstileToken } : {}) } }),
     [lang],
   );
 
   const signInWithCode = useCallback<AccountApi["signInWithCode"]>(
-    async (phone, code, { country }) => {
-      const result = await api.call("auth.codeLogin", { body: { phone: phone.trim(), code: code.replace(/\s+/g, ""), country } });
+    async (target, code) => {
+      const result = await api.call("auth.codeLogin", { body: { ...codeAddress(target), code: code.replace(/\s+/g, "") } });
       if (!result.ok) return result;
       // only an approved code with an account behind it opens anything; `new_phone` is the sign-up's to take further
       if (result.data.outcome === "signed_in") await enter({ note: copyRef.current.auth.welcomeBack(firstNameOf(result.data.member.name)) }, false);
@@ -666,6 +672,8 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
     [lang],
   );
 
+  const requestEmailCode = useCallback<AccountApi["requestEmailCode"]>(async (email) => api.call("me.emailCodeRequest", { body: { email: email.trim(), locale: lang } }), [lang]);
+
   const requestReauthCode = useCallback<AccountApi["requestReauthCode"]>(async () => api.call("me.reauthCodeRequest", { body: { locale: lang } }), [lang]);
 
   const reauth = useCallback<AccountApi["reauth"]>(async (code) => {
@@ -675,7 +683,7 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
 
   const addContact = useCallback<AccountApi["addContact"]>(
     async (contact) => {
-      const result = await api.call("me.addContact", { body: contact.kind === "phone" ? { kind: "phone", value: contact.value, code: contact.code.replace(/\s+/g, "") } : { kind: "email", value: contact.value } });
+      const result = await api.call("me.addContact", { body: { kind: contact.kind, value: contact.value.trim(), code: contact.code.replace(/\s+/g, "") } });
       if (!result.ok) return result;
       putMember(result.data.member);
       return { ok: true, data: undefined };
@@ -836,6 +844,7 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
       cancelRedemption,
       setConsent,
       requestPhoneCode,
+      requestEmailCode,
       requestReauthCode,
       reauth,
       addContact,
@@ -874,6 +883,7 @@ export function ServerAccountProvider({ children }: { children: ReactNode }) {
       cancelRedemption,
       setConsent,
       requestPhoneCode,
+      requestEmailCode,
       requestReauthCode,
       reauth,
       addContact,

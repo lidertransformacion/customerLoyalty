@@ -23,6 +23,7 @@ interface Env {
   ANTHROPIC_API_KEY?: string;
   LOGIN_CODE_PROVIDER?: string;
   LOGIN_CODE_CHANNEL?: string;
+  LOGIN_CODE_EMAIL?: string;
   TWILIO_VERIFY_SERVICE_SID?: string;
   TWILIO_API_KEY_SID?: string;
   TWILIO_API_KEY_SECRET?: string;
@@ -47,6 +48,7 @@ const PASSED = [
   // 29-Dec: the door, Twilio Verify codes to the mobile (api/src/otp), the countries, the daily cap and Turnstile
   "LOGIN_CODE_PROVIDER",
   "LOGIN_CODE_CHANNEL",
+  "LOGIN_CODE_EMAIL",
   "TWILIO_VERIFY_SERVICE_SID",
   "TWILIO_API_KEY_SID",
   "TWILIO_API_KEY_SECRET",

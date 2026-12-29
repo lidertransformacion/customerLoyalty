@@ -78,6 +78,8 @@ clientes que existían (las del personal no se tocan).
    TWILIO_API_KEY_SECRET=…
    # opcionales
    LOGIN_CODE_CHANNEL=sms            # o whatsapp (el servicio debe tener el canal activo)
+   # LOGIN_CODE_EMAIL=on             # segunda puerta: código al correo verificado. Apagada hasta tener dominio
+                                     # propio (Santiago, 29-dic); exige la integración de SendGrid en el servicio de Verify
    OTP_ALLOWED_COUNTRIES=CO          # países del selector, en orden; el primero es el de siempre
    OTP_DAILY_LIMIT=50                # tope de códigos de toda la casa en 24 horas (Santiago, 29-dic)
    TURNSTILE_SITE_KEY=…              # Cloudflare Turnstile, las dos o ninguna

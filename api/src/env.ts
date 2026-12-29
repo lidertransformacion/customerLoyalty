@@ -128,6 +128,12 @@ export type OtpSettings = {
   dailyLimit: number;
   /** `TURNSTILE_SECRET_KEY` + `TURNSTILE_SITE_KEY` (Cloudflare Turnstile), or null: no human check before a code. */
   turnstile: { secretKey: string; siteKey: string } | null;
+  /**
+   * `LOGIN_CODE_EMAIL=on` (29-Dec, Santiago): a code may also go to an email, so a verified email
+   * opens the account and an email joins an account only with its code. With Twilio the Verify
+   * service needs its email channel (SendGrid) configured; off by default.
+   */
+  emailDoor: boolean;
 };
 
 export type IdentityConfig =
@@ -659,10 +665,13 @@ export function loadEnv(rawSource: Source = process.env): Env {
     else if (isProduction && turnstileSecret.startsWith(DEV_ONLY_PREFIX)) problems.push("TURNSTILE_SECRET_KEY still holds a local development value");
     else turnstile = { secretKey: turnstileSecret, siteKey: turnstileSite };
   }
+  const rawEmailDoor = read(source, "LOGIN_CODE_EMAIL");
+  if (rawEmailDoor !== undefined && rawEmailDoor !== "on" && rawEmailDoor !== "off") problems.push('LOGIN_CODE_EMAIL must be empty, "on" or "off"');
   const otp: OtpSettings = {
     allowedCountries: readCountries(source, problems),
     dailyLimit: integer("OTP_DAILY_LIMIT", OTP_DAILY_LIMIT_DEFAULT, 1, 1_000_000),
     turnstile,
+    emailDoor: rawEmailDoor === "on",
   };
 
   const rawRelease = read(source, "RELEASE_ID") ?? read(source, "APP_VERSION");

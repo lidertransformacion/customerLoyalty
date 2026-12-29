@@ -198,7 +198,7 @@ export type ContactView = {
   kind: ContactKind;
   /** `•••• 4321` or `s•••@gmail.com`. The full value never comes back. */
   masked: string;
-  /** Always false on Monday: nothing is sent yet. */
+  /** The contact received a code and typed it back. Since 29-Dec every contact that joins an account is verified; older emails may not be, and an unverified email does not open the door. */
   verified: boolean;
   createdAt: IsoDateTime;
 };
@@ -557,6 +557,13 @@ export type ConfigResponse = {
 export type OtpConfig = {
   /** Where codes are sent (`OTP_ALLOWED_COUNTRIES`), in the order the selector shows them. Each with its dialling code. */
   countries: OtpCountry[];
+  /**
+   * 29-Dec (Santiago): true when a code can also go to an email (`LOGIN_CODE_EMAIL=on`, and the Verify
+   * service has its email channel). The door then offers «con el correo» for an account whose email
+   * was verified, and an email joins an account only with the code sent to it. An account is still
+   * created with the mobile: an email nobody has answers `unknown_email`, never a sign-up.
+   */
+  emailDoor: boolean;
   /** The country the selector starts on. Always one of `countries`. */
   defaultCountry: string;
   /** Seconds before the same number may ask again (`OTP_RESEND_SECONDS`). */
@@ -620,8 +627,10 @@ export type MemberSessionResponse = { member: MemberView };
  * and asks Twilio Verify to send the code. Nothing in the answer says whether the number has an account.
  */
 export type LoginCodeRequest = {
-  /** As typed, national or international (`300 123 4567`, `+57 300 1234567`). */
-  phone: string;
+  /** As typed, national or international (`300 123 4567`, `+57 300 1234567`). Exactly one of `phone` and `email`. */
+  phone?: string;
+  /** 29-Dec: the email of an account instead of the mobile, while `OtpConfig.emailDoor` is on. Stored and compared in lower case. */
+  email?: string;
   /** ISO 3166-1 alpha-2 of the selector (`CO`). Used when the number has no `+`; defaults to `OtpConfig.defaultCountry`. */
   country?: string;
   /** The language of the app, so the text of the code is in it. */
@@ -631,9 +640,13 @@ export type LoginCodeRequest = {
 };
 
 export type LoginCodeResponse = {
-  /** The number as the server keeps it (E.164). The app sends this one back with the code and with the sign-up. */
-  phone: string;
-  /** `•••• 4567`. */
+  /** Which door the code went through. */
+  kind: ContactKind;
+  /** The number as the server keeps it (E.164), when `kind` is `phone`. The app sends this one back with the code and with the sign-up. */
+  phone?: string;
+  /** The email as the server keeps it (lower case), when `kind` is `email`. The app sends this one back with the code. */
+  email?: string;
+  /** `•••• 4567` or `s•••@gmail.com`. */
   sentTo: string;
   /** How the code travelled. `log`: the development sender, which only writes it to the server's log. */
   channel: LoginCodeChannel;
@@ -642,10 +655,10 @@ export type LoginCodeResponse = {
   resendAfter: number;
 };
 
-export type LoginCodeChannel = "sms" | "whatsapp" | "log";
+export type LoginCodeChannel = "sms" | "whatsapp" | "email" | "log";
 
-/** `POST /auth/code/login`: the phone (as `LoginCodeResponse.phone`) and the six digits it received. */
-export type LoginWithCodeRequest = { phone: string; code: string; country?: string };
+/** `POST /auth/code/login`: the phone (as `LoginCodeResponse.phone`) or the email (as `LoginCodeResponse.email`), and the six digits it received. */
+export type LoginWithCodeRequest = { phone?: string; email?: string; code: string; country?: string };
 
 /**
  * The right code either opens the account behind the number (`signed_in`: the session cookie is
@@ -655,10 +668,15 @@ export type LoginWithCodeRequest = { phone: string; code: string; country?: stri
  */
 export type LoginWithCodeResponse =
   | { outcome: "signed_in"; member: MemberView }
-  | { outcome: "new_phone"; phone: string; phoneProof: string; expiresAt: IsoDateTime };
+  | { outcome: "new_phone"; phone: string; phoneProof: string; expiresAt: IsoDateTime }
+  /** 29-Dec: the right code to an email that no account has verified. Nothing opens; the app sends the person to the mobile. */
+  | { outcome: "unknown_email"; email: string };
 
 /** `POST /me/contacts/phone/code` (29-Dec): a code to a NEW mobile the signed-in member wants on their account. */
 export type PhoneCodeRequest = { phone: string; country?: string; locale?: Locale };
+
+/** `POST /me/contacts/email/code` (29-Dec): a code to the email the signed-in member wants on their account, to prove it is theirs. */
+export type EmailCodeRequest = { email: string; locale?: Locale };
 
 /* ------------------------------------------------------------------ */
 /* Member                                                              */
@@ -675,12 +693,19 @@ export type ReauthCodeRequest = { locale?: Locale };
 export type ReauthRequest = { code: string };
 
 /**
- * `POST /me/contacts`. An email is stored as typed (lower case), unverified. A phone (29-Dec) is
- * the door of the account, so it is stored only with the code it just received
- * (`me.phoneCodeRequest` first): the number arrives verified or not at all.
+ * `POST /me/contacts`. A phone (29-Dec) is the door of the account, so it is stored only with the
+ * code it just received (`me.phoneCodeRequest` first): the number arrives verified or not at all.
+ * An email, since it can open the account too, the same way (`me.emailCodeRequest` first). Both
+ * need a fresh session (`403 reauth_required`).
  */
 export type AddContactRequest =
-  | { kind: "email"; value: string }
+  | {
+      kind: "email";
+      /** Lower case, as `LoginCodeResponse.email` gave it back. */
+      value: string;
+      /** The six digits sent to that email. */
+      code: string;
+    }
   | {
       kind: "phone";
       /** E.164, as `LoginCodeResponse.phone` gave it back. */
@@ -1931,6 +1956,7 @@ export const AUDIT_ACTIONS = [
   "member.login_code_sent",
   /** 29-Dec: a phone proved it receives the house's codes (a sign-in, a sign-up, a change of number). Never the number. */
   "member.phone_verified",
+  "member.email_verified",
   "member.logout",
   "member.password_changed",
   /** Until 29-Dec: the counter's reset codes. History only; nothing writes these any more. */
@@ -2992,7 +3018,9 @@ export const ROUTES = {
   "me.reauth": { method: "POST", path: "/me/reauth", module: "me", access: "member", status: 204 },
   /** The signed-in member. Sends a code to a new mobile for their account (29-Dec). Same limits as `auth.codeRequest`, no human check: the session is one. Needs a fresh session (`403 reauth_required`). */
   "me.phoneCodeRequest": { method: "POST", path: "/me/contacts/phone/code", module: "me", access: "member", status: 200 },
-  /** The signed-in member. Stores an email (unverified) or a phone with the code it just received (verified). */
+  /** The signed-in member. Sends a code to an email they want on their account (29-Dec). Same limits; needs the email door and a fresh session. */
+  "me.emailCodeRequest": { method: "POST", path: "/me/contacts/email/code", module: "me", access: "member", status: 200 },
+  /** The signed-in member. Stores a phone or an email, each with the code it just received (verified). */
   "me.addContact": { method: "POST", path: "/me/contacts", module: "me", access: "member", status: 201 },
   /** The signed-in member, their own contact only. */
   "me.removeContact": { method: "DELETE", path: "/me/contacts/:id", module: "me", access: "member", status: 204 },
@@ -3728,6 +3756,7 @@ export interface Endpoints {
   "me.reauthCodeRequest": { params: None; query: None; body: ReauthCodeRequest; response: LoginCodeResponse };
   "me.reauth": { params: None; query: None; body: ReauthRequest; response: None };
   "me.phoneCodeRequest": { params: None; query: None; body: PhoneCodeRequest; response: LoginCodeResponse };
+  "me.emailCodeRequest": { params: None; query: None; body: EmailCodeRequest; response: LoginCodeResponse };
   "me.addContact": { params: None; query: None; body: AddContactRequest; response: AddContactResponse };
   "me.removeContact": { params: IdParam; query: None; body: None; response: None };
   "me.counterToken": { params: None; query: None; body: None; response: CounterTokenResponse };

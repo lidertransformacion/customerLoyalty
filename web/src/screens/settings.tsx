@@ -26,7 +26,8 @@ import { ProfileDetailsSheet } from "./profile-details";
 import { ChoiceSheet, Group, IconTile, Row, type IconName } from "./settings-parts";
 import "./settings.css";
 
-const PERMISSIONS: OptionalConsentPurpose[] = ["personalisation", "marketing_whatsapp", "marketing_email", "marketing_sms"];
+/** WhatsApp invitations are off for now (Santiago, 29-Dec): the purpose stays in the contract, the switch is not shown. */
+const PERMISSIONS: OptionalConsentPurpose[] = ["personalisation", "marketing_email", "marketing_sms"];
 const CONTACTS: ContactKind[] = ["phone", "email"];
 const MAX_LEAL_DIGITS = 7;
 
@@ -218,12 +219,14 @@ export function SettingsScreen() {
           <Group title={words.yourAccount} foot={words.recoveryFoot} testId="settings-account">
             {CONTACTS.map((kind) => {
               const contact = contactOf(account.contacts, kind);
+              // the email row only while the house opens that door, or to show (and take off) one saved before
+              if (kind === "email" && !config.otp.emailDoor && !contact) return null;
               return (
                 <Row
                   key={kind}
                   icon={contactIcons[kind]}
                   title={contactLabels[kind]}
-                  value={contact ? contact.masked : copy.recovery.none}
+                  value={contact ? (contact.verified ? contact.masked : `${contact.masked} · ${copy.recovery.unverified}`) : copy.recovery.none}
                   valueMuted={!contact}
                   valueTestId={`contact-value-${kind}`}
                   onClick={() => setContactKind(kind)}

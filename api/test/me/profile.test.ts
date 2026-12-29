@@ -333,7 +333,7 @@ describe("GET /me/export", () => {
     await browser.put("/me/consents/personalisation", { granted: true });
     await browser.put("/me/taste-answers", { answers: [{ question: "pairing", answer: "savoury" }] });
     await makeContact(t, member.row.id, { kind: "phone", value: "+573009876543" });
-    await browser.post("/me/contacts", { kind: "email", value: "camila.privada@example.com" });
+    await makeContact(t, member.row.id, { kind: "email", value: "camila.privada@example.com" });
     const purchase = await makePurchase(t, member.row.id, { amountCop: 42_000 });
     const hold = await makeHeldRedemption(t, member.row.id, { rewardId: "invite" });
     const eventId = crypto.randomUUID();

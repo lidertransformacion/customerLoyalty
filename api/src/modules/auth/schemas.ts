@@ -26,6 +26,8 @@ const signupConsents = z.strictObject({
 /** ISO 3166-1 alpha-2, as the selector sends it; case is folded by the handler. */
 const zCountry = z.string().regex(/^[A-Za-z]{2}$/);
 const zPhoneInput = z.string().min(1).max(40);
+/** An email address is at most 254 characters; `otp/service.ts` normalises and judges the value. */
+const zEmailInput = z.string().min(3).max(254);
 
 export const signupBody = z.strictObject({
   name: zName,
@@ -40,8 +42,10 @@ export const signupBody = z.strictObject({
   locale: zLocale.optional(),
 }) satisfies z.ZodType<SignupRequest>;
 
+// 29-Dec: the mobile or (while the email door is on) the email; the handler insists on exactly one
 export const codeRequestBody = z.strictObject({
-  phone: zPhoneInput,
+  phone: zPhoneInput.optional(),
+  email: zEmailInput.optional(),
   country: zCountry.optional(),
   locale: zLocale.optional(),
   // Cloudflare Turnstile's token; bounded, never logged
@@ -49,7 +53,8 @@ export const codeRequestBody = z.strictObject({
 }) satisfies z.ZodType<LoginCodeRequest>;
 
 export const codeLoginBody = z.strictObject({
-  phone: zPhoneInput,
+  phone: zPhoneInput.optional(),
+  email: zEmailInput.optional(),
   country: zCountry.optional(),
   // six digits as sent; spaces are tolerated and stripped before the sender sees it
   code: z.string().min(1).max(16),

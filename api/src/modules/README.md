@@ -247,8 +247,8 @@ otherwise `403 reauth_required`. A session copied from an open phone cannot take
 
 | Route | What it does |
 |---|---|
-| `auth.codeRequest` `POST /auth/code` | The number as typed and the selector's country. Turnstile first when on; then the number is read for that country (libphonenumber, `lib/phone.ts`), refused outside `OTP_ALLOWED_COUNTRIES`, counted (`otp_requests`: resend, per number, per network, the house's day) and sent through `src/otp`. The same answer whether or not the number has an account. |
-| `auth.codeLogin` `POST /auth/code/login` | The number and the code. Checked against Verify (`approved` or nothing). A number with an account: `signed_in`, session cookie, phone marked verified. Without one: `new_phone` with a short-lived, single-use proof (`phone_proofs`, hashed) and no session. |
+| `auth.codeRequest` `POST /auth/code` | The number as typed and the selector's country, or (29-Dec, while `LOGIN_CODE_EMAIL=on`) an email. Turnstile first when on; then the number is read for that country (libphonenumber, `lib/phone.ts`), refused outside `OTP_ALLOWED_COUNTRIES`, counted (`otp_requests`: resend, per address, per network, the house's day) and sent through `src/otp`. The same answer whether or not the address has an account. |
+| `auth.codeLogin` `POST /auth/code/login` | The number or the email, and the code. Checked against Verify (`approved` or nothing). A number with an account: `signed_in`, session cookie, phone marked verified. Without one: `new_phone` with a short-lived, single-use proof (`phone_proofs`, hashed) and no session. An email: `signed_in` for the account that VERIFIED it, else `unknown_email` (accounts are made with the mobile). |
 | `auth.signup` | Name, consents, the number and its proof. The proof is spent in the same transaction that creates the account. |
 | `me.phoneCodeRequest` `POST /me/contacts/phone/code` + `me.addContact {kind:"phone", value, code}` | A new mobile for the signed-in member: it replaces the old one only once its code is right. The phone is never removed (`phone_is_door`). |
 
@@ -259,6 +259,13 @@ otherwise `403 reauth_required`. A session copied from an open phone cannot take
 | empty | `503 login_code_unavailable`: nobody can sign in or sign up; the app says so |
 | `log` | development only (refused in production): the digits go to the server's console; no Twilio |
 | `twilio` | Twilio Verify (`TWILIO_VERIFY_SERVICE_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`; the auth token is refused), by SMS or WhatsApp (`LOGIN_CODE_CHANNEL`), in the app's language |
+
+`LOGIN_CODE_EMAIL=on` (29-Dec, Santiago) opens the email door: `POST /auth/code` and `/auth/code/login` take an
+`email`, and an email joins an account only with its code (`me.emailCodeRequest`, then `me.addContact`
+with `kind: "email"` and the code; fresh session required). Only a VERIFIED email signs in, and one account per
+verified email (`member_contacts_email_identity`, 0022: `409 email_taken`). With Twilio the Verify service needs
+its email channel (SendGrid integration + template) configured in the console; without it the send fails as
+`503 otp_failed`. The development sender (`log`) prints the code for an email too.
 
 - Verify's errors map to ours: 60200 → `400 validation_failed {phone}`, 60202/60203 → `429 rate_limited`
   (`otpLimit: "sender"`), 60605/60410 → `403 otp_number_blocked`, a 404 on the check → `410 login_code_expired`,

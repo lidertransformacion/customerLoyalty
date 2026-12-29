@@ -58,6 +58,7 @@ export const coreModule: FastifyPluginAsync = async (app) => {
         codeMinutes: LOGIN_CODE_MINUTES,
         turnstileSiteKey: ctx.env.otp.turnstile?.siteKey ?? null,
         available: ctx.otp !== null,
+        emailDoor: ctx.otp !== null && ctx.env.otp.emailDoor,
       },
       serverTime: now.toISOString(),
     };

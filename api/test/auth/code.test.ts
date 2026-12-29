@@ -35,14 +35,14 @@ beforeEach(() => {
 });
 
 async function requests(phone: string) {
-  return t.db.selectFrom("otp_requests").selectAll().where("phone_hmac", "=", phoneHmac(t.env.cedulaHmacKey, e164(phone))).orderBy("created_at").execute();
+  return t.db.selectFrom("otp_requests").selectAll().where("contact_hmac", "=", phoneHmac(t.env.cedulaHmacKey, e164(phone))).orderBy("created_at").execute();
 }
 
 /** Asks for a code for the number (as typed) from a browser, and returns what the sender received. */
 async function ask(phone: string, options: { browser?: ReturnType<TestApp["client"]>; ip?: string; country?: string } = {}) {
   const browser = options.browser ?? t.client();
   const res = await browser.post<LoginCodeResponse>("/auth/code", { phone, ...(options.country ? { country: options.country } : {}) }, options.ip ? { ip: options.ip } : {});
-  return { res, browser, code: res.status === 200 ? otp.codeFor(res.body.phone) : null };
+  return { res, browser, code: res.status === 200 ? otp.codeFor(res.body.phone!) : null };
 }
 
 describe("POST /auth/code", () => {
@@ -50,17 +50,17 @@ describe("POST /auth/code", () => {
     const phone = freshPhone();
     const { res } = await ask(`${phone.slice(0, 3)} ${phone.slice(3, 6)}-${phone.slice(6)}`);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ phone: e164(phone), sentTo: `•••• ${phone.slice(-4)}`, channel: "sms", resendAfter: OTP_RESEND_SECONDS });
+    expect(res.body).toMatchObject({ kind: "phone", phone: e164(phone), sentTo: `•••• ${phone.slice(-4)}`, channel: "sms", resendAfter: OTP_RESEND_SECONDS });
     expect(Math.abs(Date.parse(res.body.expiresAt) - (t.clock.now().getTime() + LOGIN_CODE_MINUTES * 60_000))).toBeLessThan(5_000);
     // the sender was asked exactly once, in the app's language, for the E.164 number
-    expect(otp.sent).toEqual([{ to: e164(phone), locale: "es", code: expect.stringMatching(/^\d{6}$/) }]);
+    expect(otp.sent).toEqual([{ to: e164(phone), kind: "phone", locale: "es", code: expect.stringMatching(/^\d{6}$/) }]);
 
     const rows = await requests(phone);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ phone_last4: phone.slice(-4), country: "CO", purpose: "login", channel: "sms", status: "sent", member_id: null, sender_error_code: null });
+    expect(rows[0]).toMatchObject({ kind: "phone", contact_last4: phone.slice(-4), country: "CO", purpose: "login", channel: "sms", status: "sent", member_id: null, sender_error_code: null });
     expect(rows[0]?.verification_sid).toMatch(/^VE[0-9a-f]{32}$/);
     // the row holds the number's keyed hash, never the number
-    expect(JSON.stringify({ ...rows[0], phone_hmac: rows[0]!.phone_hmac.toString("hex") })).not.toContain(phone);
+    expect(JSON.stringify({ ...rows[0], contact_hmac: rows[0]!.contact_hmac.toString("hex") })).not.toContain(phone);
 
     // neither the number nor the code reaches the logs or the audit log
     const logs = t.logText();
@@ -103,7 +103,7 @@ describe("POST /auth/code", () => {
     expect((await t.client().post("/auth/code", { phone: "3001234567", country: "Colombia" })).error).toMatchObject({ code: "validation_failed", fields: { country: expect.any(String) } });
     expect((await t.client().post("/auth/code", { phone: "3001234567", country: "CO", turnstileToken: "" })).error).toMatchObject({ code: "validation_failed" });
     expect(otp.sent).toHaveLength(0);
-    expect(await t.db.selectFrom("otp_requests").select("id").where("phone_last4", "=", "4567").execute()).toHaveLength(0);
+    expect(await t.db.selectFrom("otp_requests").select("id").where("contact_last4", "=", "4567").execute()).toHaveLength(0);
   });
 
   it("reads the number with the selector's country, and a `+` number by itself", async () => {
@@ -136,6 +136,7 @@ describe("POST /auth/code", () => {
         codeMinutes: LOGIN_CODE_MINUTES,
         turnstileSiteKey: null,
         available: true,
+        emailDoor: false,
       });
       const mexican = await wide.client().post<LoginCodeResponse>("/auth/code", { phone: "55 1234 5678", country: "MX" });
       expect(mexican.status).toBe(200);
@@ -351,7 +352,7 @@ describe("POST /auth/code/login", () => {
     expect(again.status).toBe(410);
     expect(again.error?.code).toBe("login_code_expired");
     const login = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.login").where("actor_id", "=", member.id).execute();
-    expect(login.at(-1)?.details).toEqual({ method: "code" });
+    expect(login.at(-1)?.details).toEqual({ method: "code", door: "phone" });
     const verified = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.phone_verified").where("target_id", "=", member.id).orderBy("id", "desc").execute();
     expect(verified[0]?.details).toMatchObject({ via: "login" });
   });
@@ -388,7 +389,7 @@ describe("POST /auth/code/login", () => {
     expect((await browser.get("/me")).status).toBe(401);
     expect(await t.db.selectFrom("phone_proofs").select("id").where("phone_hmac", "=", phoneHmac(t.env.cedulaHmacKey, e164(phone))).where("used_at", "is", null).execute()).toHaveLength(0);
     const failed = await t.db.selectFrom("audit_log").selectAll().where("action", "=", "member.login_failed").orderBy("id", "desc").limit(1).execute();
-    expect(failed[0]?.details).toEqual({ method: "code" });
+    expect(failed[0]?.details).toEqual({ method: "code", door: "phone" });
     expect(JSON.stringify(failed)).not.toContain(phone);
     // the right one still opens: a wrong guess does not spend the code
     expect((await browser.post<LoginWithCodeResponse>("/auth/code/login", { phone, code })).body.outcome).toBe("signed_in");
