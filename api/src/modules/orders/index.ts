@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
 
 import { moduleRoutes } from "../../http/route";
-import { board, cancel, deliver, giveBack, print, setPrinter } from "./board";
-import { createOrder, myOrders } from "./member";
+import { accept, board, cancel, deliver, giveBack, print, setPrinter } from "./board";
+import { cancelMine, createOrder, myOrders } from "./member";
 import { getOrderPayment, payOrder, payOrderSandbox } from "./payments";
 import { boardQuery, cancelOrderBody, createOrderBody, idParam, payOrderSandboxBody, printOrderBody, setPrinterBody } from "./schemas";
 
@@ -26,10 +26,12 @@ export const ordersModule: FastifyPluginAsync = async (app) => {
 
   routes.handle("orders.create", { body: createOrderBody }, createOrder); // POST /me/orders
   routes.handle("orders.mine", {}, myOrders); // GET /me/orders
+  routes.handle("orders.cancelMine", { params: idParam }, cancelMine); // POST /me/orders/:id/cancel (schema 21)
   routes.handle("orders.pay", { params: idParam }, payOrder); // POST /me/orders/:id/pay
   routes.handle("orders.payment", { params: idParam }, getOrderPayment); // GET /me/orders/:id/payment
   routes.handle("orders.paySandbox", { params: idParam, body: payOrderSandboxBody }, payOrderSandbox); // POST /me/orders/:id/pay/sandbox
   routes.handle("orders.board", { query: boardQuery }, board); // GET /orders/board
+  routes.handle("orders.accept", { params: idParam }, accept); // POST /orders/:id/accept (schema 21)
   routes.handle("orders.deliver", { params: idParam }, deliver); // POST /orders/:id/deliver
   routes.handle("orders.giveBack", { params: idParam }, giveBack); // POST /orders/:id/return
   routes.handle("orders.cancel", { params: idParam, body: cancelOrderBody }, cancel); // POST /orders/:id/cancel

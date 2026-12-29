@@ -105,7 +105,7 @@ describe("migration runner", () => {
   it("applied every migration in order and recorded each with a checksum", async () => {
     const rows = await database.db.selectFrom("schema_migrations").selectAll().orderBy("version").execute();
     expect(rows).toHaveLength(readMigrations(MIGRATIONS_DIR).length);
-    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
     expect(rows[0]).toMatchObject({ version: 1, name: "init" });
     expect(rows[1]).toMatchObject({ version: 2, name: "dashboard_counter_profile" });
     expect(rows[2]).toMatchObject({ version: 3, name: "debt_receipts_roles" });
@@ -731,7 +731,7 @@ describe("0002: dashboard, counter redemption, profile details", () => {
         VALUES (${memberId}, 'cappuccino', 300, ${crypto.randomUUID()}, now() + interval '10 minutes', 1)
       `.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], current: 20 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], current: 21 });
       const redemption = await old.db.selectFrom("redemptions").selectAll().where("member_id", "=", memberId).executeTakeFirstOrThrow();
       expect(redemption).toMatchObject({ initiated_by: "member", value_cop: 12_500, cost_cop: null, presence_proof: null, voided_at: null });
       const row = await old.db.selectFrom("members").select(["name_folded", "gender", "birth_year", "demographics_asked_at"]).where("id", "=", memberId).executeTakeFirstOrThrow();
@@ -898,7 +898,7 @@ describe("0003: debt, receipts, the service role", () => {
       await purchase("367250330119", "posted", null); //   the standing one stays, nothing is burnt
       await purchase("367250330120", "reversed", 0);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], current: 20 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], current: 21 });
       const rows = await old.db.selectFrom("purchases").select(["receipt_ref", "status", "receipt_burnt"]).orderBy("receipt_ref").orderBy("status").execute();
       expect(rows).toEqual([
         { receipt_ref: "367250330118", status: "reversed", receipt_burnt: true },
@@ -965,7 +965,7 @@ describe("0007: the cards", () => {
       `.execute(old.db);
       const memberId = member.rows[0]?.id ?? "";
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], current: 20 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], current: 21 });
       expect(await old.db.selectFrom("member_tiers").select(["tier", "grace_until", "evaluated_on"]).where("member_id", "=", memberId).executeTakeFirstOrThrow()).toEqual({
         tier: "cafe",
         grace_until: null,
@@ -1364,7 +1364,7 @@ describe("0019: the code to the mobile is the only door", () => {
       await sql`INSERT INTO sessions (token_hash, subject_type, staff_id, idle_expires_at, absolute_expires_at) VALUES (${Buffer.alloc(32, 5)}, 'staff', ${staff}, ${later}, ${later})`.execute(old.db);
       await sql`INSERT INTO push_devices (member_id, platform, token) VALUES (${member}, 'ios', 'ExponentPushToken[abcdefghijklmnopqrstuvwxyz]')`.execute(old.db);
 
-      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [19, 20], current: 20 });
+      expect(await migrate({ connectionString: old.url, dir: MIGRATIONS_DIR })).toEqual({ applied: [19, 20, 21], current: 21 });
       const sessions = await sql<{ subject_type: string; revoked_reason: string | null }>`SELECT subject_type, revoked_reason FROM sessions ORDER BY token_hash`.execute(old.db);
       expect(sessions.rows).toEqual([
         { subject_type: "member", revoked_reason: "otp_rollout" },

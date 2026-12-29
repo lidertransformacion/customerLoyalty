@@ -129,6 +129,8 @@ export function Home() {
   // the house Home names: the one the phone is in, the nearest, or the member's own (core/where.ts)
   const where = useMemo(() => whereIs(presence.simulated ? geoById(presence.simulated) : presence.position), [presence.position, presence.simulated]);
   const [storesOpen, setStoresOpen] = useState(false);
+  // 29-Dec: the page leaves room under its last buttons while the order button floats over them
+  const [hasOpenOrder, setHasOpenOrder] = useState(false);
   const [counterOpen, setCounterOpen] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const [, setClosedCount] = useState(0);
@@ -326,7 +328,7 @@ export function Home() {
 
   return (
     <Screen testId="home">
-      <div className="scroll" style={{ paddingBottom: "calc(var(--sab) + 24px)" }}>
+      <div className="scroll" style={{ paddingBottom: hasOpenOrder ? "calc(var(--sab) + 96px)" : "calc(var(--sab) + 24px)" }}>
         {/* header: the member's initial (to the settings) on the left, the house's wordmark on the right */}
         <div className="pad pad-top row" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <button onClick={() => navigate("/settings")} aria-label={copy.casa.settings} data-testid="open-settings" style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", display: "grid", placeItems: "center", background: "var(--cream)", flexShrink: 0 }}>
@@ -532,7 +534,7 @@ export function Home() {
       </div>
 
       {/* an order at the bar: a floating button over the page, to its timeline */}
-      <OpenOrderCard onClosed={() => void feedback.refresh()} />
+      <OpenOrderCard onClosed={() => void feedback.refresh()} onOpenChange={setHasOpenOrder} />
 
       <RoastFlash />
 

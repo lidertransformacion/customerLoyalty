@@ -23,6 +23,11 @@ describe("searchGroups", () => {
   it("finds a product by its name, exact first, then by a start of a word, ignoring accents", () => {
     expect(ids("cappuccino")[0]).toBe("co-cappuccino");
     expect(ids("cappu")).toContain("co-cappuccino");
+    // one slip is forgiven (QA 28-Dec): a letter dropped, added, changed or two swapped
+    expect(ids("capuccino")).toContain("co-cappuccino");
+    expect(ids("cappucino")).toContain("co-cappuccino");
+    expect(ids("cappucicno")).toContain("co-cappuccino");
+    expect(ids("cappuccinos")).toContain("co-cappuccino");
     expect(ids("salmón")).toEqual(expect.arrayContaining(["co-tostada-salmon", "co-bowl-salmon"]));
     expect(ids("salmon")).toEqual(ids("salmón"));
   });

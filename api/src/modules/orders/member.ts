@@ -12,13 +12,14 @@ import {
   orderTotalCop,
 } from "@/src/data/rules";
 
-import { withMemberLock, type Queryable } from "../../db/tx";
+import { withMemberLock, withTransaction, type Queryable } from "../../db/tx";
 import type { OrderRow } from "../../db/types";
 import { requestOrigin } from "../../http/auth";
 import type { Handler } from "../../http/route";
 import { audit } from "../../lib/audit";
 import { apiError, invalidField } from "../../lib/errors";
 import { addHours, addMinutes, businessDate } from "../../lib/time";
+import { expireStaleOrders, expireStaleOrdersIn } from "./stale";
 import { linesOf, toMemberOrderView } from "./views";
 
 /**
@@ -101,6 +102,8 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
       if (totalCop <= 0) throw invalidField("payment", "not_allowed");
     }
 
+    // schema 21: an order forgotten open on an earlier day does not count against the cap
+    await expireStaleOrdersIn(trx, { memberId: member.id }, now);
     const open = await trx
       .selectFrom("orders")
       .select(sql<number>`count(*)::int`.as("count"))
@@ -200,6 +203,8 @@ export const createOrder: Handler<"orders.create"> = async ({ member, body, ctx,
 
 /** The member's open orders, and those that closed in the last `ORDER_RECENT_HOURS`, newest first. */
 export const myOrders: Handler<"orders.mine"> = async ({ member, ctx, now }) => {
+  // schema 21: an order left open from an earlier day closes by itself before the list is read
+  await expireStaleOrders(ctx.db, { memberId: member.id }, now);
   const since = addHours(now, -ORDER_RECENT_HOURS);
   const orders = await ctx.db
     .selectFrom("orders")
@@ -211,3 +216,38 @@ export const myOrders: Handler<"orders.mine"> = async ({ member, ctx, now }) => 
     .execute();
   return { items: await memberViews(ctx.db, orders), serverTime: now.toISOString() };
 };
+
+/**
+ * Schema 21 (29-Dec): the member calls off their own order while the bar has not accepted it.
+ * Already cancelled: answered as it is. Delivered: `409 conflict` with `details.orderStatus`.
+ * Accepted («En preparación»): `409 conflict` with `details.orderAccepted: true`; the bar is making
+ * it, so the member asks at the counter. An order of another member is `404 not_found`, never a
+ * hint that it exists. `cancelled_by` stays null: it was not staff. A card payment already approved
+ * is not touched here: the bar sorts it out at the till, as with a cancel of its own.
+ */
+export const cancelMine: Handler<"orders.cancelMine"> = async ({ member, params, ctx, now, request }) =>
+  withTransaction(ctx.db, async (trx) => {
+    const order = await trx.selectFrom("orders").selectAll().where("id", "=", params.id).where("member_id", "=", member.id).forUpdate().executeTakeFirst();
+    if (!order) throw apiError("not_found", { message: "No such order." });
+    const view = async (row: OrderRow) => ({ order: (await memberViews(trx, [row]))[0]! });
+    if (order.status === "cancelled") return view(order);
+    if (order.status === "delivered") throw apiError("conflict", { message: "The order was already delivered.", details: { orderStatus: order.status } });
+    if (order.accepted_at !== null) throw apiError("conflict", { message: "The bar is already making this order.", details: { orderStatus: order.status, orderAccepted: true } });
+    const updated = await trx
+      .updateTable("orders")
+      .set({ status: "cancelled", cancelled_at: now, cancel_reason: "member" })
+      .where("id", "=", order.id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    await trx.insertInto("order_events").values({ order_id: order.id, at: now, kind: "cancelled", actor_type: "member", actor_id: member.id, details: JSON.stringify({ reason: "member" }) }).execute();
+    await audit(trx, {
+      action: "order.cancelled",
+      actor: { type: "member", id: member.id },
+      target: { type: "order", id: order.id },
+      storeId: order.store_id,
+      ...requestOrigin(request),
+      at: now,
+      details: { orderCode: order.code, reason: "member" },
+    });
+    return view(updated);
+  });

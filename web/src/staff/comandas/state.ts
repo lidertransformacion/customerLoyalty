@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { BoardOrderView, OrderCancelReason, PrinterPaper, StorePrinterView } from "@/src/contract/api";
+import type { BoardOrderView, CancelOrderRequest, PrinterPaper, StorePrinterView } from "@/src/contract/api";
+
+/** The reasons the bar may choose (never `member` or `expired`, which only the server writes). */
+export type StaffCancelReason = CancelOrderRequest["reason"];
 
 import type { ApiFailure } from "../../core/api";
 import { cleanPrinterIp, validPrinterIp, type PrintProblem, type PrintResult } from "../../print/epos";
@@ -72,7 +75,7 @@ export function chime(): void {
   }
 }
 
-export type BoardAction = "deliver" | "return" | "cancel" | "print";
+export type BoardAction = "accept" | "deliver" | "return" | "cancel" | "print";
 export type Notice = { kind: "error" | "info"; code: string; text?: string };
 
 const EMPTY_PRINTER: StorePrinterView = { ip: null, paper: "80", updatedAt: null, updatedBy: null };
@@ -208,14 +211,16 @@ export function useComandas(labels: TicketLabels & { test: string }, range: "tod
   }, []);
 
   const act = useCallback(
-    async (kind: "deliver" | "return" | "cancel", id: string, cancel?: { reason: OrderCancelReason; note?: string }): Promise<boolean> => {
+    async (kind: "accept" | "deliver" | "return" | "cancel", id: string, cancel?: { reason: StaffCancelReason; note?: string }): Promise<boolean> => {
       setBusy((current) => ({ ...current, [id]: kind }));
       const result =
-        kind === "deliver"
-          ? await api.call("orders.deliver", { params: { id } })
-          : kind === "return"
-            ? await api.call("orders.giveBack", { params: { id } })
-            : await api.call("orders.cancel", { params: { id }, body: cancel ?? { reason: "mistake" } });
+        kind === "accept"
+          ? await api.call("orders.accept", { params: { id } })
+          : kind === "deliver"
+            ? await api.call("orders.deliver", { params: { id } })
+            : kind === "return"
+              ? await api.call("orders.giveBack", { params: { id } })
+              : await api.call("orders.cancel", { params: { id }, body: cancel ?? { reason: "mistake" } });
       settle(id);
       if (result.ok) {
         // the ticket moves at once; the next reading of the board confirms it
@@ -297,9 +302,10 @@ export function useComandas(labels: TicketLabels & { test: string }, range: "tod
       skew,
       arrivals,
       refresh,
+      accept: (id: string) => act("accept", id),
       deliver: (id: string) => act("deliver", id),
       giveBack: (id: string) => act("return", id),
-      cancel: (id: string, reason: OrderCancelReason, note?: string) => act("cancel", id, note ? { reason, note } : { reason }),
+      cancel: (id: string, reason: StaffCancelReason, note?: string) => act("cancel", id, note ? { reason, note } : { reason }),
       reprint,
       busy,
       unprinted,

@@ -44,7 +44,7 @@ cat > "$HERE/build/web/_headers" <<'HEADERS'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
-  Content-Security-Policy: frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https://challenges.cloudflare.com https://accounts.google.com; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; manifest-src 'self'
   Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 /assets/*

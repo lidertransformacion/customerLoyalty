@@ -58,7 +58,7 @@ export async function boardOf(who: Bar, range?: "today" | "week"): Promise<Order
   return res.body;
 }
 
-export function act(who: Bar, id: string, action: "deliver" | "return" | "cancel" | "print", body?: unknown): Promise<TestResponse<{ order: BoardOrderView; claimed?: boolean }>> {
+export function act(who: Bar, id: string, action: "accept" | "deliver" | "return" | "cancel" | "print", body?: unknown): Promise<TestResponse<{ order: BoardOrderView; claimed?: boolean }>> {
   return who.client.post<{ order: BoardOrderView; claimed?: boolean }>(`/orders/${id}/${action}`, body);
 }
 

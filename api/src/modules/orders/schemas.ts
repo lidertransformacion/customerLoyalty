@@ -1,7 +1,7 @@
 import {
-  ORDER_CANCEL_REASONS,
   ORDER_MODES,
   ORDER_PAYMENTS,
+  ORDER_STAFF_CANCEL_REASONS,
   PRINTER_PAPERS,
   type CancelOrderRequest,
   type CreateOrderRequest,
@@ -83,7 +83,7 @@ export const boardQuery: z.ZodType<OrdersBoardQuery> = z.strictObject({ range: z
 export const idParam = z.strictObject({ id: zUuid });
 
 export const cancelOrderBody: z.ZodType<CancelOrderRequest> = z.strictObject({
-  reason: z.enum(ORDER_CANCEL_REASONS),
+  reason: z.enum(ORDER_STAFF_CANCEL_REASONS),
   note: line(ORDER_CANCEL_NOTE_MAX_LENGTH).optional(),
 });
 

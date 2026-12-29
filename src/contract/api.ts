@@ -1990,9 +1990,11 @@ export const AUDIT_ACTIONS = [
   "reward.value_set",
   /* schema 4: orders from the menu and the comandas board */
   "order.created",
+  "order.accepted",
   "order.delivered",
   "order.returned",
   "order.cancelled",
+  "order.expired",
   "order.printed",
   "store.printer_set",
   /* schema 6: feedback and the AI layer */
@@ -2490,12 +2492,23 @@ export type SetRewardValueRequest = { menuPriceCop: Cop; costCop: Cop | null; re
 export const ORDER_MODES = ["pickup", "table", "togo"] as const;
 export type OrderMode = (typeof ORDER_MODES)[number];
 
-/** `received` until the bar hands it over (`delivered`) or calls it off (`cancelled`). A delivered order can go back to `received`. */
+/**
+ * `received` until the bar hands it over (`delivered`) or calls it off (`cancelled`). A delivered
+ * order can go back to `received`. Schema 21 (29-Dec): while `received`, `acceptedAt` says whether
+ * the bar has started it («En preparación»); before that the member may still call it off.
+ */
 export const ORDER_STATUSES = ["received", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export const ORDER_CANCEL_REASONS = ["member_left", "unavailable", "duplicate", "mistake", "other"] as const;
+/**
+ * The bar's reasons, and two the bar never sends (schema 21): `member`, the member called it off
+ * before the bar accepted it (`POST /me/orders/:id/cancel`); `expired`, an order left open from an
+ * earlier business day, closed by the server the next time anyone looked at it.
+ */
+export const ORDER_CANCEL_REASONS = ["member_left", "unavailable", "duplicate", "mistake", "other", "member", "expired"] as const;
 export type OrderCancelReason = (typeof ORDER_CANCEL_REASONS)[number];
+/** What the bar may choose on its cancel sheet. */
+export const ORDER_STAFF_CANCEL_REASONS = ["member_left", "unavailable", "duplicate", "mistake", "other"] as const satisfies readonly OrderCancelReason[];
 
 /** One line as the phone sends it. Limits in `src/data/rules.ts` (`ORDER_*`). */
 export type OrderLineInput = {
@@ -2578,6 +2591,8 @@ export type MemberOrderView = {
   /** Schema 13: when a `togo` order should be ready at the counter; null for the other modes. */
   pickupAt: IsoDateTime | null;
   status: OrderStatus;
+  /** Schema 21: when the bar pressed «Empezar»; null until then (and for an order delivered without it). */
+  acceptedAt: IsoDateTime | null;
   lines: OrderLineView[];
   /** At menu price, informative. */
   totalCop: Cop;
@@ -2587,6 +2602,8 @@ export type MemberOrderView = {
   createdAt: IsoDateTime;
   deliveredAt: IsoDateTime | null;
   cancelledAt: IsoDateTime | null;
+  /** Schema 21: why it was called off (`member`: by the member; `expired`: left over from another day); null otherwise. */
+  cancelReason: OrderCancelReason | null;
 };
 
 export type OrderResponse = { order: MemberOrderView };
@@ -2597,7 +2614,6 @@ export type MemberOrdersResponse = { items: MemberOrderView[]; serverTime: IsoDa
 /** An order as the bar sees it. The member is a first name; nothing else about them. */
 export type BoardOrderView = Omit<MemberOrderView, "storeName"> & {
   memberFirstName: string;
-  cancelReason: OrderCancelReason | null;
   /** When a ticket first came out of a printer; null while it has not. */
   printedAt: IsoDateTime | null;
   /** Tickets printed, reprints included. */
@@ -2630,8 +2646,8 @@ export type OrdersBoardResponse = {
 
 export type BoardOrderResponse = { order: BoardOrderView };
 
-/** `POST /orders/:id/cancel`. `note` is required with `other`. */
-export type CancelOrderRequest = { reason: OrderCancelReason; note?: string };
+/** `POST /orders/:id/cancel`. `note` is required with `other`. The bar's reasons only. */
+export type CancelOrderRequest = { reason: (typeof ORDER_STAFF_CANCEL_REASONS)[number]; note?: string };
 
 /**
  * `POST /orders/:id/print`:
@@ -3546,6 +3562,8 @@ export const ROUTES = {
   },
   /** The signed-in member. Their open orders and those closed in the last hours, to follow their status. No flag: an open order stays visible. */
   "orders.mine": { method: "GET", path: "/me/orders", module: "orders", access: "member", status: 200 },
+  /** Schema 21: the member calls off their own order while the bar has not accepted it. Accepted: `409 conflict` with `details.orderAccepted`. No flag: an open order can always be called off. */
+  "orders.cancelMine": { method: "POST", path: "/me/orders/:id/cancel", module: "orders", access: "member", status: 200 },
   /** Schema 18. The signed-in member, their own order sent with `payment: "card"`: starts the card payment on the provider's page. */
   "orders.pay": { method: "POST", path: "/me/orders/:id/pay", module: "orders", access: "member", status: 200, flag: "payments" },
   /** Schema 18. The signed-in member, their own order. Asks the provider again while the payment is pending, then answers the order. */
@@ -3563,6 +3581,16 @@ export const ROUTES = {
     status: 200,
   },
   /** Cashier, lead or admin, at their store. Hands the order over. Delivering twice is harmless. */
+  /** Schema 21: cashier, lead or admin at their store press «Empezar»: the member reads «En preparación». */
+  "orders.accept": {
+    method: "POST",
+    path: "/orders/:id/accept",
+    module: "orders",
+    access: "staff",
+    roles: COUNTER,
+    store: true,
+    status: 200,
+  },
   "orders.deliver": {
     method: "POST",
     path: "/orders/:id/deliver",
@@ -3825,6 +3853,8 @@ export interface Endpoints {
 
   "orders.create": { params: None; query: None; body: CreateOrderRequest; response: OrderResponse };
   "orders.mine": { params: None; query: None; body: None; response: MemberOrdersResponse };
+  "orders.cancelMine": { params: IdParam; query: None; body: None; response: OrderResponse };
+  "orders.accept": { params: IdParam; query: None; body: None; response: BoardOrderResponse };
   "orders.board": { params: None; query: OrdersBoardQuery; body: None; response: OrdersBoardResponse };
   "orders.deliver": { params: IdParam; query: None; body: None; response: BoardOrderResponse };
   "orders.giveBack": { params: IdParam; query: None; body: None; response: BoardOrderResponse };

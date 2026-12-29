@@ -6,7 +6,7 @@ import { lealToPoints } from "@/src/data/program";
 
 import { cardCode } from "../core/account";
 import { errorText } from "../core/api";
-import { CITIES, type CityId } from "../core/catalog";
+import { CITIES, isLaunched, type CityId } from "../core/catalog";
 import { CLIENT_VERSION } from "../core/client-version";
 import { DECLINE, ERASE, profileState, showProfileSection } from "../core/profile-details";
 import { MARKETS, type MarketId } from "../core/market";
@@ -74,7 +74,8 @@ export function SettingsScreen() {
     { id: "en", label: copy.market.english },
   ];
   const countries = (Object.keys(MARKETS) as MarketId[]).map((id) => ({ id, label: MARKETS[id].country }));
-  const cities = CITIES.filter((city) => city.market === market.id || market.id === "CL").map((city) => ({ id: city.id, label: city.name }));
+  // 29-Dec: a city without open houses (Cartagena) is not offered
+  const cities = CITIES.filter((city) => (city.market === market.id || market.id === "CL") && isLaunched(city.id)).map((city) => ({ id: city.id, label: city.name }));
   const profile = account?.profileDetails ?? null;
   const aboutState = profileState(profile);
   const aboutValue = aboutState === "answered" ? words.aboutAnswered : aboutState === "declined" ? words.aboutDeclined : copy.profileDetails.notAnswered;

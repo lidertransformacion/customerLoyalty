@@ -81,7 +81,7 @@ export function OrderScreen() {
   const [key, setKey] = useState(() => api.newKey());
   const { notes, setNote, clear: clearNotes } = useOrderNotes();
   const watching = params.get("pedido");
-  const { orders, loaded, put } = useMemberOrders(sendOn, watching !== null);
+  const { orders, loaded, put, cancel } = useMemberOrders(sendOn, watching !== null);
 
   // the table's QR names the table: it is already typed when the order screen opens
   useEffect(() => {
@@ -131,7 +131,7 @@ export function OrderScreen() {
     if (followed) {
       return (
         <Screen testId="order-receipt">
-          <OrderReceipt order={followed} onAgain={() => navigate("/pedidos")} onDone={() => navigate("/home")} />
+          <OrderReceipt order={followed} onAgain={() => navigate("/pedidos")} onDone={() => navigate("/home")} onCancel={cancel} />
         </Screen>
       );
     }
@@ -450,7 +450,7 @@ export function OrderScreen() {
       </div>
 
       {lines.length > 0 ? (
-        <div className="dock" style={{ position: "absolute", left: 0, right: 0, bottom: "var(--sab)", padding: "10px 20px 8px", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 45%)", zIndex: 10, display: "flex", gap: 10 }}>
+        <div className="dock" style={{ bottom: "var(--sab)", padding: "10px 20px 8px", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 45%)", zIndex: 10, display: "flex", gap: 10 }}>
           {sendOn ? (
             <Press className="ghost-button" style={{ width: "auto", padding: "0 18px" }} onClick={back} disabled={sending} aria-label={copy.order.backStep} data-testid="order-back">
               ‹

@@ -421,6 +421,21 @@
   width: 100%;
   font-size: 18px;
 }
+/* 29-Dec: «Empezar», before the bar has taken the order; «Entregar» takes its place after */
+.cm-deliver.accept {
+  background: linear-gradient(180deg, #d0783a, var(--cm-fresh));
+  box-shadow: 0 16px 28px -16px rgba(196, 99, 46, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.cm-stage {
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: #e9f1e3;
+  color: var(--cm-green);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .cm-ghost {
   width: 50px;
   padding: 0;

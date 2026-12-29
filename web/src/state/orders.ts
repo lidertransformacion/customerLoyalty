@@ -68,7 +68,24 @@ export function useMemberOrders(active: boolean, watch = false) {
     setLoaded(true);
   }, []);
 
-  return { orders, loaded, refresh, put };
+  /**
+   * Schema 21: the member calls an unstarted order off. `too_late`: the bar already pressed
+   * «Empezar» (or handed it over); the list is read again so the screen shows what happened.
+   */
+  const cancel = useCallback(
+    async (id: string): Promise<"cancelled" | "too_late" | "failed"> => {
+      const result = await api.call("orders.cancelMine", { params: { id } });
+      if (result.ok) {
+        put(result.data.order);
+        return "cancelled";
+      }
+      void refresh();
+      return result.error.code === "conflict" ? "too_late" : "failed";
+    },
+    [put, refresh],
+  );
+
+  return { orders, loaded, refresh, put, cancel };
 }
 
 const NOTES_KEY = "libertario-order-notes-v1";

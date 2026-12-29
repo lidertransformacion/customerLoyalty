@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useEffect } from "react";
 
+import { cardCode } from "../core/account";
 import { useCopy } from "../i18n";
 import { useAccount } from "../state/account";
 import { useCounterToken } from "../state/counter-token";
@@ -77,7 +78,7 @@ export function CounterSheet({ open, onClose }: Props) {
 
         <div style={{ textAlign: "center" }}>
           <div className="serif" style={{ fontSize: 22 }}>{account.name}</div>
-          <div style={{ fontSize: 13, color: "var(--smoke)", letterSpacing: 1.2 }} data-testid="counter-cedula">{copy.settings.cedulaLine(account.cedulaMasked)}</div>
+          <div style={{ fontSize: 13, color: "var(--smoke)", letterSpacing: 1.2 }} data-testid="counter-cedula">{account.hasCedula ? copy.settings.cedulaLine(account.cedulaMasked) : copy.settings.phoneLine(cardCode(account))}</div>
         </div>
         <div style={{ fontSize: 12, color: "var(--smoke)", textAlign: "center", lineHeight: 1.45, maxWidth: 300 }}>
           {copy.counter.renews} {copy.counter.fallback}

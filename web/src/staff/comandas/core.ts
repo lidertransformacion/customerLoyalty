@@ -224,6 +224,7 @@ export function sampleOrder(now: Date, name: string): BoardOrderView {
     table: null,
     pickupAt: null,
     status: "received",
+    acceptedAt: null,
     lines: [{ itemId: "test", name, size: null, quantity: 1, unitPriceCop: 0, note: null }],
     totalCop: 0,
     payment: "till",

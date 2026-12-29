@@ -90,8 +90,8 @@ async function main(): Promise<void> {
         .insertInto("policies")
         .values({
           version: "dev-1",
-          data_policy_url: "https://libertariocoffee.com/politica-de-datos",
-          terms_url: "https://libertariocoffee.com/terminos-brujula",
+          data_policy_url: "https://libertariocoffee.com/policies/privacy-policy",
+          terms_url: "https://libertariocoffee.com/policies/terms-of-service",
           effective_from: new Date("2026-11-01T00:00:00Z"),
         })
         .onConflict((conflict) => conflict.column("version").doNothing())

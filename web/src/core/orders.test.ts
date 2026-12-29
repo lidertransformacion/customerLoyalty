@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StoreView } from "@/src/contract/api";
 import { registerItems } from "@/src/data/menu";
 
-import { buildOrder, cleanNote, openOrders, orderStore, splitName, statusSteps, tableNumber } from "./orders";
+import { buildOrder, canCancel, cleanNote, openOrders, orderStore, splitName, stageOf, statusSteps, tableNumber } from "./orders";
 
 registerItems([
   { id: "co-latte-12-oz", name: "Latte · 12 oz", category: "co-espresso", price: 12_900, description: "", vegan: false, nuts: false, extra: false },
@@ -86,8 +86,18 @@ describe("the status", () => {
     expect(statusSteps("cancelled").map((step) => step.key)).toEqual(["received", "cancelled"]);
   });
 
+  it("schema 21: the stage follows the bar's «Empezar», and only an unstarted order can be called off", () => {
+    expect(stageOf({ status: "received", acceptedAt: null })).toBe("received");
+    expect(stageOf({ status: "received", acceptedAt: "2026-11-30T15:03:00.000Z" })).toBe("preparing");
+    expect(stageOf({ status: "delivered", acceptedAt: null })).toBe("ready");
+    expect(stageOf({ status: "cancelled", acceptedAt: "2026-11-30T15:03:00.000Z" })).toBe("cancelled");
+    expect(canCancel({ status: "received", acceptedAt: null })).toBe(true);
+    expect(canCancel({ status: "received", acceptedAt: "2026-11-30T15:03:00.000Z" })).toBe(false);
+    expect(canCancel({ status: "delivered", acceptedAt: null })).toBe(false);
+  });
+
   it("lists the open ones, oldest first", () => {
-    const base = { storeId: "calle-93", storeName: "Calle 93", businessDate: "2026-11-30", mode: "pickup" as const, table: null, pickupAt: null, lines: [], totalCop: 0, payment: "till" as const, paymentStatus: "none" as const, deliveredAt: null, cancelledAt: null };
+    const base = { storeId: "calle-93", storeName: "Calle 93", businessDate: "2026-11-30", mode: "pickup" as const, table: null, pickupAt: null, acceptedAt: null, lines: [], totalCop: 0, payment: "till" as const, paymentStatus: "none" as const, deliveredAt: null, cancelledAt: null, cancelReason: null };
     const orders = [
       { ...base, id: "b", code: "A-2", status: "received" as const, createdAt: "2026-11-30T15:02:00.000Z" },
       { ...base, id: "a", code: "A-1", status: "received" as const, createdAt: "2026-11-30T15:01:00.000Z" },

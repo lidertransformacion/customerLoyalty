@@ -65,7 +65,7 @@ export function LoginScreen() {
         </div>
       </div>
 
-      <div className="dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "12px 20px calc(var(--sab) + 16px)", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 40%)" }}>
+      <div className="dock" style={{ padding: "12px 20px calc(var(--sab) + 16px)", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 40%)" }}>
         <Press className="ink-button" onClick={() => void submit()} disabled={busy} data-testid="login-submit">
           {buttonLabel}
         </Press>

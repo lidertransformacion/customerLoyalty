@@ -30,7 +30,7 @@ export const MARKETS: Record<MarketId, Market> = {
     phonePattern: /^3\d{9}$/,
     idPattern: /^\d{6,10}$/,
     dataLaw: "Ley 1581 de 2012",
-    policyUrl: "https://libertariocoffee.com/politica-de-datos",
+    policyUrl: "https://libertariocoffee.com/policies/privacy-policy",
     live: true,
   },
   CL: {
@@ -43,7 +43,7 @@ export const MARKETS: Record<MarketId, Market> = {
     phonePattern: /^9\d{8}$/,
     idPattern: /^\d{7,8}-?[\dkK]$/,
     dataLaw: "Ley 19.628",
-    policyUrl: "https://libertariocoffee.com/politica-de-datos",
+    policyUrl: "https://libertariocoffee.com/policies/privacy-policy",
     live: false,
   },
 };

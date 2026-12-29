@@ -566,6 +566,9 @@ export interface OrdersTable {
   printed_at: Timestamp | null;
   printed_by: string | null;
   print_count: Generated<number>;
+  /** 0021. When the bar pressed «Empezar», and who; both null until then. */
+  accepted_at: Timestamp | null;
+  accepted_by: string | null;
   /** 0018. How the member chose to pay: at the till (default) or with a card from the phone. Set once. */
   payment: ColumnType<OrderPayment, OrderPayment | undefined, never>;
   /** 0018. `none` for a till order; `pending` → `paid` | `failed` for a card order. */
@@ -584,7 +587,7 @@ export interface OrderLinesTable {
   note: ColumnType<string | null, string | null | undefined, never>;
 }
 
-export type OrderEventKind = "created" | "delivered" | "returned" | "cancelled" | "printed" | "reprinted" | "print_failed";
+export type OrderEventKind = "created" | "accepted" | "delivered" | "returned" | "cancelled" | "expired" | "printed" | "reprinted" | "print_failed";
 
 /** 0004. Append-only: every change of an order. */
 export interface OrderEventsTable {
@@ -592,8 +595,9 @@ export interface OrderEventsTable {
   order_id: ColumnType<string, string, never>;
   at: ColumnType<Date, Date | string | undefined, never>;
   kind: ColumnType<OrderEventKind, OrderEventKind, never>;
-  actor_type: ColumnType<"member" | "staff", "member" | "staff", never>;
-  actor_id: ColumnType<string, string, never>;
+  /** 0021: `system` (the sweep of stale orders) has no id. */
+  actor_type: ColumnType<"member" | "staff" | "system", "member" | "staff" | "system", never>;
+  actor_id: ColumnType<string | null, string | null, never>;
   details: ColumnType<Record<string, unknown>, Record<string, unknown> | string | undefined, never>;
 }
 

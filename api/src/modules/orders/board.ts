@@ -9,6 +9,7 @@ import { audit } from "../../lib/audit";
 import type { PushNotice } from "../../push";
 import { apiError, invalidField } from "../../lib/errors";
 import { addDays, businessDate } from "../../lib/time";
+import { expireStaleOrders } from "./stale";
 import { boardOrder, linesOf, printerOf, toBoardOrderView } from "./views";
 
 /**
@@ -49,7 +50,7 @@ type Change = {
 /** The event and the audit line of one change, beside it. */
 async function record({ trx, order, staff, storeId, now, request }: Change, kind: OrderEventKind, details: Record<string, unknown> = {}): Promise<void> {
   await trx.insertInto("order_events").values({ order_id: order.id, at: now, kind, actor_type: "staff", actor_id: staff.id, details: JSON.stringify(details) }).execute();
-  const action = kind === "delivered" ? "order.delivered" : kind === "returned" ? "order.returned" : kind === "cancelled" ? "order.cancelled" : "order.printed";
+  const action = kind === "accepted" ? "order.accepted" : kind === "delivered" ? "order.delivered" : kind === "returned" ? "order.returned" : kind === "cancelled" ? "order.cancelled" : "order.printed";
   await audit(trx, {
     action,
     actor: { type: "staff", id: staff.id, role: staff.role },
@@ -62,6 +63,8 @@ async function record({ trx, order, staff, storeId, now, request }: Change, kind
 }
 
 export const board: Handler<"orders.board"> = async ({ storeId, query, ctx, now }) => {
+  // schema 21: an order left open from an earlier day closes by itself before the board is read
+  await expireStaleOrders(ctx.db, { storeId }, now);
   const store = await ctx.db.selectFrom("stores").select(["timezone"]).where("id", "=", storeId).executeTakeFirstOrThrow();
   const today = businessDate(now, store.timezone);
   const from = query.range === "week" ? businessDate(addDays(now, -6), store.timezone) : today;
@@ -84,6 +87,23 @@ export const board: Handler<"orders.board"> = async ({ storeId, query, ctx, now 
     printer: await printerOf(ctx.db, storeId),
   };
 };
+
+/** Schema 21: «Empezar». The member reads «En preparación» from here; accepting twice is harmless. A member can no longer call it off. */
+export const accept: Handler<"orders.accept"> = async ({ staff, storeId, params, ctx, now, request }) =>
+  withTransaction(ctx.db, async (trx) => {
+    const order = await lockOrder(trx, params.id, storeId);
+    if (order.status === "cancelled") refuse(order.status, "The order was cancelled.");
+    if (order.status === "delivered") refuse(order.status, "The order was already delivered.");
+    if (order.accepted_at !== null) return { order: await boardOrder(trx, order) };
+    const updated = await trx
+      .updateTable("orders")
+      .set({ accepted_at: now, accepted_by: staff.id })
+      .where("id", "=", order.id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    await record({ trx, order, staff, storeId, now, request }, "accepted", { waitedSeconds: Math.max(0, Math.round((now.getTime() - order.created_at.getTime()) / 1000)) });
+    return { order: await boardOrder(trx, updated) };
+  });
 
 /** Schema 15: the member is told by push, after the commit, that their order is ready (any mode). Delivering twice tells them once. */
 export const deliver: Handler<"orders.deliver"> = async ({ staff, storeId, params, ctx, now, request }) => {

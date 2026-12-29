@@ -66,7 +66,8 @@ export function SignupScreen() {
   // already inside: nothing to create (also where a finished sign-up, or a number that had an account, lands)
   if (account) return <Navigate to={target} replace />;
 
-  const inviteRequired = config.signup.inviteRequired;
+  // 29-Dec: while the configuration has not arrived the field stays hidden, so it does not flash for half a second
+  const inviteRequired = config.status !== "loading" && config.signup.inviteRequired;
   const policy = config.policy;
 
   const set = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
@@ -255,7 +256,7 @@ export function SignupScreen() {
             </div>
           </div>
 
-          <div className="dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "12px 20px calc(var(--sab) + 16px)", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 40%)" }}>
+          <div className="dock" style={{ padding: "12px 20px calc(var(--sab) + 16px)", background: "linear-gradient(180deg, rgba(255,255,255,0), #fff 40%)" }}>
             <Press className="ink-button" onClick={() => void (onPhoneStep ? verified() : submit())} disabled={busy} data-testid="signup-submit">
               {buttonLabel}
             </Press>

@@ -90,6 +90,22 @@ export function statusSteps(status: OrderStatus): { key: OrderStatus; done: bool
   ];
 }
 
+/**
+ * Schema 21: where an open order stands. `received`: on the board, not started (the member may
+ * still call it off); `preparing`: the bar pressed «Empezar»; `ready`: handed over; `cancelled`.
+ */
+export type OrderStage = "received" | "preparing" | "ready" | "cancelled";
+export function stageOf(order: Pick<MemberOrderView, "status" | "acceptedAt">): OrderStage {
+  if (order.status === "cancelled") return "cancelled";
+  if (order.status === "delivered") return "ready";
+  return order.acceptedAt ? "preparing" : "received";
+}
+
+/** The member may call the order off while it waits unstarted on the board. */
+export function canCancel(order: Pick<MemberOrderView, "status" | "acceptedAt">): boolean {
+  return stageOf(order) === "received";
+}
+
 /** The orders still waiting at the bar, oldest first. */
 export function openOrders(orders: readonly MemberOrderView[]): MemberOrderView[] {
   return orders.filter((order) => order.status === "received").sort((a, b) => a.createdAt.localeCompare(b.createdAt));

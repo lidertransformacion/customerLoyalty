@@ -157,6 +157,22 @@ function OutdatedNotice() {
   );
 }
 
+/** 29-Dec: an address that is no page (QA 28-Dec): said plainly, with the way to the menu and, when signed in, home. */
+function NotFound({ home }: { home: boolean }) {
+  const copy = useCopy();
+  const navigate = useNavigate();
+  const primary: NoticeAction = { label: copy.errors.notice.seeMenu, onPress: () => navigate("/menu", { replace: true }), testId: "not-found-menu" };
+  return (
+    <ServiceNotice
+      testId="not-found"
+      title={copy.errors.notice.notFoundTitle}
+      body={copy.errors.notice.notFoundBody}
+      primary={home ? { label: copy.errors.notice.goHome, onPress: () => navigate("/home", { replace: true }), testId: "not-found-home" } : primary}
+      {...(home ? { secondary: primary } : {})}
+    />
+  );
+}
+
 /** A lazy page that could not be fetched even after a reload: the same calm notice, with the same way out. */
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -245,7 +261,7 @@ function MenuApp() {
           <Route path="/" element={<MenuScreen />} />
           <Route path="/menu" element={<Navigate to={{ pathname: "/", search: location.search }} replace />} />
           <Route path="/item/:id" element={<ItemScreen />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<MenuNotFound />} />
         </Routes>
       </AnimatePresence>
       <Toast note={note} onDismiss={dismissNote} />
@@ -253,10 +269,24 @@ function MenuApp() {
   );
 }
 
+/** The menu-only build has no home: the notice's only way out is the menu itself (at `/`). */
+function MenuNotFound() {
+  const copy = useCopy();
+  const navigate = useNavigate();
+  return (
+    <ServiceNotice
+      testId="not-found"
+      title={copy.errors.notice.notFoundTitle}
+      body={copy.errors.notice.notFoundBody}
+      primary={{ label: copy.errors.notice.seeMenu, onPress: () => navigate("/", { replace: true }), testId: "not-found-menu" }}
+    />
+  );
+}
+
 function MemberApp() {
   const copy = useCopy();
   const location = useLocation();
-  const { note, dismissNote, celebration } = useAccount();
+  const { note, dismissNote, celebration, status: accountStatus } = useAccount();
   const { maintenance, refresh } = useConfig();
   const [carriedOn, setCarriedOn] = useState(false);
 
@@ -322,7 +352,7 @@ function MemberApp() {
           <Route path="/tarjeta" element={<RequireAccount><TierScreen /></RequireAccount>} />
           {/* development only: the four cards side by side, for the owner to look at */}
           {import.meta.env.DEV ? <Route path="/dev/tarjetas" element={<TierPreviewScreen />} /> : null}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound home={accountStatus === "member"} />} />
         </Routes>
       </AnimatePresence>
       </Suspense>

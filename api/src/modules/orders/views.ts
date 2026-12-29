@@ -33,6 +33,7 @@ export function toMemberOrderView(order: OrderRow, lines: OrderLineView[], store
     table: order.table_number,
     pickupAt: iso(order.pickup_at),
     status: order.status,
+    acceptedAt: iso(order.accepted_at),
     lines,
     totalCop: order.total_cop,
     payment: order.payment,
@@ -40,6 +41,7 @@ export function toMemberOrderView(order: OrderRow, lines: OrderLineView[], store
     createdAt: order.created_at.toISOString(),
     deliveredAt: iso(order.delivered_at),
     cancelledAt: iso(order.cancelled_at),
+    cancelReason: order.cancel_reason,
   };
 }
 
@@ -54,7 +56,6 @@ export function toBoardOrderView(order: OrderRow, lines: OrderLineView[], member
   return {
     ...base,
     memberFirstName: firstNameOf(memberName),
-    cancelReason: order.cancel_reason,
     printedAt: iso(order.printed_at),
     printCount: order.print_count,
     updatedAt: order.updated_at.toISOString(),

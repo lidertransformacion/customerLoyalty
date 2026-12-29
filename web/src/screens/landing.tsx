@@ -39,7 +39,7 @@ export function Landing() {
           <div className="kicker" style={{ color: "rgba(255,255,255,0.75)" }}>{market.id === "CL" ? copy.market.chile : copy.market.colombia}</div>
           <Glass dark pill flat style={{ padding: 3 }}>
             {(["es", "en"] as const).map((option) => (
-              <button key={option} onClick={() => setLang(option)} style={{ padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 500, background: lang === option ? "rgba(255,255,255,0.22)" : "transparent", color: "#fff" }} data-testid={`lang-${option}`}>
+              <button key={option} onClick={() => setLang(option)} style={{ minWidth: 44, minHeight: 38, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 500, background: lang === option ? "rgba(255,255,255,0.22)" : "transparent", color: "#fff" }} data-testid={`lang-${option}`}>
                 {option.toUpperCase()}
               </button>
             ))}

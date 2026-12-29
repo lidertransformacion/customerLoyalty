@@ -14,6 +14,7 @@ function order(over: Partial<BoardOrderView>): BoardOrderView {
     table: 4,
     pickupAt: null,
     status: "received",
+    acceptedAt: null,
     lines: [
       { itemId: "co-latte-12-oz", name: "Latte", size: "12 oz", quantity: 1, unitPriceCop: 12_900, note: "leche de avena" },
       { itemId: "co-croissant", name: "Croissant", size: null, quantity: 2, unitPriceCop: 9_500, note: null },

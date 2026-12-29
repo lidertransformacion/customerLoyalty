@@ -248,6 +248,8 @@ export type ErrorDetails = {
   orderLimit?: OrderLimit;
   /** Schema 4, `409 conflict` on a board action: the order's status now (`OrderStatus`), so the board can redraw. */
   orderStatus?: "received" | "delivered" | "cancelled";
+  /** Schema 21, `409 conflict` on `POST /me/orders/:id/cancel`: the bar already accepted the order. */
+  orderAccepted?: boolean;
   /**
    * Schema 6, `409 conflict` on `POST /me/feedback`:
    *   `already_answered`  the visit was rated or skipped already

@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { ORDER_CANCEL_NOTE_MAX_LENGTH } from "@/src/data/rules";
-import { ORDER_CANCEL_REASONS, type BoardOrderView, type OrderCancelReason, type PrinterPaper } from "@/src/contract/api";
+import { ORDER_STAFF_CANCEL_REASONS, type BoardOrderView, type PrinterPaper } from "@/src/contract/api";
 
 import { haptics } from "../../core/haptics";
 import { BRAND } from "../../core/photos";
@@ -16,7 +16,7 @@ import { useStaffCopy } from "../i18n/es";
 import { useStaff } from "../session";
 import { StaffStoreOptions } from "../sign-in";
 import { cancelledOrders, dayOf, deliveredOrders, hourOf, isFresh, isLate, lineText, minutesWaiting, momentOf, pendingOrders, pickupText, searchOrders, whereText } from "./core";
-import { useComandas, type Board } from "./state";
+import { useComandas, type Board, type StaffCancelReason } from "./state";
 
 import "./comandas.css";
 
@@ -26,6 +26,9 @@ const PrinterIcon = () => (
 );
 const CheckIcon = () => (
   <svg {...icon} strokeWidth={2.6}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+);
+const PlayIcon = () => (
+  <svg {...icon} strokeWidth={2.4}><path d="M8 5.5v13l10-6.5z" /></svg>
 );
 const BackIcon = () => (
   <svg {...icon}><path d="M9 14l-4-4 4-4" /><path d="M5 10h9a5 5 0 0 1 0 10h-3" /></svg>
@@ -272,6 +275,11 @@ function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView
           <strong data-testid={`comandas-name-${order.code}`}>{order.memberFirstName || "—"}</strong>
           <Where order={order} />
         </div>
+        {order.acceptedAt ? (
+          <p className="cm-stage" data-testid={`comandas-stage-${order.code}`}>
+            {copy.accepted} · {copy.acceptedAt(hourOf(order.acceptedAt))}
+          </p>
+        ) : null}
         {pickup ? (
           <p className={`cm-pickup${late ? " due" : ""}`} data-testid={`comandas-pickup-${order.code}`}>
             {pickup}
@@ -294,18 +302,33 @@ function Ticket({ order, now, board, failed, onCancel }: { order: BoardOrderView
           <Press className="cm-ghost" onClick={() => void board.reprint(order)} disabled={Boolean(busy)} title={order.printedAt ? copy.reprint : copy.print} aria-label={`${order.printedAt ? copy.reprint : copy.print} ${order.code}`} data-testid={`comandas-print-${order.code}`}>
             <PrinterIcon />
           </Press>
-          <Press
-            className="cm-deliver"
-            onClick={() => {
-              haptics.tap();
-              void board.deliver(order.id);
-            }}
-            disabled={Boolean(busy)}
-            data-testid={`comandas-deliver-${order.code}`}
-          >
-            <CheckIcon />
-            {copy.deliver}
-          </Press>
+          {order.acceptedAt ? (
+            <Press
+              className="cm-deliver"
+              onClick={() => {
+                haptics.tap();
+                void board.deliver(order.id);
+              }}
+              disabled={Boolean(busy)}
+              data-testid={`comandas-deliver-${order.code}`}
+            >
+              <CheckIcon />
+              {copy.deliver}
+            </Press>
+          ) : (
+            <Press
+              className="cm-deliver accept"
+              onClick={() => {
+                haptics.tap();
+                void board.accept(order.id);
+              }}
+              disabled={Boolean(busy)}
+              data-testid={`comandas-accept-${order.code}`}
+            >
+              <PlayIcon />
+              {copy.accept}
+            </Press>
+          )}
         </footer>
       </Glass>
     </motion.article>
@@ -360,7 +383,7 @@ function History({ orders, board, cancelled }: { orders: BoardOrderView[]; board
 
 function CancelForm({ order, board, onDone }: { order: BoardOrderView; board: Board; onDone: () => void }) {
   const copy = useStaffCopy().comandas;
-  const [reason, setReason] = useState<OrderCancelReason | null>(null);
+  const [reason, setReason] = useState<StaffCancelReason | null>(null);
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const ready = reason !== null && (reason !== "other" || note.trim().length > 0);
@@ -368,7 +391,7 @@ function CancelForm({ order, board, onDone }: { order: BoardOrderView; board: Bo
     <div className="cm-settings" data-testid="comandas-cancel-sheet">
       <p className="cm-settings-lead">{copy.cancelLead(order.code)}</p>
       <div className="cm-reasons" role="radiogroup">
-        {ORDER_CANCEL_REASONS.map((option) => (
+        {ORDER_STAFF_CANCEL_REASONS.map((option) => (
           <Press key={option} role="radio" aria-checked={reason === option} className={`cm-reason${reason === option ? " on" : ""}`} onClick={() => setReason(option)} data-testid={`comandas-reason-${option}`}>
             {copy.cancelReasons[option]}
           </Press>

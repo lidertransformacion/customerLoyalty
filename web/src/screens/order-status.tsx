@@ -1,16 +1,17 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import type { MemberOrderView } from "@/src/contract/api";
 
 import { clockTime } from "../core/account";
-import { openOrders } from "../core/orders";
+import { canCancel, openOrders, stageOf } from "../core/orders";
 import { useCopy, useLocale } from "../i18n";
 import { useAccount } from "../state/account";
 import { useFlag } from "../state/config";
 import { useMemberOrders } from "../state/orders";
 import { NotifyAsk } from "../native/notify-ask";
+import { useAlert } from "../ui/alert";
 import { Glass } from "../ui/glass";
 import { Press } from "../ui/press";
 import { Qr } from "../ui/qr";
@@ -26,7 +27,15 @@ export function whereOf(order: Pick<MemberOrderView, "mode" | "table" | "pickupA
  * goes, kept fresh by asking the server (`GET /me/orders`) every few seconds while the page is in
  * front. Nothing when ordering is off or nothing is open.
  */
-export function OpenOrderCard({ onClosed }: { /** An open order was handed over or called off (schema 6: Home may ask «¿Cómo estuvo?»). */ onClosed?: () => void } = {}) {
+export function OpenOrderCard({
+  onClosed,
+  onOpenChange,
+}: {
+  /** An open order was handed over or called off (schema 6: Home may ask «¿Cómo estuvo?»). */
+  onClosed?: () => void;
+  /** 29-Dec: whether the button is on screen, so the page leaves room under its last buttons. */
+  onOpenChange?: (open: boolean) => void;
+} = {}) {
   const copy = useCopy();
   const navigate = useNavigate();
   const { status } = useAccount();
@@ -42,6 +51,10 @@ export function OpenOrderCard({ onClosed }: { /** An open order was handed over 
     const now = new Set(openIds ? openIds.split(",") : []);
     if (before.some((id) => !now.has(id))) onClosed?.();
   }, [openIds, onClosed]);
+  const shown = on && first !== undefined;
+  useEffect(() => {
+    onOpenChange?.(shown);
+  }, [shown, onOpenChange]);
   return (
     <AnimatePresence>
       {on && first ? (
@@ -55,7 +68,7 @@ export function OpenOrderCard({ onClosed }: { /** An open order was handed over 
                   {open.length > 1 ? <span style={{ fontWeight: 400, color: "rgba(255,255,255,0.78)" }}> · {copy.orderLive.homeMore(open.length - 1)}</span> : null}
                 </span>
                 <span className="fab-status">
-                  {first.storeName} · {whereOf(first, copy)} · <strong data-testid="home-open-order-status">{copy.orderLive.timeline.preparing}</strong>
+                  <strong data-testid="home-open-order-status">{copy.orderLive.timeline[stageOf(first)]}</strong> · {whereOf(first, copy)} · {first.storeName}
                 </span>
               </span>
               <span style={{ fontSize: 16, color: "rgba(255,255,255,0.85)" }}>›</span>
@@ -69,7 +82,7 @@ export function OpenOrderCard({ onClosed }: { /** An open order was handed over 
 
 /** The order's timeline (27-Dec): received, being made, ready at the bar (or at the table); or called off. */
 type TimelineKey = "received" | "preparing" | "ready" | "cancelled";
-export function timelineOf(order: Pick<MemberOrderView, "status" | "createdAt" | "deliveredAt" | "cancelledAt">): { key: TimelineKey; done: boolean; at: string | null }[] {
+export function timelineOf(order: Pick<MemberOrderView, "status" | "createdAt" | "acceptedAt" | "deliveredAt" | "cancelledAt">): { key: TimelineKey; done: boolean; at: string | null }[] {
   if (order.status === "cancelled") {
     return [
       { key: "received", done: true, at: order.createdAt },
@@ -77,23 +90,63 @@ export function timelineOf(order: Pick<MemberOrderView, "status" | "createdAt" |
     ];
   }
   const delivered = order.status === "delivered";
+  // schema 21: «En preparación» only once the bar pressed «Empezar» (an order handed over without it counts as made)
+  const started = order.acceptedAt !== null || delivered;
   return [
     { key: "received", done: true, at: order.createdAt },
-    { key: "preparing", done: true, at: null },
+    { key: "preparing", done: started, at: order.acceptedAt },
     { key: "ready", done: delivered, at: delivered ? order.deliveredAt : null },
   ];
 }
 
 /** The receipt of an order sent from the menu: its code, the steps Recibido → Entregado (or Anulado), what was asked for. */
-export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderView; onAgain: () => void; onDone: () => void }) {
+export function OrderReceipt({
+  order,
+  onAgain,
+  onDone,
+  onCancel,
+}: {
+  order: MemberOrderView;
+  onAgain: () => void;
+  onDone: () => void;
+  /** Schema 21: calls the order off while the bar has not started it. */
+  onCancel?: (id: string) => Promise<"cancelled" | "too_late" | "failed">;
+}) {
   const copy = useCopy();
   const { money, market } = useLocale();
+  const { say } = useAccount();
+  const ask = useAlert();
+  const [cancelling, setCancelling] = useState(false);
   const steps = timelineOf(order);
   const atTable = order.mode === "table";
+  const stage = stageOf(order);
   const label = (key: TimelineKey) => (key === "ready" && atTable ? copy.orderLive.timeline.readyTable : copy.orderLive.timeline[key]);
   // the current stage, in one line
   const line =
-    order.status === "received" ? copy.orderLive.timelineLine.preparing : order.status === "delivered" ? (atTable ? copy.orderLive.timelineLine.readyTable : copy.orderLive.timelineLine.ready) : copy.orderLive.statusLine.cancelled;
+    stage === "received"
+      ? copy.orderLive.timelineLine.received
+      : stage === "preparing"
+        ? copy.orderLive.timelineLine.preparing
+        : stage === "ready"
+          ? atTable
+            ? copy.orderLive.timelineLine.readyTable
+            : copy.orderLive.timelineLine.ready
+          : order.cancelReason === "member"
+            ? copy.orderLive.cancelledByMe
+            : order.cancelReason === "expired"
+              ? copy.orderLive.expired
+              : copy.orderLive.statusLine.cancelled;
+  const cancel = async () => {
+    if (!onCancel || cancelling) return;
+    const sure = await ask({ title: copy.orderLive.cancelTitle, message: copy.orderLive.cancelBody, confirm: copy.orderLive.cancelConfirm, cancel: copy.orderLive.cancelKeep, destructive: true, testId: "order-cancel-ask" });
+    if (!sure) return;
+    setCancelling(true);
+    const outcome = await onCancel(order.id);
+    setCancelling(false);
+    if (outcome === "cancelled") say(copy.orderLive.cancelled);
+    else if (outcome === "too_late") say(copy.orderLive.cancelTooLate, "warn");
+    else say(copy.errors.generic, "warn");
+  };
   return (
     <div className="scroll pad pad-top" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }} data-testid="receipt">
       <div className="kicker">{order.storeName} · {whereOf(order, copy, market.locale)}</div>
@@ -148,6 +201,11 @@ export function OrderReceipt({ order, onAgain, onDone }: { order: MemberOrderVie
         </motion.div>
       </AnimatePresence>
       {order.status === "received" ? <NotifyAsk /> : null}
+      {onCancel && canCancel(order) ? (
+        <Press className="ghost-button" style={{ marginTop: 14, color: "#a8281e", borderColor: "rgba(168,40,30,0.35)" }} onClick={() => void cancel()} disabled={cancelling} data-testid="order-cancel">
+          {copy.orderLive.cancel}
+        </Press>
+      ) : null}
 
       <div style={{ width: "100%", marginTop: 22, textAlign: "left" }}>
         {order.lines.map((line, index) => (

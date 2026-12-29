@@ -25,7 +25,8 @@ export const comandas = {
   fresh: "Nuevo",
   waiting: (minutes: number) => (minutes < 1 ? "Ahora" : minutes === 1 ? "Hace 1 min" : `Hace ${minutes} min`),
   table: (table: number) => `Mesa ${table}`,
-  pickup: "Para recoger",
+  /** `pickup`: had in the house, no table known: the bar calls the name (29-Dec: «Para recoger» read like a to-go). */
+  pickup: "CONSUMIR AQUÍ · por nombre",
   /** «Pide y recoge»: an order sent ahead, in to-go cups. On the board and on the ticket. */
   togo: "PARA LLEVAR",
   pickupAt: (hour: string) => `Recoge ${hour}`,
@@ -38,6 +39,10 @@ export const comandas = {
     pending: "Pago con tarjeta pendiente",
     failed: "Pago con tarjeta falló · cobrar en caja",
   },
+  /** 29-Dec: the bar takes the order; the member reads «En preparación» from here and can no longer cancel it. */
+  accept: "Empezar",
+  accepted: "En preparación",
+  acceptedAt: (hour: string) => `Empezado ${hour}`,
   deliver: "Entregar",
   giveBack: "Devolver",
   print: "Imprimir",
@@ -55,6 +60,9 @@ export const comandas = {
     duplicate: "Pedido repetido",
     mistake: "Error al pedir",
     other: "Otro motivo",
+    /** Never chosen here: the member cancelled before the bar started it, or the server closed a stale order. */
+    member: "Lo canceló el cliente",
+    expired: "Quedó de otro día",
   } satisfies Record<OrderCancelReason, string>,
   cancelNote: "Cuéntanos qué pasó",
   cancelNoteHint: "Obligatorio con «Otro motivo». Sin cédulas ni teléfonos.",

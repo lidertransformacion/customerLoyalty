@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /barra
+Disallow: /admin
+Disallow: /comandas
+Disallow: /home
+Disallow: /settings
